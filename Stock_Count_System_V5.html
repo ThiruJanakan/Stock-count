@@ -37,21 +37,23 @@
        ========================================================================== */
     :root {
       /* ========================================================================
-         LIGHT ENTERPRISE THEME (Default Professional Daytime / Office Palette)
+         LIGHT ENTERPRISE THEME (High-Clarity Daylight & Warehouse Palette)
          ======================================================================== */
-      --bg: #f8fafc;              /* Slate-50: Crisp, clean daylight canvas */
+      --bg: #f1f5f9;              /* Slate-100: Crisp daylight canvas with clear contrast against white cards */
       --bg-surface: #ffffff;      /* Pure white top header and surface panels */
       --bg-card: #ffffff;         /* Pure white container cards */
-      --bg-card-hover: #f1f5f9;   /* Slate-100 hover */
-      --bg-input: #ffffff;        /* Clean white input */
-      --bg-subtle: #f8fafc;
+      --bg-card-hover: #f8fafc;   /* Slate-50 hover */
+      --bg-input: #ffffff;        /* Pure white input interior */
+      --bg-subtle: #f8fafc;       /* Slate-50 toolbar & section background */
+      --bg-muted: #e2e8f0;        /* Slate-200 muted background */
       
-      --border: #e2e8f0;          /* Slate-200: subtle, crisp 1px borders */
-      --border-subtle: #f1f5f9;   /* Slate-100 */
+      --border: #cbd5e1;          /* Slate-300: High-contrast, razor-sharp 1px component borders (WCAG Compliant) */
+      --border-subtle: #e2e8f0;   /* Slate-200 */
+      --border-strong: #94a3b8;   /* Slate-400: High-definition input and control borders */
       --border-focus: #0284c7;    /* Primary focus blue */
       
       --text: #0f172a;            /* Slate-900: High-contrast, razor-sharp typography */
-      --text-muted: #475569;      /* Slate-600 */
+      --text-muted: #334155;      /* Slate-700 */
       --text-dim: #64748b;        /* Slate-500 */
       
       /* Primary Brand & Actions */
@@ -82,11 +84,11 @@
       --radius-lg: 12px;
       --radius-xl: 16px;
       
-      /* Restrained Enterprise Elevations */
-      --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.05);
-      --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.08);
-      --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
-      --shadow-lg: 0 12px 28px rgba(15, 23, 42, 0.12);
+      /* High-Definition Enterprise Elevations */
+      --shadow-xs: 0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
+      --shadow-sm: 0 2px 6px -1px rgba(15, 23, 42, 0.1), 0 1px 4px -1px rgba(15, 23, 42, 0.06);
+      --shadow-md: 0 6px 16px -2px rgba(15, 23, 42, 0.12), 0 2px 6px -1px rgba(15, 23, 42, 0.06);
+      --shadow-lg: 0 14px 32px -4px rgba(15, 23, 42, 0.14), 0 4px 12px -2px rgba(15, 23, 42, 0.08);
       
       --ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
       --ease-out: cubic-bezier(0.25, 0.46, 0.45, 0.94);
@@ -101,10 +103,12 @@
       --bg-card: #131c2e;
       --bg-card-hover: #172338;
       --bg-input: #0b111e;
-      --bg-subtle: rgba(255, 255, 255, 0.015);
+      --bg-subtle: rgba(255, 255, 255, 0.03);
+      --bg-muted: rgba(255, 255, 255, 0.06);
       
       --border: #1f2d45;
-      --border-subtle: rgba(255, 255, 255, 0.06);
+      --border-subtle: rgba(255, 255, 255, 0.08);
+      --border-strong: #334155;
       --border-focus: #0284c7;
       
       --text: #f8fafc;
@@ -442,13 +446,14 @@
       border: 1px solid var(--border);
       border-radius: var(--radius-lg);
       padding: 1.35rem;
-      box-shadow: var(--shadow-xs);
+      box-shadow: var(--shadow-sm);
       position: relative;
-      transition: border-color 0.15s ease;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
     }
 
     .card:hover {
       border-color: var(--border-focus);
+      box-shadow: var(--shadow-md);
     }
 
     .card-title {
@@ -477,11 +482,14 @@
       flex-direction: column;
       gap: 0.35rem;
       position: relative;
-      transition: border-color 0.15s ease;
+      box-shadow: var(--shadow-sm);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
     }
 
     .stat-card:hover {
       border-color: var(--border-focus);
+      box-shadow: var(--shadow-md);
+      transform: translateY(-1px);
     }
 
     .stat-label {
@@ -563,15 +571,17 @@
     }
 
     .btn-secondary {
-      background: var(--bg-surface);
+      background: var(--bg-card);
       color: var(--text);
       border-color: var(--border);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
     }
 
     .btn-secondary:hover {
       background: var(--bg-card-hover);
       border-color: var(--border-focus);
       color: var(--text);
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
     }
 
     .btn-success {
@@ -649,24 +659,30 @@
     .form-input, .form-select, .form-textarea {
       width: 100%;
       background: var(--bg-input);
-      border: 1px solid var(--border);
+      border: 1.5px solid var(--border-strong, #94a3b8);
       border-radius: var(--radius-md);
       color: var(--text);
       font-family: var(--font-sans);
       font-size: 0.88rem;
       padding: 0.6rem 0.85rem;
       outline: none;
-      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
     }
 
     .form-input::placeholder, .form-textarea::placeholder {
       color: var(--text-dim);
     }
 
+    .form-input:hover, .form-select:hover, .form-textarea:hover {
+      border-color: var(--accent);
+      background: #ffffff;
+    }
+
     .form-input:focus, .form-select:focus, .form-textarea:focus {
       border-color: var(--border-focus);
-      box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.2);
-      background: var(--bg-surface);
+      box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.22), 0 1px 3px rgba(15, 23, 42, 0.08);
+      background: #ffffff;
     }
 
     .password-wrapper {
@@ -706,6 +722,7 @@
       border-radius: var(--radius-md);
       background: var(--bg-card);
       margin-top: 0.85rem;
+      box-shadow: var(--shadow-sm);
     }
 
     table {
@@ -716,14 +733,14 @@
     }
 
     th {
-      background: var(--bg-surface);
+      background: var(--bg-subtle);
       color: var(--text-muted);
       font-weight: 700;
       text-transform: uppercase;
       font-size: 0.68rem;
       letter-spacing: 0.06em;
       padding: 0.75rem 0.9rem;
-      border-bottom: 1px solid var(--border);
+      border-bottom: 1.5px solid var(--border);
       white-space: nowrap;
     }
 
@@ -1005,7 +1022,12 @@
       justify-content: space-between;
       flex-wrap: wrap;
       gap: 0.85rem;
-      box-shadow: var(--shadow-xs);
+      box-shadow: var(--shadow-sm);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .session-banner:hover {
+      border-color: var(--border-focus);
+      box-shadow: var(--shadow-md);
     }
     .session-banner-info {
       display: flex;
@@ -1163,8 +1185,13 @@
       display: grid;
       grid-template-columns: minmax(200px, 2fr) minmax(150px, 1fr) minmax(140px, 1fr) auto;
       gap: 0.65rem;
-      margin-bottom: 0.75rem;
+      margin-bottom: 0.85rem;
       align-items: center;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 0.75rem 0.95rem;
+      box-shadow: var(--shadow-xs);
     }
 
     /* Modal Dialogs */
@@ -2433,12 +2460,13 @@
       margin-top: 0.45rem;
     }
     .chat-metric-box {
-      background: var(--bg-surface);
+      background: var(--bg-subtle);
       border: 1px solid var(--border);
       border-radius: var(--radius-xs);
       padding: 5px 7px;
       min-width: 0;
       overflow: hidden;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
     }
     .chat-metric-label {
       color: var(--text-dim);
@@ -2470,16 +2498,18 @@
     .chatbot-input {
       flex: 1;
       background: var(--bg-card);
-      border: 1px solid var(--border);
+      border: 1.5px solid var(--border-strong, #94a3b8);
       border-radius: var(--radius-md);
       padding: 0.55rem 0.75rem;
       font-size: 0.82rem;
       color: var(--text);
       outline: none;
-      transition: border-color 0.2s ease;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
     }
     .chatbot-input:focus {
-      border-color: var(--accent);
+      border-color: var(--border-focus);
+      box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.22), 0 1px 3px rgba(15, 23, 42, 0.08);
     }
     .chatbot-suggestions-list {
       position: absolute;
@@ -3281,8 +3311,9 @@
         <!-- Search & Filter Controls -->
         <div class="counter-controls-bar">
           <!-- Omni Search Input -->
-          <div style="position: relative;">
-            <input type="text" id="counterSearchInput" class="form-input" placeholder="Search by SKU, Item Name, Location, Qty, Barcode..." oninput="filterCounterFloorTable()" />
+          <div style="position: relative; display: flex; align-items: center;">
+            <i data-lucide="search" style="position: absolute; left: 0.75rem; width: 16px; height: 16px; color: var(--text-dim); pointer-events: none;"></i>
+            <input type="text" id="counterSearchInput" class="form-input" style="padding-left: 2.35rem;" placeholder="Search by SKU, Item Name, Location, Qty, Barcode..." oninput="filterCounterFloorTable()" />
           </div>
 
           <!-- Location / Zone Filter (Populated dynamically) -->
@@ -3401,7 +3432,7 @@
         </div>
 
         <!-- Filter Bar -->
-        <div style="display: flex; gap: 0.75rem; margin-bottom: 1rem; flex-wrap: wrap; align-items: center; justify-content: space-between;">
+        <div style="display: flex; gap: 0.75rem; margin-bottom: 1rem; flex-wrap: wrap; align-items: center; justify-content: space-between; background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 0.75rem 0.95rem; box-shadow: var(--shadow-xs);">
           <div style="display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center; flex: 1;">
             <!-- Session Scope Dropdown (Includes All Sessions) -->
             <div style="display: flex; align-items: center; gap: 0.45rem; min-width: 280px; max-width: 440px; flex: 1;">
@@ -3413,7 +3444,10 @@
               </select>
             </div>
 
-            <input type="text" id="reconSearchInput" class="form-input" style="max-width: 240px; height: 38px;" placeholder="Search SKU, Barcode, Name, Batch..." oninput="filterReconciliationTable()" />
+            <div style="position: relative; display: flex; align-items: center; max-width: 260px; flex: 1;">
+              <i data-lucide="search" style="position: absolute; left: 0.7rem; width: 14px; height: 14px; color: var(--text-dim); pointer-events: none;"></i>
+              <input type="text" id="reconSearchInput" class="form-input" style="padding-left: 2.15rem; height: 38px; width: 100%;" placeholder="Search SKU, Barcode, Name, Batch..." oninput="filterReconciliationTable()" />
+            </div>
             
             <select id="reconFilterStatus" class="form-select" style="max-width: 200px; height: 38px;" onchange="filterReconciliationTable()">
               <option value="ALL">All Master Items</option>
@@ -3425,7 +3459,7 @@
           </div>
 
           <!-- Quick Scope & Item Count Summary Badge -->
-          <div id="reconScopeSummaryBadge" style="font-size: 0.78rem; font-family: var(--font-mono); color: var(--text-dim); background: var(--bg-subtle); padding: 7px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border); white-space: nowrap;">
+          <div id="reconScopeSummaryBadge" style="font-size: 0.78rem; font-family: var(--font-mono); color: var(--text-dim); background: var(--bg-card); padding: 7px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border); white-space: nowrap; box-shadow: var(--shadow-xs);">
             Scope: All Sessions
           </div>
         </div>
@@ -3818,9 +3852,10 @@
         </div>
 
         <!-- Filter & Search Controls -->
-        <div style="display: flex; gap: 0.75rem; margin-bottom: 0.75rem; flex-wrap: wrap; align-items: center;">
-          <div style="flex: 1; min-width: 220px;">
-            <input type="text" id="auditSearchInput" class="form-input" placeholder="Search audit trail by user, action, target, detail..." oninput="filterAuditLogs()" />
+        <div style="display: flex; gap: 0.75rem; margin-bottom: 0.85rem; flex-wrap: wrap; align-items: center; background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 0.75rem 0.95rem; box-shadow: var(--shadow-xs);">
+          <div style="flex: 1; min-width: 220px; position: relative; display: flex; align-items: center;">
+            <i data-lucide="search" style="position: absolute; left: 0.75rem; width: 16px; height: 16px; color: var(--text-dim); pointer-events: none;"></i>
+            <input type="text" id="auditSearchInput" class="form-input" style="padding-left: 2.35rem;" placeholder="Search audit trail by user, action, target, detail..." oninput="filterAuditLogs()" />
           </div>
           <div class="audit-filter-pills">
             <button class="audit-cat-pill active" data-cat="ALL" onclick="setAuditCategoryFilter('ALL')">All</button>
