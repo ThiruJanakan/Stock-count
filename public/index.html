@@ -843,6 +843,7 @@
       right: 0.5rem;
       top: 50%;
       transform: translateY(-50%);
+      z-index: 3;
       background: transparent;
       border: none;
       color: var(--text-muted);
@@ -5071,9 +5072,17 @@
               style="font-size: 0.82rem; font-weight: 700; color: var(--text); display: block; margin-bottom: 0.35rem;">
               Enter Administrator Password to Authorize Deletion:
             </label>
-            <input type="password" id="adminDeleteSessionPasswordInput" class="form-input"
-              placeholder="Enter administrator password..." autocomplete="current-password" style="width: 100%;"
-              onkeydown="if(event.key === 'Enter') submitAdminDeleteSession()" />
+            <div class="password-wrapper">
+              <input type="password" id="adminDeleteSessionPasswordInput" class="form-input"
+                placeholder="Enter administrator password..." autocomplete="current-password"
+                style="width: 100%; padding-right: 2.75rem;"
+                onkeydown="if(event.key === 'Enter') submitAdminDeleteSession()" />
+              <button type="button" class="password-toggle-btn" id="toggleAdminDeleteSessionPasswordBtn"
+                onclick="togglePasswordVisibility('adminDeleteSessionPasswordInput', 'toggleAdminDeleteSessionPasswordIcon')"
+                title="Show or hide password" aria-label="Show or hide password">
+                <i data-lucide="eye" id="toggleAdminDeleteSessionPasswordIcon" style="width: 18px; height: 18px;"></i>
+              </button>
+            </div>
             <div id="adminDeleteSessionError"
               style="display: none; color: var(--accent-rose); font-size: 0.78rem; font-weight: 600; margin-top: 0.35rem;">
             </div>
@@ -5416,9 +5425,14 @@
               <span>Generate 6-Digit PIN</span>
             </button>
           </div>
-          <div style="position: relative;">
-            <input type="text" id="adminNewPasswordInput" class="form-input" placeholder="e.g. 849201 or newSecurePass!"
-              required style="font-family: var(--font-mono); font-weight: 700;" />
+          <div class="password-wrapper">
+            <input type="password" id="adminNewPasswordInput" class="form-input" placeholder="e.g. 849201 or newSecurePass!"
+              required style="font-family: var(--font-mono); font-weight: 700; padding-right: 2.75rem;" />
+            <button type="button" class="password-toggle-btn" id="toggleAdminNewPasswordBtn"
+              onclick="togglePasswordVisibility('adminNewPasswordInput', 'toggleAdminNewPasswordIcon')"
+              title="Show or hide password" aria-label="Show or hide password">
+              <i data-lucide="eye" id="toggleAdminNewPasswordIcon" style="width: 18px; height: 18px;"></i>
+            </button>
           </div>
           <p style="font-size: 0.75rem; color: var(--text-dim); margin-top: 0.35rem;">
             Type any custom password or click <strong>Generate 6-Digit PIN</strong> for floor counters.
@@ -6982,17 +6996,25 @@
     function togglePasswordVisibility(inputId, iconId) {
       const input = document.getElementById(inputId);
       const icon = document.getElementById(iconId);
-      if (!input || !icon) return;
+      if (!input) return;
 
-      if (input.type === 'password') {
-        input.type = 'text';
-        icon.setAttribute('data-lucide', 'eye-off');
-      } else {
-        input.type = 'password';
-        icon.setAttribute('data-lucide', 'eye');
+      const isCurrentlyPassword = input.type === 'password';
+      input.type = isCurrentlyPassword ? 'text' : 'password';
+
+      const nextIcon = isCurrentlyPassword ? 'eye-off' : 'eye';
+      if (icon) {
+        const btn = icon.closest('button');
+        if (btn) {
+          btn.innerHTML = `<i data-lucide="${nextIcon}" id="${iconId}" style="width: 18px; height: 18px;"></i>`;
+          btn.setAttribute('aria-label', isCurrentlyPassword ? 'Hide password' : 'Show password');
+          btn.setAttribute('title', isCurrentlyPassword ? 'Hide password' : 'Show password');
+        } else {
+          icon.setAttribute('data-lucide', nextIcon);
+        }
       }
-      lucide.createIcons();
+      if (window.lucide) lucide.createIcons();
     }
+    window.togglePasswordVisibility = togglePasswordVisibility;
 
     // ==========================================
     // VIEW SWITCHING (WITH STRICT RBAC GUARDS)
@@ -11316,42 +11338,218 @@
       if (botSelect) {
         if (isRootAdmin || user.role === 'ADMIN') {
           botSelect.value = 'ENABLED';
-          botSelect.disabled = true;
+      }
+
+      const user = appDb.users[userIdx];
+      const isRootAdmin = user.username === 'admin' || user.username === 'Chinthaka' || user.id === 'u-admin';
+
+      if (isExecutive(currentUser) && user.role !== 'COUNTER') {
+        showToast('Unauthorized: Executives can only modify Counter accounts.', 'error');
+        return;
+      }
+
+      if (isRootAdmin && statusVal === 'INACTIVE') {
+        showToast('Security Policy: The Central Administrator account cannot be deactivated.', 'error');
+        return;
+      }
+
+      user.full_name = fullName;
+      user.email = email || null;
+      if (!isRootAdmin && roleVal && roleVal !== 'ADMIN') {
+        user.role = roleVal;
+      }
+      if (!isRootAdmin) {
+        user.is_active = (statusVal === 'ACTIVE');
+      }
+      const botVal = document.getElementById('editChatbotAccess')?.value;
+      if (!isRootAdmin && user.role !== 'ADMIN' && botVal) {
+        user.chatbot_enabled = (botVal === 'ENABLED');
+      }
+      user.updated_at = new Date().toISOString();
+
+      saveDatabase(appDb);
+
+      // Persist user modification to central server
+      try {
+        const token = getAuthToken();
+        fetch('/api/auth/users', {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { 'Authorization': 'Bearer ' + token } : {})
+          },
+          credentials: 'same-origin',
+          body: JSON.stringify({
+            id: user.id,
+            username: user.username,
+            full_name: user.full_name,
+            role: user.role,
+            is_active: user.is_active,
+            email: user.email,
+            chatbot_enabled: user.chatbot_enabled
+          })
+        }).catch(() => {});
+      } catch (_) {}
+
+      await logAuditEvent('USER_UPDATED', `Updated profile for "${user.username}" (${user.role}, Status: ${user.is_active ? 'ACTIVE' : 'DEACTIVATED'}) by ${currentUser.username}`, user.username, 'USER_MGMT');
+
+      showToast(`User "${escapeHtml(user.username)}" updated successfully!`, 'success');
+      closeEditUserDrawer();
+      renderUsersTable();
+    }
+
+    async function toggleUserSoftRemove(userId) {
+      if (!currentUser || (!isManagerOrAdmin(currentUser) && !isExecutive(currentUser))) {
+        showToast('Unauthorized: You do not have permission to change user status.', 'error');
+        return;
+      }
+
+      appDb = loadDatabase();
+      const user = appDb.users.find(u => u.id === userId);
+      if (!user) {
+        showToast('User not found.', 'error');
+        return;
+      }
+
+      if (user.username === 'admin' || user.username === 'Chinthaka' || user.id === 'u-admin') {
+        showToast('Security Policy: Root Administrator cannot be removed or deactivated.', 'error');
+        return;
+      }
+
+      if (currentUser.id === user.id) {
+        showToast('You cannot deactivate your own currently active account.', 'error');
+        return;
+      }
+
+      if (isExecutive(currentUser) && user.role !== 'COUNTER') {
+        showToast('Unauthorized: Executives can only deactivate Counter accounts.', 'error');
+        return;
+      }
+
+      const isDeactivating = user.is_active;
+      const promptMsg = isDeactivating
+        ? `SOFT REMOVE USER CONFIRMATION\n\nAre you sure you want to soft-remove "${user.full_name}" (${user.username})?\n\n• The user will be DEACTIVATED and cannot log in.\n• All past stock count logs, timestamps, and audit records remain 100% intact!\n• You can reactivate this account anytime.`
+        : `REACTIVATE USER ACCOUNT\n\nReactivate access for "${user.full_name}" (${user.username})?\n\n• The user will be able to log in and count stock.`;
+
+      if (!confirm(promptMsg)) return;
+
+      user.is_active = !isDeactivating;
+      user.updated_at = new Date().toISOString();
+      if (!user.is_active) {
+        user.deactivated_at = new Date().toISOString();
+        user.deactivated_by = currentUser.username;
+      } else {
+        delete user.deactivated_at;
+        delete user.deactivated_by;
+      }
+
+      saveDatabase(appDb);
+
+      // Persist status change to central server
+      try {
+        const token = getAuthToken();
+        fetch('/api/auth/users', {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { 'Authorization': 'Bearer ' + token } : {})
+          },
+          credentials: 'same-origin',
+          body: JSON.stringify({
+            id: user.id,
+            username: user.username,
+            is_active: user.is_active
+          })
+        }).catch(() => {});
+      } catch (_) {}
+
+      const actionName = user.is_active ? 'USER_REACTIVATED' : 'USER_DEACTIVATED';
+      const actionDesc = user.is_active
+        ? `Reactivated user account "${user.username}" by ${currentUser.username}`
+        : `Soft-removed (deactivated) user account "${user.username}" by ${currentUser.username}. Historical count records preserved.`;
+
+      await logAuditEvent(actionName, actionDesc, user.username, 'USER_MGMT');
+      showToast(user.is_active ? `User "${user.username}" reactivated!` : `User "${user.username}" soft-removed! Historical count data preserved.`, 'success');
+      renderUsersTable();
+    }
+
+    function openNewUserDrawer() {
+      if (!currentUser || (currentUser.role !== 'ADMIN' && currentUser.role !== 'MANAGER' && !isExecutive(currentUser))) {
+        showToast('Unauthorized: Only Administrators and Executives can create users.', 'error');
+        return;
+      }
+
+      const isSuper = isExecutive(currentUser);
+      const roleSelect = document.getElementById('newRole');
+      const roleHelp = document.getElementById('newRoleHelpText');
+
+      if (roleSelect) {
+        if (isSuper) {
+          roleSelect.innerHTML = `<option value="COUNTER" selected>Counter / Floor Operator</option>`;
+          roleSelect.disabled = true;
+          if (roleHelp) {
+            roleHelp.textContent = 'Floor Executives are authorized to provision Counter accounts only.';
+            roleHelp.style.color = '#f59e0b';
+          }
         } else {
-          botSelect.disabled = false;
-          botSelect.value = (user.chatbot_enabled === false) ? 'DISABLED' : 'ENABLED';
+          roleSelect.disabled = false;
+          roleSelect.innerHTML = `
+            <option value="COUNTER" selected>Counter / Floor Operator</option>
+            <option value="EXECUTIVE">Floor Executive</option>
+          `;
+          if (roleHelp) {
+            roleHelp.textContent = 'Security Policy: Administrators can provision Floor Executives and Counters. Admin accounts are fixed.';
+            roleHelp.style.color = 'var(--text-dim)';
+          }
         }
       }
 
-      document.getElementById('editUserDrawerBackdrop').classList.add('open');
-      document.getElementById('editUserDrawer').classList.add('open');
-      const editPass = document.getElementById('editPassword'); if (editPass) editPass.value = '';
-      document.getElementById('editFullName').focus();
+      document.getElementById('userDrawerBackdrop').classList.add('open');
+      document.getElementById('userDrawer').classList.add('open');
+      document.getElementById('newUsername').focus();
     }
 
-    function closeEditUserDrawer() {
-      document.getElementById('editUserDrawerBackdrop').classList.remove('open');
-      document.getElementById('editUserDrawer').classList.remove('open');
+    function closeUserDrawer() {
+      document.getElementById('userDrawerBackdrop').classList.remove('open');
+      document.getElementById('userDrawer').classList.remove('open');
     }
 
-    async function handleSaveUserEdit(e) {
+    async function handleCreateUser(e) {
       e.preventDefault();
-      if (!currentUser || (!isManagerOrAdmin(currentUser) && !isExecutive(currentUser))) {
-        showToast('Unauthorized: You do not have permission to edit users.', 'error');
+      if (!currentUser || (currentUser.role !== 'ADMIN' && currentUser.role !== 'MANAGER' && !isExecutive(currentUser))) {
+        showToast('Unauthorized: You do not have permission to create user accounts.', 'error');
         return;
       }
 
-      const userId = document.getElementById('editUserId').value;
-      const fullName = document.getElementById('editFullName').value.trim();
-      const email = document.getElementById('editEmail').value.trim();
-      const roleVal = document.getElementById('editRole').value;
-      const statusVal = document.getElementById('editStatus').value;
+      const isSuper = isExecutive(currentUser);
+      const roleSelect = document.getElementById('newRole');
+      let role = isSuper ? 'COUNTER' : (roleSelect ? roleSelect.value : document.getElementById('newRole').value);
 
-      appDb = loadDatabase();
-      const userIdx = appDb.users.findIndex(u => u.id === userId);
-      if (userIdx === -1) {
-        showToast('User record not found.', 'error');
+      // Strict security policy: Admin accounts CANNOT be created by anyone!
+      if (role === 'ADMIN') {
+        showToast('Security Policy: Admin accounts cannot be created. Administrators can only provision Floor Executives or Counters.', 'error');
         return;
+      }
+
+      // Strict executive boundary: Counter accounts only!
+      if (isSuper && role !== 'COUNTER') {
+        showToast('Unauthorized: Executives can only create Counter accounts.', 'error');
+        return;
+      }
+
+      const username = document.getElementById('newUsername').value.trim();
+      const fullName = document.getElementById('newFullName').value.trim();
+      const email = document.getElementById('newEmail').value.trim();
+      const password = document.getElementById('newPassword').value.trim();
+
+      if (!/^[a-zA-Z0-9_\-\.]{3,32}$/.test(username) || checkClientMaliciousInput(username)) {
+        showToast('Username must be 3-32 characters without script or injection tokens.', 'error');
+        return;
+      }
+      if (fullName.length < 2 || fullName.length > 100 || checkClientMaliciousInput(fullName)) {
+        showToast('Full name must be 2-100 characters without script or injection tokens.', 'error');
+        return;
+      }
       if (password.length < 8 || !/[a-zA-Z]/.test(password) || !/[0-9]/.test(password)) {
         showToast('Password must be at least 8 characters and contain both letters and numbers.', 'error');
         return;
@@ -11455,7 +11653,15 @@
       }
 
       const randomPin = Math.floor(100000 + Math.random() * 900000).toString();
-      document.getElementById('adminNewPasswordInput').value = randomPin;
+      const adminPassInp = document.getElementById('adminNewPasswordInput');
+      if (adminPassInp) {
+        adminPassInp.value = randomPin;
+        adminPassInp.type = 'password';
+      }
+      const adminPassIconBtn = document.getElementById('toggleAdminNewPasswordBtn');
+      if (adminPassIconBtn) {
+        adminPassIconBtn.innerHTML = `<i data-lucide="eye" id="toggleAdminNewPasswordIcon" style="width: 18px; height: 18px;"></i>`;
+      }
 
       const modal = document.getElementById('resetPasswordModalBackdrop');
       if (modal) {

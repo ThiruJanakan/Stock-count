@@ -505,4 +505,26 @@ describe('Lina Manufacturing · Enterprise Security & Integrity Test Suite', () 
     }
   });
 
+  // TST-16: Inline Client Script Syntax Verification
+  test('TST-16: Frontend Inline JavaScript Compiles Without Syntax Errors', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const vm = require('node:vm');
+    const htmlPath = path.join(__dirname, '..', 'public', 'index.html');
+    const html = fs.readFileSync(htmlPath, 'utf8');
+    const scriptRegex = /<script\b[^>]*>([\s\S]*?)<\/script>/gi;
+    let match;
+    let scriptCount = 0;
+    while ((match = scriptRegex.exec(html)) !== null) {
+      scriptCount++;
+      const code = match[1].trim();
+      if (!code) continue;
+      assert.doesNotThrow(
+        () => new vm.Script(code, { filename: `public/index.html#script-${scriptCount}` }),
+        `Inline script block #${scriptCount} must be syntactically valid JavaScript`
+      );
+    }
+    assert.ok(scriptCount > 0, 'Expected at least one inline script block');
+  });
+
 });

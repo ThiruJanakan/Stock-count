@@ -843,6 +843,7 @@
       right: 0.5rem;
       top: 50%;
       transform: translateY(-50%);
+      z-index: 3;
       background: transparent;
       border: none;
       color: var(--text-muted);
@@ -5071,9 +5072,17 @@
               style="font-size: 0.82rem; font-weight: 700; color: var(--text); display: block; margin-bottom: 0.35rem;">
               Enter Administrator Password to Authorize Deletion:
             </label>
-            <input type="password" id="adminDeleteSessionPasswordInput" class="form-input"
-              placeholder="Enter administrator password..." autocomplete="current-password" style="width: 100%;"
-              onkeydown="if(event.key === 'Enter') submitAdminDeleteSession()" />
+            <div class="password-wrapper">
+              <input type="password" id="adminDeleteSessionPasswordInput" class="form-input"
+                placeholder="Enter administrator password..." autocomplete="current-password"
+                style="width: 100%; padding-right: 2.75rem;"
+                onkeydown="if(event.key === 'Enter') submitAdminDeleteSession()" />
+              <button type="button" class="password-toggle-btn" id="toggleAdminDeleteSessionPasswordBtn"
+                onclick="togglePasswordVisibility('adminDeleteSessionPasswordInput', 'toggleAdminDeleteSessionPasswordIcon')"
+                title="Show or hide password" aria-label="Show or hide password">
+                <i data-lucide="eye" id="toggleAdminDeleteSessionPasswordIcon" style="width: 18px; height: 18px;"></i>
+              </button>
+            </div>
             <div id="adminDeleteSessionError"
               style="display: none; color: var(--accent-rose); font-size: 0.78rem; font-weight: 600; margin-top: 0.35rem;">
             </div>
@@ -5416,9 +5425,14 @@
               <span>Generate 6-Digit PIN</span>
             </button>
           </div>
-          <div style="position: relative;">
-            <input type="text" id="adminNewPasswordInput" class="form-input" placeholder="e.g. 849201 or newSecurePass!"
-              required style="font-family: var(--font-mono); font-weight: 700;" />
+          <div class="password-wrapper">
+            <input type="password" id="adminNewPasswordInput" class="form-input" placeholder="e.g. 849201 or newSecurePass!"
+              required style="font-family: var(--font-mono); font-weight: 700; padding-right: 2.75rem;" />
+            <button type="button" class="password-toggle-btn" id="toggleAdminNewPasswordBtn"
+              onclick="togglePasswordVisibility('adminNewPasswordInput', 'toggleAdminNewPasswordIcon')"
+              title="Show or hide password" aria-label="Show or hide password">
+              <i data-lucide="eye" id="toggleAdminNewPasswordIcon" style="width: 18px; height: 18px;"></i>
+            </button>
           </div>
           <p style="font-size: 0.75rem; color: var(--text-dim); margin-top: 0.35rem;">
             Type any custom password or click <strong>Generate 6-Digit PIN</strong> for floor counters.
@@ -6982,17 +6996,25 @@
     function togglePasswordVisibility(inputId, iconId) {
       const input = document.getElementById(inputId);
       const icon = document.getElementById(iconId);
-      if (!input || !icon) return;
+      if (!input) return;
 
-      if (input.type === 'password') {
-        input.type = 'text';
-        icon.setAttribute('data-lucide', 'eye-off');
-      } else {
-        input.type = 'password';
-        icon.setAttribute('data-lucide', 'eye');
+      const isCurrentlyPassword = input.type === 'password';
+      input.type = isCurrentlyPassword ? 'text' : 'password';
+
+      const nextIcon = isCurrentlyPassword ? 'eye-off' : 'eye';
+      if (icon) {
+        const btn = icon.closest('button');
+        if (btn) {
+          btn.innerHTML = `<i data-lucide="${nextIcon}" id="${iconId}" style="width: 18px; height: 18px;"></i>`;
+          btn.setAttribute('aria-label', isCurrentlyPassword ? 'Hide password' : 'Show password');
+          btn.setAttribute('title', isCurrentlyPassword ? 'Hide password' : 'Show password');
+        } else {
+          icon.setAttribute('data-lucide', nextIcon);
+        }
       }
-      lucide.createIcons();
+      if (window.lucide) lucide.createIcons();
     }
+    window.togglePasswordVisibility = togglePasswordVisibility;
 
     // ==========================================
     // VIEW SWITCHING (WITH STRICT RBAC GUARDS)
@@ -11402,8 +11424,8 @@
             email: user.email,
             chatbot_enabled: user.chatbot_enabled
           })
-        }).catch(() => { });
-      } catch (_) { }
+        }).catch(() => {});
+      } catch (_) {}
 
       await logAuditEvent('USER_UPDATED', `Updated profile for "${user.username}" (${user.role}, Status: ${user.is_active ? 'ACTIVE' : 'DEACTIVATED'}) by ${currentUser.username}`, user.username, 'USER_MGMT');
 
@@ -11474,8 +11496,8 @@
             username: user.username,
             is_active: user.is_active
           })
-        }).catch(() => { });
-      } catch (_) { }
+        }).catch(() => {});
+      } catch (_) {}
 
       const actionName = user.is_active ? 'USER_REACTIVATED' : 'USER_DEACTIVATED';
       const actionDesc = user.is_active
@@ -11667,7 +11689,15 @@
       }
 
       const randomPin = Math.floor(100000 + Math.random() * 900000).toString();
-      document.getElementById('adminNewPasswordInput').value = randomPin;
+      const adminPassInp = document.getElementById('adminNewPasswordInput');
+      if (adminPassInp) {
+        adminPassInp.value = randomPin;
+        adminPassInp.type = 'password';
+      }
+      const adminPassIconBtn = document.getElementById('toggleAdminNewPasswordBtn');
+      if (adminPassIconBtn) {
+        adminPassIconBtn.innerHTML = `<i data-lucide="eye" id="toggleAdminNewPasswordIcon" style="width: 18px; height: 18px;"></i>`;
+      }
 
       const modal = document.getElementById('resetPasswordModalBackdrop');
       if (modal) {
