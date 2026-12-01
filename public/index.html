@@ -46,22 +46,14 @@
        ========================================================================== */
     :root {
       /* ========================================================================
-         LIGHT ENTERPRISE THEME (Default Professional Daytime / Office Palette)
          LIGHT ENTERPRISE THEME (High-Clarity Daylight & Warehouse Palette)
          ======================================================================== */
-      --bg: #f8fafc;
-      /* Slate-50: Crisp, clean daylight canvas */
       --bg: #f1f5f9;
       /* Slate-100: Crisp daylight canvas with clear contrast against white cards */
       --bg-surface: #ffffff;
       /* Pure white top header and surface panels */
       --bg-card: #ffffff;
       /* Pure white container cards */
-      --bg-card-hover: #f1f5f9;
-      /* Slate-100 hover */
-      --bg-input: #ffffff;
-      /* Clean white input */
-      --bg-subtle: #f8fafc;
       --bg-card-hover: #f8fafc;
       /* Slate-50 hover */
       --bg-input: #ffffff;
@@ -71,10 +63,6 @@
       --bg-muted: #e2e8f0;
       /* Slate-200 muted background */
 
-      --border: #e2e8f0;
-      /* Slate-200: subtle, crisp 1px borders */
-      --border-subtle: #f1f5f9;
-      /* Slate-100 */
       --border: #cbd5e1;
       /* Slate-300: High-contrast, razor-sharp 1px component borders (WCAG Compliant) */
       --border-subtle: #e2e8f0;
@@ -86,8 +74,6 @@
 
       --text: #0f172a;
       /* Slate-900: High-contrast, razor-sharp typography */
-      --text-muted: #475569;
-      /* Slate-600 */
       --text-muted: #334155;
       /* Slate-700 */
       --text-dim: #64748b;
@@ -217,6 +203,12 @@
       scrollbar-color: var(--border) transparent;
     }
 
+    html,
+    body {
+      max-width: 100%;
+      overflow-x: clip;
+    }
+
     body {
       font-family: var(--font-sans);
       background-color: var(--bg);
@@ -225,7 +217,6 @@
       min-height: 100dvh;
       display: flex;
       flex-direction: column;
-      overflow-x: hidden;
       line-height: 1.5;
       -webkit-font-smoothing: antialiased;
       -moz-osx-font-smoothing: grayscale;
@@ -239,17 +230,21 @@
       position: sticky;
       top: 0;
       z-index: 50;
-      padding: calc(0.65rem + env(safe-area-inset-top, 0px)) 1.5rem 0.65rem 1.5rem;
+      padding: calc(0.65rem + env(safe-area-inset-top, 0px)) max(1.5rem, env(safe-area-inset-right, 0px)) 0.65rem max(1.5rem, env(safe-area-inset-left, 0px));
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 1rem;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+      width: 100%;
     }
 
     .brand-section {
       display: flex;
       align-items: center;
-      gap: 0.85rem;
+      gap: 0.75rem;
+      min-width: 0;
+      flex-shrink: 1;
     }
 
     .brand-logo-badge {
@@ -267,6 +262,10 @@
       border: 1px solid rgba(255, 255, 255, 0.15);
     }
 
+    .brand-text {
+      min-width: 0;
+    }
+
     .brand-text h1 {
       font-size: 0.98rem;
       font-weight: 700;
@@ -275,6 +274,9 @@
       display: flex;
       align-items: center;
       gap: 0.5rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .brand-text p {
@@ -283,12 +285,37 @@
       font-weight: 600;
       text-transform: uppercase;
       letter-spacing: 0.08em;
+      white-space: nowrap;
     }
 
     .nav-actions {
       display: flex;
       align-items: center;
-      gap: 0.85rem;
+      gap: 0.55rem;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      min-width: 0;
+    }
+
+    @media (max-width: 1200px) and (min-width: 769px) {
+      .top-nav {
+        padding: calc(0.55rem + env(safe-area-inset-top, 0px)) 1rem 0.55rem 1rem;
+        gap: 0.5rem;
+      }
+
+      .brand-text p,
+      .engine-status-pill span#engineStatusText {
+        display: none;
+      }
+
+      .nav-actions {
+        gap: 0.4rem;
+      }
+
+      .nav-actions .btn-sm {
+        padding: 0.35rem 0.55rem;
+        font-size: 0.73rem;
+      }
     }
 
     .engine-status-pill {
@@ -549,10 +576,8 @@
       border: 1px solid var(--border);
       border-radius: var(--radius-lg);
       padding: 1.35rem;
-      box-shadow: var(--shadow-xs);
       box-shadow: var(--shadow-sm);
       position: relative;
-      transition: border-color 0.15s ease;
       transition: border-color 0.15s ease, box-shadow 0.15s ease;
     }
 
@@ -587,7 +612,6 @@
       flex-direction: column;
       gap: 0.35rem;
       position: relative;
-      transition: border-color 0.15s ease;
       box-shadow: var(--shadow-sm);
       transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
     }
@@ -677,7 +701,6 @@
     }
 
     .btn-secondary {
-      background: var(--bg-surface);
       background: var(--bg-card);
       color: var(--text);
       border-color: var(--border);
@@ -768,7 +791,6 @@
     .form-textarea {
       width: 100%;
       background: var(--bg-input);
-      border: 1px solid var(--border);
       border: 1.5px solid var(--border-strong, #94a3b8);
       border-radius: var(--radius-md);
       color: var(--text);
@@ -776,7 +798,6 @@
       font-size: 0.88rem;
       padding: 0.6rem 0.85rem;
       outline: none;
-      transition: border-color 0.15s ease, box-shadow 0.15s ease;
       box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
       transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
     }
@@ -793,12 +814,19 @@
       background: #ffffff;
     }
 
+    [data-theme="dark"] .form-input:hover,
+    [data-theme="dark"] .form-select:hover,
+    [data-theme="dark"] .form-textarea:hover,
+    [data-theme="dark"] .form-input:focus,
+    [data-theme="dark"] .form-select:focus,
+    [data-theme="dark"] .form-textarea:focus {
+      background: var(--bg-input);
+    }
+
     .form-input:focus,
     .form-select:focus,
     .form-textarea:focus {
       border-color: var(--border-focus);
-      box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.2);
-      background: var(--bg-surface);
       box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.22), 0 1px 3px rgba(15, 23, 42, 0.08);
       background: #ffffff;
     }
@@ -851,7 +879,6 @@
     }
 
     th {
-      background: var(--bg-surface);
       background: var(--bg-subtle);
       color: var(--text-muted);
       font-weight: 700;
@@ -859,7 +886,6 @@
       font-size: 0.68rem;
       letter-spacing: 0.06em;
       padding: 0.75rem 0.9rem;
-      border-bottom: 1px solid var(--border);
       border-bottom: 1.5px solid var(--border);
       white-space: nowrap;
     }
@@ -1200,7 +1226,6 @@
       justify-content: space-between;
       flex-wrap: wrap;
       gap: 0.85rem;
-      box-shadow: var(--shadow-xs);
       box-shadow: var(--shadow-sm);
       transition: border-color 0.15s ease, box-shadow 0.15s ease;
     }
@@ -1376,7 +1401,6 @@
       display: grid;
       grid-template-columns: minmax(200px, 2fr) minmax(150px, 1fr) minmax(140px, 1fr) auto;
       gap: 0.65rem;
-      margin-bottom: 0.75rem;
       margin-bottom: 0.85rem;
       align-items: center;
       background: var(--bg-subtle);
@@ -1665,28 +1689,29 @@
 
       .session-banner-actions {
         width: 100% !important;
+        flex: 1 1 100% !important;
         display: flex !important;
         flex-direction: column !important;
         gap: 0.45rem !important;
       }
 
       .session-banner-actions-row {
-        display: grid !important;
-        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-        gap: 0.5rem !important;
+        display: flex !important;
+        flex-wrap: wrap !important;
+        gap: 0.45rem !important;
         width: 100% !important;
         box-sizing: border-box !important;
       }
 
       .session-banner-actions-row .btn {
-        width: 100% !important;
+        flex: 1 1 calc(50% - 0.25rem) !important;
         min-width: 0 !important;
+        max-width: 100% !important;
         box-sizing: border-box !important;
-        display: inline-flex !important;
         align-items: center !important;
         justify-content: center !important;
         gap: 0.35rem !important;
-        padding: 0.52rem 0.35rem !important;
+        padding: 0.52rem 0.5rem !important;
         font-size: 0.74rem !important;
         overflow: hidden !important;
         text-overflow: ellipsis !important;
@@ -1700,24 +1725,45 @@
         min-width: 0 !important;
       }
 
-      .session-banner-actions-row .btn:last-child:nth-child(odd) {
-        grid-column: 1 / -1 !important;
-      }
-
-      .session-banner-actions #sessionSelector {
+      .session-banner-actions #sessionSelector,
+      #dashSessionSelect {
         width: 100% !important;
         min-width: 0 !important;
         max-width: 100% !important;
-        font-size: 0.8rem !important;
+        font-size: 0.82rem !important;
+      }
+
+      .dash-session-controls-row {
+        flex: 1 1 100% !important;
+        width: 100% !important;
+        justify-content: flex-start !important;
+      }
+
+      .recon-filter-bar,
+      .audit-filter-bar {
+        padding: 0.65rem !important;
+      }
+
+      .recon-session-wrap,
+      .recon-search-wrap,
+      #reconFilterStatus {
+        min-width: 0 !important;
+        max-width: 100% !important;
+        flex: 1 1 100% !important;
+        width: 100% !important;
       }
 
       .top-nav {
-        padding: 0.55rem 0.85rem !important;
+        padding: calc(0.55rem + env(safe-area-inset-top, 0px)) max(0.85rem, env(safe-area-inset-right, 0px)) 0.55rem max(0.85rem, env(safe-area-inset-left, 0px)) !important;
         justify-content: space-between;
+        flex-wrap: nowrap;
+        gap: 0.5rem;
       }
 
       .nav-actions {
-        gap: 0.45rem !important;
+        gap: 0.4rem !important;
+        flex-wrap: nowrap;
+        flex-shrink: 0;
       }
 
       .nav-actions .user-pill,
@@ -1726,7 +1772,7 @@
       }
 
       .brand-logo-badge {
-        width: 32px;
+        width: auto;
         height: 32px;
         min-width: 44px;
       }
@@ -1736,7 +1782,7 @@
       }
 
       .brand-text h1 {
-        font-size: 0.9rem;
+        font-size: 0.88rem;
       }
 
       .engine-status-pill span#engineStatusText {
@@ -1748,11 +1794,11 @@
       }
 
       .main-content {
-        padding: 0.75rem 0.65rem 5rem 0.65rem !important;
+        padding: 0.75rem 0.65rem calc(6.5rem + env(safe-area-inset-bottom, 0px)) 0.65rem !important;
       }
 
       .stats-grid {
-        grid-template-columns: repeat(2, 1fr) !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
         gap: 0.65rem !important;
       }
 
@@ -1775,7 +1821,7 @@
 
       .drawer-header {
         padding: 0.85rem 1rem;
-        padding-top: max(0.85rem, env(safe-area-inset-top));
+        padding-top: max(0.85rem, env(safe-area-inset-top, 0px));
       }
 
       .drawer-body {
@@ -1784,7 +1830,7 @@
 
       .drawer-footer {
         padding: 0.75rem 1rem;
-        padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+        padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
       }
 
       .quick-qty-btn {
@@ -1793,15 +1839,16 @@
       }
 
       .stat-card {
-        padding: 0.9rem;
+        padding: 0.85rem;
+        min-width: 0;
       }
 
       .stat-label {
-        font-size: 0.65rem;
+        font-size: 0.64rem;
       }
 
       .stat-value {
-        font-size: 1.45rem;
+        font-size: 1.38rem;
       }
 
       .stat-sub {
@@ -1831,15 +1878,17 @@
         font-size: 0.8rem;
       }
 
+      /* Bottom bar already features the central Scan hero button on mobile */
       .floating-corner-scanner-btn {
-        bottom: 0.85rem;
-        left: 0.85rem;
-        width: 40px;
-        height: 40px;
+        display: none !important;
+      }
+
+      body.is-login #loginView {
+        padding: calc(1.25rem + env(safe-area-inset-top, 0px)) 0.85rem calc(1.25rem + env(safe-area-inset-bottom, 0px)) 0.85rem !important;
       }
 
       .login-container {
-        margin: 1.5rem 0.75rem;
+        margin: 1rem 0.5rem;
         padding: 1.5rem 1.15rem;
       }
 
@@ -1852,7 +1901,7 @@
       .toast-container {
         left: 0.75rem;
         right: 0.75rem;
-        bottom: 0.75rem;
+        bottom: calc(74px + env(safe-area-inset-bottom, 0px));
         max-width: none;
       }
 
@@ -1863,8 +1912,10 @@
 
       .custom-modal-dialog {
         margin: 0.75rem;
-        padding: 1.25rem;
+        padding: 1.15rem;
         max-width: calc(100vw - 1.5rem);
+        max-height: calc(100dvh - 2rem - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+        overflow-y: auto;
       }
 
       .btn {
@@ -1902,15 +1953,15 @@
     /* Tiny Phones (iPhone SE, etc.) */
     @media (max-width: 380px) {
       .top-nav {
-        padding: 0.45rem 0.6rem;
+        padding: calc(0.45rem + env(safe-area-inset-top, 0px)) max(0.6rem, env(safe-area-inset-right, 0px)) 0.45rem max(0.6rem, env(safe-area-inset-left, 0px)) !important;
       }
 
       .brand-section {
-        gap: 0.5rem;
+        gap: 0.45rem;
       }
 
       .brand-text h1 {
-        font-size: 0.82rem;
+        font-size: 0.8rem;
       }
 
       .nav-tab-btn {
@@ -1925,7 +1976,7 @@
       }
 
       .stat-value {
-        font-size: 1.25rem;
+        font-size: 1.22rem;
       }
 
       .quick-qty-btn {
@@ -1936,20 +1987,36 @@
 
     /* Safe Area Support for iOS Notch/Dynamic Island */
     @supports (padding: env(safe-area-inset-top)) {
-      .top-nav {
-        padding-top: max(0.65rem, env(safe-area-inset-top));
-        padding-left: max(1.5rem, env(safe-area-inset-left));
-        padding-right: max(1.5rem, env(safe-area-inset-right));
-      }
-
       .toast-container {
         bottom: max(1.25rem, env(safe-area-inset-bottom));
+      }
+
+      @media (max-width: 768px) {
+        .toast-container {
+          bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+        }
       }
 
       .floating-corner-scanner-btn {
         bottom: max(1.5rem, calc(env(safe-area-inset-bottom) + 0.5rem));
         left: max(1.5rem, env(safe-area-inset-left));
       }
+    }
+
+    /* Role-based strict UI exclusion (cannot be overridden by responsive flex/grid classes) */
+    body.role-is-counter .admin-only,
+    body.role-is-counter .admin-exclusive,
+    body.role-is-counter .admin-strict {
+      display: none !important;
+    }
+
+    body.role-is-executive .admin-exclusive,
+    body.role-is-executive .admin-strict {
+      display: none !important;
+    }
+
+    body.role-is-manager .admin-strict {
+      display: none !important;
     }
 
     /* ==========================================================================
@@ -2544,8 +2611,8 @@
 
     @media (max-width: 768px) {
       .chatbot-launcher-btn {
-        bottom: max(4.75rem, calc(env(safe-area-inset-bottom) + 4.5rem));
-        right: 1rem;
+        bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+        right: 0.85rem;
         width: 48px;
         height: 48px;
       }
@@ -2581,12 +2648,15 @@
 
     @media (max-width: 768px) {
       .stock-chatbot-widget {
-        bottom: max(0.5rem, calc(env(safe-area-inset-bottom) + 0.5rem));
-        right: 0.35rem;
-        left: 0.35rem;
+        top: calc(56px + env(safe-area-inset-top, 0px) + 6px);
+        bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+        right: 0.45rem;
+        left: 0.45rem;
         width: auto;
-        max-width: calc(100vw - 0.7rem);
-        height: min(620px, calc(100dvh - 5rem));
+        max-width: none;
+        height: auto;
+        max-height: none;
+        z-index: 99995;
         border-radius: var(--radius-lg);
       }
 
@@ -2620,6 +2690,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 0.75rem;
+      flex-shrink: 0;
     }
 
     .chatbot-header-info {
@@ -2678,6 +2749,7 @@
       padding: 0.65rem 0.85rem;
       background: var(--bg-subtle);
       border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
     }
 
     .chatbot-question-label {
@@ -2730,7 +2802,8 @@
     }
 
     .chatbot-messages-container {
-      flex: 1;
+      flex: 1 1 auto;
+      min-height: 0;
       overflow-y: auto;
       padding: 0.85rem;
       display: flex;
@@ -2858,7 +2931,6 @@
     }
 
     .chat-metric-box {
-      background: var(--bg-surface);
       background: var(--bg-subtle);
       border: 1px solid var(--border);
       border-radius: var(--radius-xs);
@@ -2895,32 +2967,31 @@
       gap: 0.5rem;
       align-items: center;
       position: relative;
+      flex-shrink: 0;
     }
 
     .chatbot-input {
       flex: 1;
+      min-width: 0;
       background: var(--bg-card);
-      border: 1px solid var(--border);
       border: 1.5px solid var(--border-strong, #94a3b8);
       border-radius: var(--radius-md);
       padding: 0.55rem 0.75rem;
       font-size: 0.82rem;
       color: var(--text);
       outline: none;
-      transition: border-color 0.2s ease;
       box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
       transition: border-color 0.15s ease, box-shadow 0.15s ease;
     }
 
     .chatbot-input:focus {
-      border-color: var(--accent);
       border-color: var(--border-focus);
       box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.22), 0 1px 3px rgba(15, 23, 42, 0.08);
     }
 
     .chatbot-suggestions-list {
       position: absolute;
-      bottom: calc(100% + 4px);
+      bottom: 58px;
       left: 0.85rem;
       right: 0.85rem;
       background: var(--bg-card);
@@ -3400,7 +3471,7 @@
               metrics</div>
           </div>
         </div>
-        <div
+        <div class="dash-session-controls-row"
           style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; flex: 1 1 420px; justify-content: flex-end;">
           <label style="font-size: 0.82rem; font-weight: 700; color: var(--text-dim); white-space: nowrap;">Switch
             Session:</label>
@@ -3409,7 +3480,7 @@
             title="Switch Count Session">
             <option value="">-- Select Count Session --</option>
           </select>
-          <button class="btn btn-secondary btn-sm" onclick="switchView('sessions')" title="View All Count Sessions"
+          <button class="btn btn-secondary btn-sm admin-only" onclick="switchView('sessions')" title="View All Count Sessions"
             style="white-space: nowrap;">
             <i data-lucide="calendar" style="width: 14px; height: 14px;"></i>
             <span>All Sessions</span>
@@ -3417,7 +3488,7 @@
         </div>
       </div>
 
-      <div
+      <div class="stats-grid"
         style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
         <!-- Overall Progress -->
         <div class="stat-card">
@@ -3453,7 +3524,7 @@
         </div>
 
         <!-- Matched Exactly -->
-        <div class="stat-card emerald">
+        <div class="stat-card emerald" id="dashMatchedCard">
           <div class="stat-label">
             <span>Matched Exactly</span>
             <i data-lucide="check-circle" style="width: 16px; height: 16px; color: var(--accent-emerald);"></i>
@@ -3463,7 +3534,7 @@
         </div>
 
         <!-- Discrepancies -->
-        <div class="stat-card rose">
+        <div class="stat-card rose" id="dashDiscrepancyCard">
           <div class="stat-label">
             <span>Discrepancies</span>
             <i data-lucide="alert-triangle" style="width: 16px; height: 16px; color: var(--accent-rose);"></i>
@@ -3596,7 +3667,7 @@
                   <th>Expiry Date</th>
                   <th>Shelf-Life Status</th>
                   <th>Location / Zone</th>
-                  <th style="text-align: right;">Counted / System</th>
+                  <th style="text-align: right;" id="dashExpiryCountColHeader">Counted / System</th>
                 </tr>
               </thead>
               <tbody id="dashExpiryWatchTableBody">
@@ -3610,8 +3681,8 @@
         </div>
       </div>
 
-      <!-- Stock Quantity Comparison & Accuracy Meter -->
-      <div class="card" style="margin-bottom: 1.5rem;">
+      <!-- Stock Quantity Comparison & Accuracy Meter (Authorized Roles & Open Audits Only) -->
+      <div class="card admin-only" id="dashLedgerComparisonCard" style="margin-bottom: 1.5rem;">
         <div class="card-title">
           <span style="display: flex; align-items: center; gap: 0.5rem;">
             <i data-lucide="scale" style="width: 18px; height: 18px; color: var(--accent);"></i>
@@ -3852,49 +3923,46 @@
         <!-- Search & Filter Controls -->
         <div class="counter-controls-bar">
           <!-- Omni Search Input -->
-          <div style="position: relative;">
-            <input type="text" id="counterSearchInput" class="form-input"
-              placeholder="Search by SKU, Item Name, Location, Qty, Barcode..." oninput="filterCounterFloorTable()" />
-            <div style="position: relative; display: flex; align-items: center;">
-              <i data-lucide="search"
-                style="position: absolute; left: 0.75rem; width: 16px; height: 16px; color: var(--text-dim); pointer-events: none;"></i>
-              <input type="text" id="counterSearchInput" class="form-input" style="padding-left: 2.35rem;"
-                placeholder="Search by SKU, Item Name, Location, Qty, Barcode..." oninput="filterCounterFloorTable()" />
-            </div>
-
-            <!-- Location / Zone Filter (Populated dynamically) -->
-            <div>
-              <select id="counterLocationFilter" class="form-select" onchange="filterCounterFloorTable()">
-                <option value="ALL">All Locations / Zones</option>
-              </select>
-            </div>
-
-            <!-- Status Filter -->
-            <div>
-              <select id="counterStatusFilter" class="form-select" onchange="filterCounterFloorTable()">
-                <option value="ALL">All Statuses</option>
-                <option value="UNCOUNTED">Pending / Uncounted</option>
-                <option value="COUNTED">Verified / Counted</option>
-                <option value="DISCREPANCY">With Discrepancy</option>
-                <option value="UNLISTED">Unlisted Found</option>
-              </select>
-            </div>
-
-            <!-- Batch Selection Buttons -->
-            <div style="display: flex; gap: 0.4rem;">
-              <button class="btn btn-secondary btn-sm" onclick="selectAllFilteredFloorItems()"
-                title="Select all shown items">
-                <i data-lucide="check-check" style="width: 14px; height: 14px;"></i>
-                <span>Select All</span>
-              </button>
-              <button class="btn btn-secondary btn-sm" onclick="clearSelectedFloorItems()" title="Clear selection">
-                <span>Clear</span>
-              </button>
-            </div>
+          <div style="position: relative; display: flex; align-items: center;">
+            <i data-lucide="search"
+              style="position: absolute; left: 0.75rem; width: 16px; height: 16px; color: var(--text-dim); pointer-events: none;"></i>
+            <input type="text" id="counterSearchInput" class="form-input" style="padding-left: 2.35rem;"
+              placeholder="Search by SKU, Item Name, Batch, Location, Barcode..." oninput="filterCounterFloorTable()" />
           </div>
 
-          <!-- Table -->
-          <div class="table-container" style="max-height: 480px; overflow-y: auto;">
+          <!-- Location / Zone Filter (Populated dynamically) -->
+          <div>
+            <select id="counterLocationFilter" class="form-select" onchange="filterCounterFloorTable()">
+              <option value="ALL">All Locations / Zones</option>
+            </select>
+          </div>
+
+          <!-- Status Filter -->
+          <div>
+            <select id="counterStatusFilter" class="form-select" onchange="filterCounterFloorTable()">
+              <option value="ALL">All Statuses</option>
+              <option value="UNCOUNTED">Pending / Uncounted</option>
+              <option value="COUNTED">Verified / Counted</option>
+              <option value="DISCREPANCY">With Discrepancy</option>
+              <option value="UNLISTED">Unlisted Found</option>
+            </select>
+          </div>
+
+          <!-- Batch Selection Buttons -->
+          <div style="display: flex; gap: 0.4rem;">
+            <button class="btn btn-secondary btn-sm" onclick="selectAllFilteredFloorItems()"
+              title="Select all shown items">
+              <i data-lucide="check-check" style="width: 14px; height: 14px;"></i>
+              <span>Select All</span>
+            </button>
+            <button class="btn btn-secondary btn-sm" onclick="clearSelectedFloorItems()" title="Clear selection">
+              <span>Clear</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Table -->
+        <div class="table-container" style="max-height: 480px; overflow-y: auto;">
             <table id="counterFloorTable">
               <thead>
                 <tr>
@@ -3966,12 +4034,12 @@
               Admin can inspect variances, edit counted records, and export final audits
             </div>
           </div>
-          <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-            <button class="btn btn-secondary btn-sm" onclick="exportReconciliationReport('csv')">
+          <div id="reconExportActions" style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+            <button class="btn btn-secondary btn-sm" id="reconExportCsvBtn" onclick="exportReconciliationReport('csv')">
               <i data-lucide="download" style="width: 14px; height: 14px;"></i>
               <span>Export CSV</span>
             </button>
-            <button class="btn btn-primary btn-sm" onclick="exportReconciliationReport('excel')">
+            <button class="btn btn-primary btn-sm" id="reconExportExcelBtn" onclick="exportReconciliationReport('excel')">
               <i data-lucide="file-spreadsheet" style="width: 14px; height: 14px;"></i>
               <span>Export Excel</span>
             </button>
@@ -3979,81 +4047,75 @@
         </div>
 
         <!-- Filter Bar -->
-        <div
-          style="display: flex; gap: 0.75rem; margin-bottom: 1rem; flex-wrap: wrap; align-items: center; justify-content: space-between;">
-          <div
-            style="display: flex; gap: 0.75rem; margin-bottom: 1rem; flex-wrap: wrap; align-items: center; justify-content: space-between; background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 0.75rem 0.95rem; box-shadow: var(--shadow-xs);">
-            <div style="display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center; flex: 1;">
-              <!-- Session Scope Dropdown (Includes All Sessions) -->
-              <div
-                style="display: flex; align-items: center; gap: 0.45rem; min-width: 280px; max-width: 440px; flex: 1;">
-                <span
-                  style="font-size: 0.78rem; font-weight: 700; color: var(--text-muted); white-space: nowrap; display: inline-flex; align-items: center;">
-                  <i data-lucide="layers"
-                    style="width: 14px; height: 14px; margin-right: 4px; color: var(--accent);"></i>Session:
-                </span>
-                <select id="reconSessionFilter" class="form-select"
-                  style="font-weight: 600; font-size: 0.84rem; height: 38px; width: 100%; text-overflow: ellipsis;"
-                  onchange="onReconSessionChange()"
-                  title="Select a count session or choose 'All Sessions' to reconcile all items across all sessions">
-                  <option value="ALL">🌐 All Sessions (Global Consolidated Reconciliation)</option>
-                </select>
-              </div>
-
-              <input type="text" id="reconSearchInput" class="form-input" style="max-width: 240px; height: 38px;"
-                placeholder="Search SKU, Barcode, Name, Batch..." oninput="filterReconciliationTable()" />
-              <div style="position: relative; display: flex; align-items: center; max-width: 260px; flex: 1;">
-                <i data-lucide="search"
-                  style="position: absolute; left: 0.7rem; width: 14px; height: 14px; color: var(--text-dim); pointer-events: none;"></i>
-                <input type="text" id="reconSearchInput" class="form-input"
-                  style="padding-left: 2.15rem; height: 38px; width: 100%;"
-                  placeholder="Search SKU, Barcode, Name, Batch..." oninput="filterReconciliationTable()" />
-              </div>
-
-              <select id="reconFilterStatus" class="form-select" style="max-width: 200px; height: 38px;"
-                onchange="filterReconciliationTable()">
-                <option value="ALL">All Master Items</option>
-                <option value="DISCREPANCY">Discrepancies Only (!)</option>
-                <option value="MATCHED">Matched Exactly</option>
-                <option value="UNCOUNTED">Uncounted Items</option>
-                <option value="UNLISTED">Unlisted Floor Items</option>
+        <div class="recon-filter-bar"
+          style="display: flex; gap: 0.75rem; margin-bottom: 1rem; flex-wrap: wrap; align-items: center; justify-content: space-between; background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 0.75rem 0.95rem; box-shadow: var(--shadow-xs);">
+          <div style="display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center; flex: 1; min-width: 0;">
+            <!-- Session Scope Dropdown (Includes All Sessions) -->
+            <div class="recon-session-wrap"
+              style="display: flex; align-items: center; gap: 0.45rem; min-width: 280px; max-width: 440px; flex: 1;">
+              <span
+                style="font-size: 0.78rem; font-weight: 700; color: var(--text-muted); white-space: nowrap; display: inline-flex; align-items: center;">
+                <i data-lucide="layers"
+                  style="width: 14px; height: 14px; margin-right: 4px; color: var(--accent);"></i>Session:
+              </span>
+              <select id="reconSessionFilter" class="form-select"
+                style="font-weight: 600; font-size: 0.84rem; height: 38px; width: 100%; text-overflow: ellipsis;"
+                onchange="onReconSessionChange()"
+                title="Select a count session or choose 'All Sessions' to reconcile all items across all sessions">
+                <option value="ALL">🌐 All Sessions (Global Consolidated Reconciliation)</option>
               </select>
             </div>
 
-            <!-- Quick Scope & Item Count Summary Badge -->
-            <div id="reconScopeSummaryBadge"
-              style="font-size: 0.78rem; font-family: var(--font-mono); color: var(--text-dim); background: var(--bg-subtle); padding: 7px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border); white-space: nowrap;">
-              <div id="reconScopeSummaryBadge"
-                style="font-size: 0.78rem; font-family: var(--font-mono); color: var(--text-dim); background: var(--bg-card); padding: 7px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border); white-space: nowrap; box-shadow: var(--shadow-xs);">
-                Scope: All Sessions
-              </div>
+            <div class="recon-search-wrap" style="position: relative; display: flex; align-items: center; max-width: 260px; flex: 1; min-width: 180px;">
+              <i data-lucide="search"
+                style="position: absolute; left: 0.7rem; width: 14px; height: 14px; color: var(--text-dim); pointer-events: none;"></i>
+              <input type="text" id="reconSearchInput" class="form-input"
+                style="padding-left: 2.15rem; height: 38px; width: 100%;"
+                placeholder="Search SKU, Barcode, Name, Batch..." oninput="filterReconciliationTable()" />
             </div>
 
-            <div class="table-container" style="max-height: 550px; overflow-y: auto;">
-              <table id="reconTable">
-                <thead>
-                  <tr>
-                    <th>SKU</th>
-                    <th>Barcode</th>
-                    <th>Session</th>
-                    <th>Description</th>
-                    <th>Batch Code</th>
-                    <th>Zone</th>
-                    <th>Book Stock</th>
-                    <th>Physical Counted</th>
-                    <th>Variance (+/-)</th>
-                    <th>Status</th>
-                    <th class="admin-only">Actions</th>
-                  </tr>
-                </thead>
-                <tbody id="reconTableBody">
-                  <tr>
-                    <td colspan="11" style="text-align: center; padding: 2rem;">Loading reconciliation data...</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
+            <select id="reconFilterStatus" class="form-select" style="max-width: 200px; height: 38px;"
+              onchange="filterReconciliationTable()">
+              <option value="ALL">All Master Items</option>
+              <option value="DISCREPANCY">Discrepancies Only (!)</option>
+              <option value="MATCHED">Matched Exactly</option>
+              <option value="UNCOUNTED">Uncounted Items</option>
+              <option value="UNLISTED">Unlisted Floor Items</option>
+            </select>
           </div>
+
+          <!-- Quick Scope & Item Count Summary Badge -->
+          <div id="reconScopeSummaryBadge"
+            style="font-size: 0.78rem; font-family: var(--font-mono); color: var(--text-dim); background: var(--bg-card); padding: 7px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border); white-space: nowrap; box-shadow: var(--shadow-xs);">
+            Scope: All Sessions
+          </div>
+        </div>
+
+        <div class="table-container" style="max-height: 550px; overflow-y: auto;">
+          <table id="reconTable">
+            <thead>
+              <tr>
+                <th>SKU</th>
+                <th>Barcode</th>
+                <th>Session</th>
+                <th>Description</th>
+                <th>Batch Code</th>
+                <th>Zone</th>
+                <th>Book Stock</th>
+                <th>Physical Counted</th>
+                <th>Variance (+/-)</th>
+                <th>Status</th>
+                <th class="admin-only">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="reconTableBody">
+              <tr>
+                <td colspan="11" style="text-align: center; padding: 2rem;">Loading reconciliation data...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
     </section>
 
     <!-- ========================================== -->
@@ -4082,9 +4144,10 @@
         </div>
 
         <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 1.25rem;">
-          Upload your ERP or warehouse spreadsheet (.xlsx, .xls, .csv). Spreadsheets must be properly formatted with
-          mandatory columns: <strong>SKU / Item Code</strong>, <strong>Item Name / Description</strong>, and
-          <strong>System / Book Quantity</strong> (optional: Barcode, Zone / Location, UOM). Use the "Download Excel
+          Upload your ERP or warehouse spreadsheet (.xlsx, .xls, .csv). Spreadsheets must include mandatory columns:
+          <strong>SKU / Item Code</strong>, <strong>Item Name / Description</strong>, and
+          <strong>System / Book Quantity</strong> (optional: <strong>Barcode</strong>, <strong>Batch / Lot No</strong>,
+          <strong>Zone / Location</strong>, <strong>UOM</strong>, <strong>Expiry Date</strong>). Use the "Download Excel
           Template" button above to get the standardized template.
         </p>
 
@@ -4248,9 +4311,11 @@
                 <th>SKU / Code</th>
                 <th>Item Name</th>
                 <th>Barcode</th>
+                <th>Batch / Lot No</th>
                 <th>Zone / Location</th>
                 <th>Book Stock (System Qty)</th>
                 <th>UOM</th>
+                <th>Expiry Date</th>
               </tr>
             </thead>
             <tbody id="sheetPreviewTableBody"></tbody>
@@ -4478,58 +4543,54 @@
         </div>
 
         <!-- Filter & Search Controls -->
-        <div style="display: flex; gap: 0.75rem; margin-bottom: 0.75rem; flex-wrap: wrap; align-items: center;">
-          <div style="flex: 1; min-width: 220px;">
-            <input type="text" id="auditSearchInput" class="form-input"
+        <div class="audit-filter-bar"
+          style="display: flex; gap: 0.75rem; margin-bottom: 0.85rem; flex-wrap: wrap; align-items: center; background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 0.75rem 0.95rem; box-shadow: var(--shadow-xs);">
+          <div style="flex: 1; min-width: 200px; position: relative; display: flex; align-items: center;">
+            <i data-lucide="search"
+              style="position: absolute; left: 0.75rem; width: 16px; height: 16px; color: var(--text-dim); pointer-events: none;"></i>
+            <input type="text" id="auditSearchInput" class="form-input" style="padding-left: 2.35rem;"
               placeholder="Search audit trail by user, action, target, detail..." oninput="filterAuditLogs()" />
-            <div
-              style="display: flex; gap: 0.75rem; margin-bottom: 0.85rem; flex-wrap: wrap; align-items: center; background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 0.75rem 0.95rem; box-shadow: var(--shadow-xs);">
-              <div style="flex: 1; min-width: 220px; position: relative; display: flex; align-items: center;">
-                <i data-lucide="search"
-                  style="position: absolute; left: 0.75rem; width: 16px; height: 16px; color: var(--text-dim); pointer-events: none;"></i>
-                <input type="text" id="auditSearchInput" class="form-input" style="padding-left: 2.35rem;"
-                  placeholder="Search audit trail by user, action, target, detail..." oninput="filterAuditLogs()" />
-              </div>
-              <div class="audit-filter-pills">
-                <button class="audit-cat-pill active" data-cat="ALL"
-                  onclick="setAuditCategoryFilter('ALL')">All</button>
-                <button class="audit-cat-pill" data-cat="AUTH" onclick="setAuditCategoryFilter('AUTH')">Auth &amp;
-                  Login</button>
-                <button class="audit-cat-pill" data-cat="USER_MGMT" onclick="setAuditCategoryFilter('USER_MGMT')">User
-                  Provisioning</button>
-                <button class="audit-cat-pill" data-cat="COUNTING" onclick="setAuditCategoryFilter('COUNTING')">Stock
-                  Counts</button>
-                <button class="audit-cat-pill" data-cat="SESSION"
-                  onclick="setAuditCategoryFilter('SESSION')">Sessions</button>
-                <button class="audit-cat-pill" data-cat="AUDIT"
-                  onclick="setAuditCategoryFilter('AUDIT')">Variances</button>
-                <button class="audit-cat-pill" data-cat="SYSTEM"
-                  onclick="setAuditCategoryFilter('SYSTEM')">Backups</button>
-              </div>
-            </div>
-
-            <!-- Table -->
-            <div class="table-container">
-              <table id="auditLogsTable">
-                <thead>
-                  <tr>
-                    <th style="width: 160px;">Timestamp</th>
-                    <th>Operator / User</th>
-                    <th>Action</th>
-                    <th>Category</th>
-                    <th>Target Record</th>
-                    <th>Audit Details</th>
-                  </tr>
-                </thead>
-                <tbody id="auditLogsTableBody">
-                  <tr>
-                    <td colspan="6" style="text-align: center; padding: 2.5rem; color: var(--text-dim);">Loading audit
-                      trail...</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
           </div>
+          <div class="audit-filter-pills">
+            <button class="audit-cat-pill active" data-cat="ALL"
+              onclick="setAuditCategoryFilter('ALL')">All</button>
+            <button class="audit-cat-pill" data-cat="AUTH" onclick="setAuditCategoryFilter('AUTH')">Auth &amp;
+              Login</button>
+            <button class="audit-cat-pill" data-cat="USER_MGMT" onclick="setAuditCategoryFilter('USER_MGMT')">User
+              Provisioning</button>
+            <button class="audit-cat-pill" data-cat="COUNTING" onclick="setAuditCategoryFilter('COUNTING')">Stock
+              Counts</button>
+            <button class="audit-cat-pill" data-cat="SESSION"
+              onclick="setAuditCategoryFilter('SESSION')">Sessions</button>
+            <button class="audit-cat-pill" data-cat="AUDIT"
+              onclick="setAuditCategoryFilter('AUDIT')">Variances</button>
+            <button class="audit-cat-pill" data-cat="SYSTEM"
+              onclick="setAuditCategoryFilter('SYSTEM')">Backups</button>
+          </div>
+        </div>
+
+        <!-- Table -->
+        <div class="table-container">
+          <table id="auditLogsTable">
+            <thead>
+              <tr>
+                <th style="width: 160px;">Timestamp</th>
+                <th>Operator / User</th>
+                <th>Action</th>
+                <th>Category</th>
+                <th>Target Record</th>
+                <th>Audit Details</th>
+              </tr>
+            </thead>
+            <tbody id="auditLogsTableBody">
+              <tr>
+                <td colspan="6" style="text-align: center; padding: 2.5rem; color: var(--text-dim);">Loading audit
+                  trail...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
     </section>
 
   </main>
@@ -6527,6 +6588,7 @@
     }
 
     function showLoginScreen() {
+      document.body.classList.remove('role-is-counter', 'role-is-executive', 'role-is-manager', 'role-is-admin');
       document.body.classList.add('is-login');
       document.getElementById('loginView').style.display = 'flex';
       document.getElementById('appHeader').style.display = 'none';
@@ -6599,6 +6661,18 @@
         document.querySelectorAll('.admin-strict').forEach(el => {
           el.style.display = isAdmin ? '' : 'none';
         });
+
+        // Apply deterministic body role classes so mobile/responsive rules never expose hidden buttons
+        document.body.classList.remove('role-is-counter', 'role-is-executive', 'role-is-manager', 'role-is-admin');
+        if (isAdmin) {
+          document.body.classList.add('role-is-admin');
+        } else if (isManager) {
+          document.body.classList.add('role-is-manager');
+        } else if (isExec) {
+          document.body.classList.add('role-is-executive');
+        } else {
+          document.body.classList.add('role-is-counter');
+        }
 
         // Update Chatbot visibility & load user-isolated chat history
         try {
@@ -7330,6 +7404,14 @@
         const dUnlisted = document.getElementById('dashUnlistedCount');
         if (dUnlisted) dUnlisted.textContent = '0';
 
+        const canShowNoSesAudit = currentUser && currentUser.role !== 'COUNTER';
+        const matchedCardEl0 = document.getElementById('dashMatchedCard');
+        if (matchedCardEl0) matchedCardEl0.style.display = canShowNoSesAudit ? '' : 'none';
+        const discCardEl0 = document.getElementById('dashDiscrepancyCard');
+        if (discCardEl0) discCardEl0.style.display = canShowNoSesAudit ? '' : 'none';
+        const ledgerCardEl0 = document.getElementById('dashLedgerComparisonCard');
+        if (ledgerCardEl0) ledgerCardEl0.style.display = canShowNoSesAudit ? '' : 'none';
+
         const elCounted = document.getElementById('dashCountedItemsCount');
         if (elCounted) elCounted.textContent = '0';
         const elCountedSub = document.getElementById('dashCountedItemsSub');
@@ -7465,6 +7547,16 @@
       document.getElementById('dashMatchedCount').textContent = canViewAuditMetrics ? matched : '***';
       document.getElementById('dashDiscrepancyCount').textContent = canViewAuditMetrics ? discrepancy : '***';
       document.getElementById('dashUnlistedCount').textContent = unlisted;
+
+      // Hide unauthorized variance/reconciliation UI elements to save space & enforce strict blind rules
+      const matchedCardEl = document.getElementById('dashMatchedCard');
+      if (matchedCardEl) matchedCardEl.style.display = canViewAuditMetrics ? '' : 'none';
+      const discCardEl = document.getElementById('dashDiscrepancyCard');
+      if (discCardEl) discCardEl.style.display = canViewAuditMetrics ? '' : 'none';
+      const ledgerCardEl = document.getElementById('dashLedgerComparisonCard');
+      if (ledgerCardEl) ledgerCardEl.style.display = canViewAuditMetrics ? '' : 'none';
+      const expiryColHdr = document.getElementById('dashExpiryCountColHeader');
+      if (expiryColHdr) expiryColHdr.textContent = canViewAuditMetrics ? 'Counted / System' : 'Counted Qty';
 
       // Update Dashboard Session Switcher Header
       const dTitle = document.getElementById('dashSessionHeaderTitle');
@@ -7620,7 +7712,9 @@
                 <td>${badgeHtml}</td>
                 <td style="color: var(--text-muted); font-size: 0.78rem;">${row.item.zone_location || 'General'}</td>
                 <td style="text-align: right; font-family: var(--font-mono); font-weight: 700;">
-                  <span style="color: ${countedVal >= systemVal ? 'var(--accent-emerald)' : 'var(--accent-rose)'};">${countedVal}</span> / ${systemVal}
+                  ${canViewAuditMetrics
+                    ? `<span style="color: ${countedVal >= systemVal ? 'var(--accent-emerald)' : 'var(--accent-rose)'};">${countedVal}</span> / ${systemVal}`
+                    : `<span style="color: var(--accent);">${countedVal}</span>`}
                 </td>
               </tr>
             `;
@@ -8772,6 +8866,19 @@
         return;
       }
 
+      const canViewSysFloor = canUserViewSystemQtyAndVariances(currentUser, activeSession);
+      const statusSel = document.getElementById('counterStatusFilter');
+      if (statusSel) {
+        const discOpt = statusSel.querySelector('option[value="DISCREPANCY"]');
+        if (discOpt) {
+          discOpt.style.display = canViewSysFloor ? '' : 'none';
+          discOpt.disabled = !canViewSysFloor;
+        }
+        if (!canViewSysFloor && statusFilter === 'DISCREPANCY') {
+          statusSel.value = 'ALL';
+        }
+      }
+
       const filtered = sessionItems.filter(item => {
         // Selected Flow Filter
         if (isFilteredSelectedOnly && !selectedFloorItemIds.has(item.id)) {
@@ -8788,7 +8895,7 @@
         const system = parseFloat(item.system_qty) || 0;
         if (statusFilter === 'COUNTED' && counted === 0) return false;
         if (statusFilter === 'UNCOUNTED' && counted > 0) return false;
-        if (statusFilter === 'DISCREPANCY' && (counted === 0 || (counted === system && !item.is_unlisted))) return false;
+        if (canViewSysFloor && statusFilter === 'DISCREPANCY' && (counted === 0 || (counted === system && !item.is_unlisted))) return false;
         if (statusFilter === 'UNLISTED' && !item.is_unlisted) return false;
 
         // Omni Search Filter (item name, item code / SKU, batch code, location, qty, barcode, uom)
@@ -8798,7 +8905,7 @@
           const matchBarcode = item.barcode && item.barcode.toLowerCase().includes(search);
           const matchBatch = item.batch_no && String(item.batch_no).toLowerCase().includes(search);
           const matchLocation = item.zone_location && item.zone_location.toLowerCase().includes(search);
-          const matchSysQty = String(item.system_qty).toLowerCase().includes(search);
+          const matchSysQty = canViewSysFloor && String(item.system_qty).toLowerCase().includes(search);
           const matchCountQty = String(item.total_counted_qty).toLowerCase().includes(search);
           const matchUom = item.uom && item.uom.toLowerCase().includes(search);
 
@@ -9100,6 +9207,21 @@
 
       const isManager = currentUser && (currentUser.role === 'ADMIN' || currentUser.role === 'MANAGER');
       const isExec = currentUser && isExecutive(currentUser);
+
+      // Hide Reconciliation Export buttons if current user is not authorized for the selected session scope
+      const exportActionsEl = document.getElementById('reconExportActions');
+      if (exportActionsEl) {
+        let canExportRecon = isManager;
+        if (isExec) {
+          if (isAllSessions) {
+            canExportRecon = (appDb.sessions || []).some(s => s.executive_report_approved);
+          } else {
+            const curSesObj = (appDb.sessions || []).find(s => s.id === reconSessionId);
+            canExportRecon = Boolean(curSesObj && curSesObj.executive_report_approved);
+          }
+        }
+        exportActionsEl.style.display = canExportRecon ? 'flex' : 'none';
+      }
 
       tbody.innerHTML = filtered.map(item => {
         const itemSession = (appDb.sessions || []).find(s => s.id === item.session_id) || activeSession;
@@ -10074,18 +10196,68 @@
 
       const ws = XLSX.utils.aoa_to_sheet(templateData);
       ws['!cols'] = [
-        { wch: 14 },
+        { wch: 16 },
         { wch: 42 },
         { wch: 18 },
-        { wch: 28 },
+        { wch: 20 },
+        { wch: 26 },
         { wch: 14 },
-        { wch: 10 }
+        { wch: 10 },
+        { wch: 14 }
       ];
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, "Master_Inventory");
       XLSX.writeFile(wb, "Lina_Standard_Inventory_Template.xlsx");
       showToast("Standard Inventory Template (.xlsx) downloaded successfully!", "success");
       playBeep(true);
+    }
+
+    function normalizeSpreadsheetDate(val) {
+      if (val === null || val === undefined || val === '') return null;
+      if (val instanceof Date && !isNaN(val.getTime())) {
+        return val.toISOString().slice(0, 10);
+      }
+      if (typeof val === 'number' && Number.isFinite(val) && val > 20000 && val < 100000) {
+        try {
+          if (typeof XLSX !== 'undefined' && XLSX.SSF && XLSX.SSF.parse_date_code) {
+            const d = XLSX.SSF.parse_date_code(val);
+            if (d && d.y && d.m && d.d) {
+              return `${d.y}-${String(d.m).padStart(2, '0')}-${String(d.d).padStart(2, '0')}`;
+            }
+          }
+          const utcDate = new Date(Math.round((val - 25569) * 86400 * 1000));
+          if (!isNaN(utcDate.getTime())) return utcDate.toISOString().slice(0, 10);
+        } catch (_) { }
+      }
+      const str = String(val).trim();
+      return str || null;
+    }
+
+    function extractRowsAutoDetectHeader(sheet) {
+      let rawRows = XLSX.utils.sheet_to_json(sheet, { defval: "" });
+      const firstAttempt = validateSpreadsheetStructure(rawRows);
+      if (firstAttempt.valid) return { rawRows, validation: firstAttempt };
+
+      // Scan top 15 rows in case the Excel sheet has a title banner or blank spacer rows
+      const matrix = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" });
+      const maxScan = Math.min(matrix.length, 15);
+      for (let r = 0; r < maxScan; r++) {
+        const rowCells = (matrix[r] || []).map(c => String(c || '').trim());
+        const nonEmptyCount = rowCells.filter(Boolean).length;
+        if (nonEmptyCount < 3) continue;
+
+        const mockObj = {};
+        rowCells.forEach((h, idx) => {
+          if (h) mockObj[h] = 'sample';
+        });
+        const check = validateSpreadsheetStructure([mockObj]);
+        if (check.valid) {
+          rawRows = XLSX.utils.sheet_to_json(sheet, { range: r, defval: "" });
+          const validation = validateSpreadsheetStructure(rawRows);
+          if (validation.valid) return { rawRows, validation };
+        }
+      }
+      return { rawRows, validation: firstAttempt };
     }
 
     function validateSpreadsheetStructure(rawRows) {
@@ -10104,9 +10276,39 @@
         return null;
       };
 
-      const skuKey = findKey([/^(sku|item[_\s]?code|code|part[_\s]?no|item[_\s]?no)$/i, /^sku$/i, /code/i]);
-      const nameKey = findKey([/^(item[_\s]?name|description|item[_\s]?desc|name|title|product)$/i, /desc/i, /name/i]);
-      const qtyKey = findKey([/^(system[_\s]?qty|book[_\s]?qty|expected[_\s]?qty|expected|qty|quantity|stock)$/i, /qty/i, /stock/i]);
+      const findKeyExcluding = (patterns, excludePattern) => {
+        for (const pattern of patterns) {
+          const matched = keys.find(k => {
+            const label = String(k).trim();
+            return pattern.test(label) && (!excludePattern || !excludePattern.test(label));
+          });
+          if (matched) return matched;
+        }
+        return null;
+      };
+
+      const skuKey = findKeyExcluding([
+        /^(sku|item[_\s\/-]*code|material[_\s\/-]*code|product[_\s\/-]*code|stock[_\s\/-]*code|fg[_\s\/-]*code|rm[_\s\/-]*code|part[_\s\/-]*(no|num|code)|item[_\s\/-]*(no|id)|sku[_\s\/-]*(code|id|no))$/i,
+        /^sku$/i,
+        /sku/i,
+        /(item|material|product|stock|part).*code/i,
+        /code/i
+      ], /(batch|lot|bar|qr|zip|postal|bin)/i);
+
+      const nameKey = findKeyExcluding([
+        /^(item[_\s\/-]*(name|description|desc)|description|desc|material[_\s\/-]*(name|description)|product[_\s\/-]*(name|description)|name|title|product|item)$/i,
+        /desc/i,
+        /item.*name/i,
+        /name/i
+      ], /(file|user|sheet|session|batch|zone|location)/i);
+
+      const qtyKey = findKeyExcluding([
+        /^(system[_\s\/-]*(qty|quantity|stock)|book[_\s\/-]*(qty|quantity|stock|balance)|expected[_\s\/-]*(qty|quantity)|closing[_\s\/-]*(qty|stock|balance)|available[_\s\/-]*(qty|stock)|stock[_\s\/-]*(qty|on[_\s-]*hand)|on[_\s\/-]*hand|soh|expected|qty|quantity|stock|balance)$/i,
+        /(system|book|expected|closing|available).*?(qty|quantity|stock|balance)/i,
+        /qty/i,
+        /quantity/i,
+        /stock/i
+      ], /(counted|physical|actual|variance|diff|recount|min|max|reorder)/i);
 
       const missing = [];
       if (!skuKey) missing.push("SKU / Item Code");
@@ -10116,7 +10318,7 @@
       if (missing.length > 0) {
         return {
           valid: false,
-          error: `Invalid spreadsheet format! Missing required column(s): ${missing.join(', ')}.\n\nPlease upload a well-designed spreadsheet with columns: SKU, Item Name, Barcode, Zone, System Qty, UOM. You can download the official template using the "Download Excel Template" button above.`
+          error: `Invalid spreadsheet format! Missing required column(s): ${missing.join(', ')}.\n\nPlease upload a spreadsheet with columns: SKU, Item Name, Barcode, Batch / Lot No, Zone / Location, System Qty, UOM, Expiry Date. Both legacy (6-column) and extended (8-column) formats are supported. Click "Download Excel Template" for the official template.`
         };
       }
 
@@ -10125,11 +10327,11 @@
         skuKey,
         nameKey,
         qtyKey,
-        barcodeKey: findKey([/^(barcode|upc|ean|gtin|serial)$/i, /barcode/i]),
-        batchKey: findKey([/^(batch[_\s]?(no|number|num|code|id)?|lot[_\s]?(no|number|num|code)?)$/i, /batch/i, /lot/i]),
-        expiryKey: findKey([/^(exp(iry)?[_\s]?(date)?|expiration[_\s]?(date)?|best[_\s]?before)$/i, /exp/i]),
-        zoneKey: findKey([/^(zone|location|bin|rack|aisle|shelf)$/i, /loc/i, /zone/i]),
-        uomKey: findKey([/^(uom|unit|measure)$/i, /uom/i, /unit/i])
+        barcodeKey: findKey([/^(barcode|upc|ean|gtin|serial|qr[_\s]?code)$/i, /barcode/i]),
+        batchKey: findKey([/^(batch[_\s\/-]*(no|number|num|code|id|lot)?|lot[_\s\/-]*(no|number|num|code)?|batch\s*\/\s*lot(\s*no)?)$/i, /batch/i, /lot/i]),
+        expiryKey: findKey([/^(exp(iry|iration)?[_\s\/-]*(date)?|best[_\s\/-]*before|shelf[_\s\/-]*life)$/i, /expir/i, /^exp$/i]),
+        zoneKey: findKey([/^(zone|location|zone\s*\/\s*location|storage[_\s]?loc(ation)?|warehouse|store|bin|rack|aisle|shelf)$/i, /loc/i, /zone/i, /warehouse/i]),
+        uomKey: findKey([/^(uom|unit([_\s]?of[_\s]?measure)?|measure|packing)$/i, /uom/i, /\bunit\b/i])
       };
     }
 
@@ -10176,10 +10378,10 @@
       reader.onload = function (e) {
         try {
           const data = new Uint8Array(e.target.result);
-          const workbook = XLSX.read(data, { type: 'array' });
+          const workbook = XLSX.read(data, { type: 'array', cellDates: false });
           const firstSheetName = workbook.SheetNames[0];
           const sheet = workbook.Sheets[firstSheetName];
-          const rawRows = XLSX.utils.sheet_to_json(sheet, { defval: "" });
+          const { rawRows, validation } = extractRowsAutoDetectHeader(sheet);
 
           if (!rawRows || rawRows.length === 0) {
             showToast('The selected spreadsheet has no data rows.', 'error');
@@ -10188,8 +10390,6 @@
             return;
           }
 
-          // Strict format validation
-          const validation = validateSpreadsheetStructure(rawRows);
           if (!validation.valid) {
             showToast(validation.error, 'error', 6000);
             showConfirmDialog({
@@ -10246,7 +10446,7 @@
         const name = escapeCsvFormula(sanitizeClientString((nameKey && row[nameKey] !== undefined && String(row[nameKey]).trim()) ? String(row[nameKey]).trim() : sku, 100));
         const barcode = escapeCsvFormula(sanitizeClientString((barcodeKey && row[barcodeKey] !== undefined && String(row[barcodeKey]).trim()) ? String(row[barcodeKey]).trim() : sku, 64));
         const batchNo = escapeCsvFormula(sanitizeClientString((batchKey && row[batchKey] !== undefined && String(row[batchKey]).trim()) ? String(row[batchKey]).trim() : '', 64));
-        const expiryDate = (expiryKey && row[expiryKey] !== undefined && String(row[expiryKey]).trim()) ? String(row[expiryKey]).trim() : null;
+        const expiryDate = (expiryKey && row[expiryKey] !== undefined) ? normalizeSpreadsheetDate(row[expiryKey]) : null;
         const zone = escapeCsvFormula(sanitizeClientString((zoneKey && row[zoneKey] !== undefined && String(row[zoneKey]).trim()) ? String(row[zoneKey]).trim() : 'General', 50));
         const uom = escapeCsvFormula(sanitizeClientString((uomKey && row[uomKey] !== undefined && String(row[uomKey]).trim()) ? String(row[uomKey]).trim() : 'PCS', 16));
 
@@ -10383,7 +10583,7 @@
       }
 
       if (items.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; padding: 2rem; color: var(--text-dim);">All preview items have been removed.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="10" style="text-align: center; padding: 2rem; color: var(--text-dim);">All preview items have been removed.</td></tr>`;
         updatePreviewSelectionUI();
         return;
       }
@@ -10400,9 +10600,11 @@
             <td style="font-family: var(--font-mono); font-weight: 700; color: var(--accent);">${escapeHtml(item.sku)}</td>
             <td style="font-weight: 500;">${escapeHtml(item.item_name)}</td>
             <td style="font-family: var(--font-mono); color: var(--text-dim);">${escapeHtml(item.barcode)}</td>
+            <td>${item.batch_no ? `<span class="badge" style="background: rgba(14, 165, 233, 0.12); color: var(--accent); font-family: var(--font-mono); font-weight: 700;">${escapeHtml(item.batch_no)}</span>` : '<span style="color: var(--text-dim);">—</span>'}</td>
             <td><span class="badge badge-uncounted">${escapeHtml(item.zone_location)}</span></td>
             <td style="font-family: var(--font-mono); font-weight: 700;">${item.system_qty}</td>
             <td>${escapeHtml(item.uom)}</td>
+            <td style="font-family: var(--font-mono); font-size: 0.78rem; color: var(--text-dim);">${item.expiry_date ? escapeHtml(item.expiry_date) : '—'}</td>
           </tr>
         `;
       }).join('');
@@ -10618,17 +10820,23 @@
       executeSheetCommit('APPEND');
     }
 
+    function getItemCompositeKey(item) {
+      const skuKey = String(item.sku || '').trim().toLowerCase();
+      const batchKey = String(item.batch_no || '').trim().toLowerCase();
+      return batchKey ? `${skuKey}::${batchKey}` : skuKey;
+    }
+
     function openSmartSheetReconcileModal(existingItems, newRows) {
       const existingSkuMap = new Map();
       existingItems.forEach(item => {
-        const skuKey = String(item.sku || '').trim().toLowerCase();
-        if (skuKey) existingSkuMap.set(skuKey, item);
+        const compKey = getItemCompositeKey(item);
+        if (compKey) existingSkuMap.set(compKey, item);
       });
 
       const newSkuMap = new Map();
       newRows.forEach(item => {
-        const skuKey = String(item.sku || '').trim().toLowerCase();
-        if (skuKey) newSkuMap.set(skuKey, item);
+        const compKey = getItemCompositeKey(item);
+        if (compKey) newSkuMap.set(compKey, item);
       });
 
       const matchingCounted = [];
@@ -10636,11 +10844,11 @@
       const newOnly = [];
       const missingOld = [];
 
-      // Categorize new rows against existing session
+      // Categorize new rows against existing session (preserving distinct batches per SKU)
       newRows.forEach(newItem => {
-        const skuKey = String(newItem.sku || '').trim().toLowerCase();
-        if (existingSkuMap.has(skuKey)) {
-          const oldItem = existingSkuMap.get(skuKey);
+        const compKey = getItemCompositeKey(newItem);
+        if (existingSkuMap.has(compKey)) {
+          const oldItem = existingSkuMap.get(compKey);
           const isCounted = (oldItem.status && oldItem.status !== 'UNCOUNTED') || (parseFloat(oldItem.total_counted_qty) > 0);
           if (isCounted) {
             matchingCounted.push({ oldItem, newItem });
@@ -10654,8 +10862,8 @@
 
       // Categorize existing items missing in new sheet
       existingItems.forEach(oldItem => {
-        const skuKey = String(oldItem.sku || '').trim().toLowerCase();
-        if (!newSkuMap.has(skuKey)) {
+        const compKey = getItemCompositeKey(oldItem);
+        if (!newSkuMap.has(compKey)) {
           const isCounted = (oldItem.status && oldItem.status !== 'UNCOUNTED') || (parseFloat(oldItem.total_counted_qty) > 0);
           missingOld.push({ oldItem, isCounted });
         }
@@ -10775,6 +10983,8 @@
         const itemCopy = Object.assign({}, oldItem);
         itemCopy.item_name = newItem.item_name || itemCopy.item_name;
         itemCopy.barcode = newItem.barcode || itemCopy.barcode;
+        if (newItem.batch_no) itemCopy.batch_no = newItem.batch_no;
+        if (newItem.expiry_date) itemCopy.expiry_date = newItem.expiry_date;
         itemCopy.zone_location = newItem.zone_location || itemCopy.zone_location;
         itemCopy.uom = newItem.uom || itemCopy.uom;
         itemCopy.system_qty = (typeof newItem.system_qty === 'number') ? newItem.system_qty : (parseFloat(newItem.system_qty) || 0);
@@ -10881,20 +11091,22 @@
         logAuditEvent('SHEET_REPLACE', `Replaced entire session inventory (${rowsToCommit.length} items) in session ${activeSession.session_code} by ${currentUser.username}`, activeSession.session_code, currentUser.role);
         showToast(`Replaced inventory with ${rowsToCommit.length} items in session "${activeSession.session_code}"!`, 'success');
       } else if (mode === 'MERGE') {
-        // Update existing SKUs, append new ones
+        // Update existing SKUs/Batches, append new ones
         const skuIndexMap = new Map();
-        sessionItems.forEach((item, idx) => skuIndexMap.set(String(item.sku).trim().toLowerCase(), idx));
+        sessionItems.forEach((item, idx) => skuIndexMap.set(getItemCompositeKey(item), idx));
 
         let updatedCount = 0;
         let insertedCount = 0;
 
         rowsToCommit.forEach(newItem => {
-          const key = String(newItem.sku).trim().toLowerCase();
+          const key = getItemCompositeKey(newItem);
           if (skuIndexMap.has(key)) {
             const idx = skuIndexMap.get(key);
             const existing = sessionItems[idx];
             existing.item_name = newItem.item_name || existing.item_name;
             existing.barcode = newItem.barcode || existing.barcode;
+            if (newItem.batch_no) existing.batch_no = newItem.batch_no;
+            if (newItem.expiry_date) existing.expiry_date = newItem.expiry_date;
             existing.zone_location = newItem.zone_location || existing.zone_location;
             existing.uom = newItem.uom || existing.uom;
             existing.system_qty = newItem.system_qty;
@@ -11140,218 +11352,6 @@
       if (userIdx === -1) {
         showToast('User record not found.', 'error');
         return;
-      }
-
-      const user = appDb.users[userIdx];
-      const isRootAdmin = user.username === 'admin' || user.username === 'Chinthaka' || user.id === 'u-admin';
-
-      if (isExecutive(currentUser) && user.role !== 'COUNTER') {
-        showToast('Unauthorized: Executives can only modify Counter accounts.', 'error');
-        return;
-      }
-
-      if (isRootAdmin && statusVal === 'INACTIVE') {
-        showToast('Security Policy: The Central Administrator account cannot be deactivated.', 'error');
-        return;
-      }
-
-      user.full_name = fullName;
-      user.email = email || null;
-      if (!isRootAdmin && roleVal && roleVal !== 'ADMIN') {
-        user.role = roleVal;
-      }
-      if (!isRootAdmin) {
-        user.is_active = (statusVal === 'ACTIVE');
-      }
-      const botVal = document.getElementById('editChatbotAccess')?.value;
-      if (!isRootAdmin && user.role !== 'ADMIN' && botVal) {
-        user.chatbot_enabled = (botVal === 'ENABLED');
-      }
-      user.updated_at = new Date().toISOString();
-
-      saveDatabase(appDb);
-
-      // Persist user modification to central server
-      try {
-        const token = getAuthToken();
-        fetch('/api/auth/users', {
-          method: 'PATCH',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(token ? { 'Authorization': 'Bearer ' + token } : {})
-          },
-          credentials: 'same-origin',
-          body: JSON.stringify({
-            id: user.id,
-            username: user.username,
-            full_name: user.full_name,
-            role: user.role,
-            is_active: user.is_active,
-            email: user.email,
-            chatbot_enabled: user.chatbot_enabled
-          })
-        }).catch(() => { });
-      } catch (_) { }
-
-      await logAuditEvent('USER_UPDATED', `Updated profile for "${user.username}" (${user.role}, Status: ${user.is_active ? 'ACTIVE' : 'DEACTIVATED'}) by ${currentUser.username}`, user.username, 'USER_MGMT');
-
-      showToast(`User "${escapeHtml(user.username)}" updated successfully!`, 'success');
-      closeEditUserDrawer();
-      renderUsersTable();
-    }
-
-    async function toggleUserSoftRemove(userId) {
-      if (!currentUser || (!isManagerOrAdmin(currentUser) && !isExecutive(currentUser))) {
-        showToast('Unauthorized: You do not have permission to change user status.', 'error');
-        return;
-      }
-
-      appDb = loadDatabase();
-      const user = appDb.users.find(u => u.id === userId);
-      if (!user) {
-        showToast('User not found.', 'error');
-        return;
-      }
-
-      if (user.username === 'admin' || user.username === 'Chinthaka' || user.id === 'u-admin') {
-        showToast('Security Policy: Root Administrator cannot be removed or deactivated.', 'error');
-        return;
-      }
-
-      if (currentUser.id === user.id) {
-        showToast('You cannot deactivate your own currently active account.', 'error');
-        return;
-      }
-
-      if (isExecutive(currentUser) && user.role !== 'COUNTER') {
-        showToast('Unauthorized: Executives can only deactivate Counter accounts.', 'error');
-        return;
-      }
-
-      const isDeactivating = user.is_active;
-      const promptMsg = isDeactivating
-        ? `SOFT REMOVE USER CONFIRMATION\n\nAre you sure you want to soft-remove "${user.full_name}" (${user.username})?\n\n• The user will be DEACTIVATED and cannot log in.\n• All past stock count logs, timestamps, and audit records remain 100% intact!\n• You can reactivate this account anytime.`
-        : `REACTIVATE USER ACCOUNT\n\nReactivate access for "${user.full_name}" (${user.username})?\n\n• The user will be able to log in and count stock.`;
-
-      if (!confirm(promptMsg)) return;
-
-      user.is_active = !isDeactivating;
-      user.updated_at = new Date().toISOString();
-      if (!user.is_active) {
-        user.deactivated_at = new Date().toISOString();
-        user.deactivated_by = currentUser.username;
-      } else {
-        delete user.deactivated_at;
-        delete user.deactivated_by;
-      }
-
-      saveDatabase(appDb);
-
-      // Persist status change to central server
-      try {
-        const token = getAuthToken();
-        fetch('/api/auth/users', {
-          method: 'PATCH',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(token ? { 'Authorization': 'Bearer ' + token } : {})
-          },
-          credentials: 'same-origin',
-          body: JSON.stringify({
-            id: user.id,
-            username: user.username,
-            is_active: user.is_active
-          })
-        }).catch(() => { });
-      } catch (_) { }
-
-      const actionName = user.is_active ? 'USER_REACTIVATED' : 'USER_DEACTIVATED';
-      const actionDesc = user.is_active
-        ? `Reactivated user account "${user.username}" by ${currentUser.username}`
-        : `Soft-removed (deactivated) user account "${user.username}" by ${currentUser.username}. Historical count records preserved.`;
-
-      await logAuditEvent(actionName, actionDesc, user.username, 'USER_MGMT');
-      showToast(user.is_active ? `User "${user.username}" reactivated!` : `User "${user.username}" soft-removed! Historical count data preserved.`, 'success');
-      renderUsersTable();
-    }
-
-    function openNewUserDrawer() {
-      if (!currentUser || (currentUser.role !== 'ADMIN' && currentUser.role !== 'MANAGER' && !isExecutive(currentUser))) {
-        showToast('Unauthorized: Only Administrators and Executives can create users.', 'error');
-        return;
-      }
-
-      const isSuper = isExecutive(currentUser);
-      const roleSelect = document.getElementById('newRole');
-      const roleHelp = document.getElementById('newRoleHelpText');
-
-      if (roleSelect) {
-        if (isSuper) {
-          roleSelect.innerHTML = `<option value="COUNTER" selected>Counter / Floor Operator</option>`;
-          roleSelect.disabled = true;
-          if (roleHelp) {
-            roleHelp.textContent = 'Floor Executives are authorized to provision Counter accounts only.';
-            roleHelp.style.color = '#f59e0b';
-          }
-        } else {
-          roleSelect.disabled = false;
-          roleSelect.innerHTML = `
-            <option value="COUNTER" selected>Counter / Floor Operator</option>
-            <option value="EXECUTIVE">Floor Executive</option>
-          `;
-          if (roleHelp) {
-            roleHelp.textContent = 'Security Policy: Administrators can provision Floor Executives and Counters. Admin accounts are fixed.';
-            roleHelp.style.color = 'var(--text-dim)';
-          }
-        }
-      }
-
-      document.getElementById('userDrawerBackdrop').classList.add('open');
-      document.getElementById('userDrawer').classList.add('open');
-      document.getElementById('newUsername').focus();
-    }
-
-    function closeUserDrawer() {
-      document.getElementById('userDrawerBackdrop').classList.remove('open');
-      document.getElementById('userDrawer').classList.remove('open');
-    }
-
-    async function handleCreateUser(e) {
-      e.preventDefault();
-      if (!currentUser || (currentUser.role !== 'ADMIN' && currentUser.role !== 'MANAGER' && !isExecutive(currentUser))) {
-        showToast('Unauthorized: You do not have permission to create user accounts.', 'error');
-        return;
-      }
-
-      const isSuper = isExecutive(currentUser);
-      const roleSelect = document.getElementById('newRole');
-      let role = isSuper ? 'COUNTER' : (roleSelect ? roleSelect.value : document.getElementById('newRole').value);
-
-      // Strict security policy: Admin accounts CANNOT be created by anyone!
-      if (role === 'ADMIN') {
-        showToast('Security Policy: Admin accounts cannot be created. Administrators can only provision Floor Executives or Counters.', 'error');
-        return;
-      }
-
-      // Strict executive boundary: Counter accounts only!
-      if (isSuper && role !== 'COUNTER') {
-        showToast('Unauthorized: Executives can only create Counter accounts.', 'error');
-        return;
-      }
-
-      const username = document.getElementById('newUsername').value.trim();
-      const fullName = document.getElementById('newFullName').value.trim();
-      const email = document.getElementById('newEmail').value.trim();
-      const password = document.getElementById('newPassword').value.trim();
-
-      if (!/^[a-zA-Z0-9_\-\.]{3,32}$/.test(username) || checkClientMaliciousInput(username)) {
-        showToast('Username must be 3-32 characters without script or injection tokens.', 'error');
-        return;
-      }
-      if (fullName.length < 2 || fullName.length > 100 || checkClientMaliciousInput(fullName)) {
-        showToast('Full name must be 2-100 characters without script or injection tokens.', 'error');
-        return;
-      }
       if (password.length < 8 || !/[a-zA-Z]/.test(password) || !/[0-9]/.test(password)) {
         showToast('Password must be at least 8 characters and contain both letters and numbers.', 'error');
         return;
@@ -12536,7 +12536,8 @@
         }
         setTimeout(() => {
           const inp = document.getElementById('chatbotSearchInput');
-          if (inp) inp.focus();
+          if (inp && window.innerWidth > 768) inp.focus();
+          updateMobileChatbotViewportBounds();
         }, 150);
       } else {
         widget.classList.remove('active');
@@ -12547,6 +12548,35 @@
         }, 300);
       }
       if (window.lucide) lucide.createIcons();
+    }
+
+    function updateMobileChatbotViewportBounds() {
+      const widget = document.getElementById('stockChatbotWidget');
+      if (!widget || window.innerWidth > 768) {
+        if (widget) {
+          widget.style.bottom = '';
+          widget.style.top = '';
+          widget.style.height = '';
+        }
+        return;
+      }
+      const vv = window.visualViewport;
+      if (!vv) return;
+      const keyboardOpen = vv.height < window.innerHeight - 120;
+      if (keyboardOpen) {
+        widget.style.top = `${Math.max(8, vv.offsetTop + 8)}px`;
+        widget.style.bottom = `${Math.max(8, window.innerHeight - (vv.offsetTop + vv.height) + 8)}px`;
+        widget.style.height = 'auto';
+      } else {
+        widget.style.top = '';
+        widget.style.bottom = '';
+        widget.style.height = '';
+      }
+    }
+    if (window.visualViewport && !window._cbViewportBound) {
+      window._cbViewportBound = true;
+      window.visualViewport.addEventListener('resize', updateMobileChatbotViewportBounds);
+      window.visualViewport.addEventListener('scroll', updateMobileChatbotViewportBounds);
     }
 
     // Conversational Context State (Self-Understanding Across Multiple Turns)
