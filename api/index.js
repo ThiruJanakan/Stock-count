@@ -87,7 +87,7 @@ function cleanExpiredHolds() {
   }
 }
 
-function supabaseRequest(endpointPath, method = 'GET', data = null) {
+function supabaseRequest(endpointPath, method = 'GET', data = null, extraHeaders = {}) {
   if (!SUPABASE_HOST || !SUPABASE_SECRET_KEY) return Promise.resolve(null);
 
   return new Promise((resolve) => {
@@ -99,7 +99,8 @@ function supabaseRequest(endpointPath, method = 'GET', data = null) {
         'apikey': SUPABASE_SECRET_KEY,
         'Authorization': `Bearer ${SUPABASE_SECRET_KEY}`,
         'Content-Type': 'application/json',
-        'Prefer': method === 'POST' || method === 'PATCH' ? 'return=representation' : ''
+        'Prefer': method === 'POST' || method === 'PATCH' ? 'return=representation' : '',
+        ...extraHeaders
       }
     };
 
@@ -124,6 +125,28 @@ function supabaseRequest(endpointPath, method = 'GET', data = null) {
     if (data) req.write(JSON.stringify(data));
     req.end();
   });
+}
+
+async function supabaseRequestAll(endpointPath, { pageSize = 1000, maxRows = 50000 } = {}) {
+  if (!SUPABASE_HOST || !SUPABASE_SECRET_KEY) return null;
+  const rows = [];
+  let offset = 0;
+
+  while (offset < maxRows) {
+    const end = Math.min(offset + pageSize - 1, maxRows - 1);
+    const res = await supabaseRequest(endpointPath, 'GET', null, {
+      'Range': `${offset}-${end}`
+    });
+    if (!res) return null;
+    if (res.status < 200 || res.status >= 300 || !Array.isArray(res.data)) {
+      return res;
+    }
+    rows.push(...res.data);
+    if (res.data.length < (end - offset + 1)) break;
+    offset += res.data.length;
+  }
+
+  return { status: 200, data: rows };
 }
 
 // Seed Users with pre-hashed PBKDF2 credentials (Zero plaintext fallback credentials)
@@ -653,11 +676,11 @@ module.exports = async function handler(req, res) {
     }
 
     const [usersRes, sesRes, itemsRes, logsRes, auditRes] = await Promise.all([
-      supabaseRequest('stock_users?select=id,username,full_name,role,is_active,created_at'),
-      supabaseRequest('count_sessions?select=*&order=created_at.desc'),
-      supabaseRequest('stock_items?select=*&order=sku.asc'),
-      supabaseRequest('count_logs?select=*&order=timestamp.desc&limit=500'),
-      supabaseRequest('audit_trails?select=*&order=timestamp.desc&limit=2000')
+      supabaseRequestAll('stock_users?select=id,username,full_name,role,is_active,created_at&order=id.asc'),
+      supabaseRequestAll('count_sessions?select=*&order=created_at.desc,id.asc'),
+      supabaseRequestAll('stock_items?select=*&order=sku.asc,id.asc'),
+      supabaseRequestAll('count_logs?select=*&order=timestamp.desc,id.asc', { maxRows: 10000 }),
+      supabaseRequestAll('audit_trails?select=*&order=timestamp.desc,id.asc', { maxRows: 5000 })
     ]);
 
     let items = itemsRes && itemsRes.data ? itemsRes.data : [];
@@ -1132,7 +1155,22 @@ module.exports = async function handler(req, res) {
 
     const now = new Date().toISOString();
     let item = null;
-    const sbItemRes = await supabaseRequest(`stock_items?sku=eq.${encodeURIComponent(sku)}&select=*`);
+    const rawItemId = body.item_id || body.itemId || '';
+    const itemIdCheck = rawItemId ? validateIdentifier(rawItemId, 1, 96, 'Item ID') : { valid: true };
+    if (!itemIdCheck.valid) return sendJson(400, { error: itemIdCheck.error });
+    const reqBatchNo = sanitizeString(body.batch_no || '', 64);
+
+    let sbItemRes = null;
+    if (rawItemId) {
+      sbItemRes = await supabaseRequest(`stock_items?id=eq.${encodeURIComponent(rawItemId)}&select=*`);
+    }
+    if (!sbItemRes || !Array.isArray(sbItemRes.data) || sbItemRes.data.length === 0) {
+      let itemQuery = `stock_items?sku=eq.${encodeURIComponent(sku)}`;
+      if (targetSessionId) itemQuery += `&session_id=eq.${encodeURIComponent(targetSessionId)}`;
+      if (reqBatchNo) itemQuery += `&batch_no=eq.${encodeURIComponent(reqBatchNo)}`;
+      itemQuery += '&select=*';
+      sbItemRes = await supabaseRequest(itemQuery);
+    }
 
     if (sbItemRes && sbItemRes.status === 200 && Array.isArray(sbItemRes.data) && sbItemRes.data.length > 0) {
       item = sbItemRes.data[0];
@@ -1229,7 +1267,7 @@ module.exports = async function handler(req, res) {
       if (sessionId) {
         const sRes = await supabaseRequest(`count_sessions?id=eq.${encodeURIComponent(sessionId)}&select=*`);
         if (sRes && sRes.data && sRes.data[0]) session = sRes.data[0];
-        const iRes = await supabaseRequest(`stock_items?session_id=eq.${encodeURIComponent(sessionId)}&select=*`);
+        const iRes = await supabaseRequestAll(`stock_items?session_id=eq.${encodeURIComponent(sessionId)}&select=*&order=id.asc`);
         if (iRes && iRes.data) items = iRes.data;
       } else {
         const sRes = await supabaseRequest('count_sessions?status=eq.ACTIVE&limit=1&select=*');
@@ -1287,7 +1325,7 @@ module.exports = async function handler(req, res) {
       return sendJson(429, { error: 'Audit log query rate limit exceeded.', retryAfter: scrapeCheck.retryAfter }, { 'Retry-After': String(scrapeCheck.retryAfter) });
     }
 
-    const sbAuditRes = await supabaseRequest('audit_trails?select=*&order=timestamp.desc&limit=2000');
+    const sbAuditRes = await supabaseRequestAll('audit_trails?select=*&order=timestamp.desc,id.asc', { maxRows: 5000 });
     return sendJson(200, { audit_trails: sbAuditRes && sbAuditRes.data ? sbAuditRes.data : [] });
   }
 

@@ -6077,7 +6077,14 @@
       if (isSavingInternal) return;
       isSavingInternal = true;
       try {
-        localStorage.setItem(DB_KEY, JSON.stringify(db));
+        try {
+          localStorage.setItem(DB_KEY, JSON.stringify(db));
+        } catch (err) {
+          if (db && Array.isArray(db.audit_trails) && db.audit_trails.length > 250) {
+            db.audit_trails = db.audit_trails.slice(0, 250);
+            try { localStorage.setItem(DB_KEY, JSON.stringify(db)); } catch (_) { }
+          }
+        }
       } finally {
         isSavingInternal = false;
       }
@@ -8343,7 +8350,9 @@
             credentials: 'same-origin',
             body: JSON.stringify({
               session_id: activeSession.id,
+              item_id: activeScannedItem.id,
               sku: activeScannedItem.sku,
+              batch_no: activeScannedItem.batch_no || '',
               counted_qty: inputVal,
               mode: activeCountEntryMode,
               location: activeScannedItem.zone_location || ''

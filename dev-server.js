@@ -117,7 +117,7 @@ try {
 // ============================================================================
 // 1. SUPABASE REST API CLIENT HELPER
 // ============================================================================
-function supabaseRequest(endpointPath, method = 'GET', data = null) {
+function supabaseRequest(endpointPath, method = 'GET', data = null, extraHeaders = {}) {
   if (!SUPABASE_HOST || !SUPABASE_SECRET_KEY) return Promise.resolve(null);
 
   return new Promise((resolve) => {
@@ -129,7 +129,8 @@ function supabaseRequest(endpointPath, method = 'GET', data = null) {
         'apikey': SUPABASE_SECRET_KEY,
         'Authorization': `Bearer ${SUPABASE_SECRET_KEY}`,
         'Content-Type': 'application/json',
-        'Prefer': method === 'POST' || method === 'PATCH' ? 'return=representation' : ''
+        'Prefer': method === 'POST' || method === 'PATCH' ? 'return=representation' : '',
+        ...extraHeaders
       }
     };
 
@@ -156,6 +157,28 @@ function supabaseRequest(endpointPath, method = 'GET', data = null) {
     }
     req.end();
   });
+}
+
+async function supabaseRequestAll(endpointPath, { pageSize = 1000, maxRows = 50000 } = {}) {
+  if (!SUPABASE_HOST || !SUPABASE_SECRET_KEY) return null;
+  const rows = [];
+  let offset = 0;
+
+  while (offset < maxRows) {
+    const end = Math.min(offset + pageSize - 1, maxRows - 1);
+    const res = await supabaseRequest(endpointPath, 'GET', null, {
+      'Range': `${offset}-${end}`
+    });
+    if (!res) return null;
+    if (res.status < 200 || res.status >= 300 || !Array.isArray(res.data)) {
+      return res;
+    }
+    rows.push(...res.data);
+    if (res.data.length < (end - offset + 1)) break;
+    offset += res.data.length;
+  }
+
+  return { status: 200, data: rows };
 }
 
 // ============================================================================
@@ -251,13 +274,13 @@ async function dbGetSessionById(sessionId) {
 }
 
 async function dbGetFullDatabase(authUser) {
-  // 1. Try fetching live from Supabase Cloud
+  // 1. Try fetching live from Supabase Cloud (paginated past 1,000-row PostgREST cap)
   const [usersRes, sesRes, itemsRes, logsRes, auditRes] = await Promise.all([
-    supabaseRequest('stock_users?select=id,username,full_name,role,is_active,created_at'),
-    supabaseRequest('count_sessions?select=*&order=created_at.desc'),
-    supabaseRequest('stock_items?select=*&order=sku.asc'),
-    supabaseRequest('count_logs?select=*&order=timestamp.desc&limit=500'),
-    supabaseRequest('audit_trails?select=*&order=timestamp.desc&limit=2000')
+    supabaseRequestAll('stock_users?select=id,username,full_name,role,is_active,created_at&order=id.asc'),
+    supabaseRequestAll('count_sessions?select=*&order=created_at.desc,id.asc'),
+    supabaseRequestAll('stock_items?select=*&order=sku.asc,id.asc'),
+    supabaseRequestAll('count_logs?select=*&order=timestamp.desc,id.asc', { maxRows: 10000 }),
+    supabaseRequestAll('audit_trails?select=*&order=timestamp.desc,id.asc', { maxRows: 5000 })
   ]);
 
   if (usersRes && usersRes.status === 200 && itemsRes && itemsRes.status === 200) {
@@ -299,7 +322,7 @@ async function dbGetFullDatabase(authUser) {
     return {
       source: 'SUPABASE_CLOUD',
       users: safeUsers,
-      sessions: sesRes.data || [],
+      sessions: (sesRes.data || []).map(s => ({ ...s, count_type: fromDbCountType(s.count_type) })),
       items,
       logs: logsRes.data || [],
       audit_trails: authUser && authUser.role === 'COUNTER' ? [] : (auditRes.data || [])
@@ -357,16 +380,34 @@ async function dbGetFullDatabase(authUser) {
   };
 }
 
-async function dbInsertCountRecord(authUser, sku, countedQty, batchNo, location, itemName, uom, mode = 'ADD', sessionId = null) {
+async function dbInsertCountRecord(authUser, sku, countedQty, batchNo, location, itemName, uom, mode = 'ADD', sessionId = null, itemId = null) {
   const now = new Date().toISOString();
 
-  // 1. Fetch item from Supabase or SQLite
+  // 1. Fetch item from Supabase or SQLite (prefer exact itemId, then sku+session+batch)
   let item = null;
-  const sbItemRes = await supabaseRequest(`stock_items?sku=eq.${encodeURIComponent(sku)}&select=*`);
+  let sbItemRes = null;
+  if (itemId) {
+    sbItemRes = await supabaseRequest(`stock_items?id=eq.${encodeURIComponent(itemId)}&select=*`);
+  }
+  if (!sbItemRes || !Array.isArray(sbItemRes.data) || sbItemRes.data.length === 0) {
+    let q = `stock_items?sku=eq.${encodeURIComponent(sku)}`;
+    if (sessionId) q += `&session_id=eq.${encodeURIComponent(sessionId)}`;
+    if (batchNo) q += `&batch_no=eq.${encodeURIComponent(batchNo)}`;
+    q += '&select=*';
+    sbItemRes = await supabaseRequest(q);
+  }
   if (sbItemRes && sbItemRes.status === 200 && Array.isArray(sbItemRes.data) && sbItemRes.data.length > 0) {
     item = sbItemRes.data[0];
   } else if (sqliteDb) {
-    item = sqliteDb.prepare("SELECT * FROM stock_items WHERE LOWER(sku) = LOWER(?) OR barcode = ?").get(sku, sku);
+    if (itemId) {
+      item = sqliteDb.prepare("SELECT * FROM stock_items WHERE id = ?").get(itemId);
+    }
+    if (!item && sessionId) {
+      item = sqliteDb.prepare("SELECT * FROM stock_items WHERE session_id = ? AND (LOWER(sku) = LOWER(?) OR barcode = ?)").get(sessionId, sku, sku);
+    }
+    if (!item) {
+      item = sqliteDb.prepare("SELECT * FROM stock_items WHERE LOWER(sku) = LOWER(?) OR barcode = ?").get(sku, sku);
+    }
   }
 
   const isUnlisted = !item;
@@ -1185,7 +1226,11 @@ const server = http.createServer(async (req, res) => {
           return sendJson(countCheck.statusCode, { error: countCheck.error });
         }
 
-        const result = await dbInsertCountRecord(authUser, sku, qty, batchNo, location, itemName, uom, mode, sessionId);
+        const rawItemId = sanitizeString(body.item_id || body.itemId || '', 96);
+        if (checkMaliciousInput(rawItemId)) {
+          return sendJson(400, { error: 'Malicious characters detected in item ID' });
+        }
+        const result = await dbInsertCountRecord(authUser, sku, qty, batchNo, location, itemName, uom, mode, sessionId, rawItemId || null);
         if (result && result.item && result.item.id) activeItemHolds.delete(result.item.id);
         if (body.itemId || body.item_id) activeItemHolds.delete(body.itemId || body.item_id);
         return sendJson(200, { success: true, ...result });
@@ -1484,7 +1529,7 @@ const server = http.createServer(async (req, res) => {
         }
       }
 
-      const sbAuditRes = await supabaseRequest(`audit_trails?select=*&order=timestamp.desc&limit=${queryLimit}`);
+      const sbAuditRes = await supabaseRequestAll(`audit_trails?select=*&order=timestamp.desc,id.asc`, { maxRows: queryLimit });
       if (sbAuditRes && sbAuditRes.status === 200) {
         return sendJson(200, { audit_trails: sbAuditRes.data });
       }
