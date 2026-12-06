@@ -7196,12 +7196,11 @@
 
         // 2. Switch to landing view & mark remaining tabs dirty (lazy-rendered on tab click)
         const landingView = (currentUser && currentUser.role === 'COUNTER') ? 'counting' : 'dashboard';
-        _dirtyViews.add('dashboard');
-        _dirtyViews.add('counting');
-        _dirtyViews.add('reconciliation');
-        _dirtyViews.add('sessions');
-        _dirtyViews.add('users');
-        _dirtyViews.add('audit');
+        _dirtyViews.dashboard = true;
+        _dirtyViews.counting = true;
+        _dirtyViews.reconciliation = true;
+        _dirtyViews.sessions = true;
+        _dirtyViews.audit = true;
         switchView(landingView);
 
         try { updateBackupDatabaseMetaStats(); } catch (_) { }
