@@ -6988,6 +6988,15 @@
         serverDb.users = mergedUsers;
       }
 
+      // If serverDb is a fast lite snapshot (?lite=1), retain items from older sessions not included in lite response
+      if (serverDb.partial && localDb && Array.isArray(localDb.items) && Array.isArray(serverDb.items)) {
+        const fetchedSessionIds = new Set(serverDb.items.map(i => i.session_id));
+        const retainedOtherItems = localDb.items.filter(i => !fetchedSessionIds.has(i.session_id));
+        if (retainedOtherItems.length > 0) {
+          serverDb.items = serverDb.items.concat(retainedOtherItems);
+        }
+      }
+
       // Preserve recent local item counts submitted in last 15s (prevents overwriting in-flight POST /api/stock/count)
       if (localDb.items && localDb.items.length > 0 && Array.isArray(serverDb.items) && serverDb.items.length > 0) {
         const nowMs = Date.now();
@@ -7182,28 +7191,30 @@
           }
         }
 
-        // 1. Resolve active session first so table filters immediately find it
+        // 1. Resolve active session first so visible view renders immediately
         try { refreshActiveSession(); } catch (_) { }
 
-        // 2. Switch to target view (activeSession is now set, so filterCounterFloorTable works!)
-        if (currentUser && currentUser.role === 'COUNTER') {
-          switchView('counting');
-        } else {
-          switchView('dashboard');
-        }
-        try { renderUsersTable(); } catch (_) { }
-        try { renderSessionsTable(); } catch (_) { }
-        if (isAdmin) { try { renderAuditLogsTable(); } catch (_) { } }
+        // 2. Switch to landing view & mark remaining tabs dirty (lazy-rendered on tab click)
+        const landingView = (currentUser && currentUser.role === 'COUNTER') ? 'counting' : 'dashboard';
+        _dirtyViews.add('dashboard');
+        _dirtyViews.add('counting');
+        _dirtyViews.add('reconciliation');
+        _dirtyViews.add('sessions');
+        _dirtyViews.add('users');
+        _dirtyViews.add('audit');
+        switchView(landingView);
+
         try { updateBackupDatabaseMetaStats(); } catch (_) { }
         try { checkBroadcastAlerts(); } catch (_) { }
         if (!window._broadcastAlertInterval) {
           window._broadcastAlertInterval = setInterval(checkBroadcastAlerts, 15000);
         }
         try { initItemHoldsSync(); } catch (_) { }
-        if (window.lucide) lucide.createIcons();
+        refreshLucideIcons(document.getElementById('appHeader'));
+        refreshLucideIcons(document.getElementById('appTabBar'));
         try {
-          updateLoginLoading('Ready! Welcome to dashboard.', 100);
-          setTimeout(() => hideLoginLoading(), 600);
+          updateLoginLoading('Ready!', 100);
+          setTimeout(() => hideLoginLoading(), 80);
         } catch (_) { }
 
       } catch (err) {
@@ -7316,7 +7327,7 @@
         }
 
         if (res.ok) {
-          updateLoginLoading('Verifying authoritative security tokens...', 55);
+          updateLoginLoading('Opening workspace...', 65);
           const data = await res.json();
           clearClientFailedAttempts(uName);
           currentUser = data.user;
@@ -7329,25 +7340,37 @@
             login_at: Date.now()
           }));
 
-          // Try syncing authoritative database with safe merging
-          try {
-            const dbRes = await fetch('/api/stock/db', {
-              headers: { 'Authorization': `Bearer ${data.token}` },
-              credentials: 'same-origin'
-            });
-            if (dbRes.ok) {
-              updateLoginLoading('Synchronizing inventory database...', 75);
-              const serverDb = await dbRes.json();
-              safeMergeServerDatabase(serverDb);
-            }
-          } catch (_) { }
+          const cachedDb = loadDatabase();
+          const hasWarmCache = Boolean(
+            cachedDb &&
+            Array.isArray(cachedDb.sessions) && cachedDb.sessions.length > 0 &&
+            Array.isArray(cachedDb.items) && cachedDb.items.length > 0
+          );
 
-          updateLoginLoading('Preparing dashboard & inventory views...', 90);
-          showToast(`Welcome back, ${escapeHtml(currentUser.full_name || currentUser.username)}! (Authoritative Cloud Session)`, 'success');
+          if (!hasWarmCache) {
+            // Cold device/browser: fetch fast lite snapshot (active session + 250 logs) so Dashboard opens quickly,
+            // then stream full multi-session history in background right after landing.
+            try {
+              updateLoginLoading('Loading active session data...', 82);
+              const liteRes = await fetch('/api/stock/db?lite=1', {
+                headers: { 'Authorization': `Bearer ${data.token}` },
+                credentials: 'same-origin'
+              });
+              if (liteRes.ok) {
+                const liteDb = await liteRes.json();
+                safeMergeServerDatabase(liteDb);
+              }
+            } catch (_) { }
+          }
+
+          updateLoginLoading('Preparing dashboard...', 95);
+          showToast(`Welcome back, ${escapeHtml(currentUser.full_name || currentUser.username)}!`, 'success');
           resetIdleTimer();
+          onUserAuthenticated();
+          // Non-blocking full cloud refresh after UI is already interactive
           setTimeout(() => {
-            onUserAuthenticated();
-          }, 350);
+            if (typeof backgroundSyncCloudDb === 'function') backgroundSyncCloudDb(0);
+          }, hasWarmCache ? 50 : 600);
           return;
         } else {
           const lockRemaining = recordClientFailedAttempt(uName);
@@ -7418,9 +7441,7 @@
         await logAuditEvent('LOGIN_SUCCESS', `User ${found.full_name || found.username} (${found.role}) authenticated locally`, found.username, 'AUTH');
         showToast(`Welcome back, ${escapeHtml(found.full_name || found.username)}!`, 'success');
         resetIdleTimer();
-        setTimeout(() => {
-          onUserAuthenticated();
-        }, 350);
+        onUserAuthenticated();
       } else {
         await logAuditEvent('LOGIN_FAILED', `Invalid password entered for user: "${uName}"`, uName, 'AUTH');
         const lockRemaining = recordClientFailedAttempt(uName);
@@ -11229,7 +11250,6 @@
         freezeRow: 6,
         rowHeights: { 0: 32, 1: 21, 2: 10, 3: 24, 4: 10, 5: 26 }
       });
-      // Color-code the top expiry status summary pills on row index 3
       [
         { cLabel: 0, cVal: 1, st: 'pillBad' },
         { cLabel: 2, cVal: 3, st: 'pillWarn' },
@@ -16387,9 +16407,8 @@
         loginText.textContent = isDark ? 'Light Mode' : 'Dark Mode';
       }
 
-      if (window.lucide) {
-        lucide.createIcons();
-      }
+      refreshLucideIcons(document.getElementById('appHeader'));
+      refreshLucideIcons(document.getElementById('loginView'));
     }
 
     function toggleTheme() {

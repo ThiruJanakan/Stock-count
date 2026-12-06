@@ -87,6 +87,8 @@ function cleanExpiredHolds() {
   }
 }
 
+const SUPABASE_HTTPS_AGENT = new https.Agent({ keepAlive: true, maxSockets: 16 });
+
 function supabaseRequest(endpointPath, method = 'GET', data = null, extraHeaders = {}) {
   if (!SUPABASE_HOST || !SUPABASE_SECRET_KEY) return Promise.resolve(null);
 
@@ -95,6 +97,7 @@ function supabaseRequest(endpointPath, method = 'GET', data = null, extraHeaders
       hostname: SUPABASE_HOST,
       path: '/rest/v1/' + endpointPath,
       method: method,
+      agent: SUPABASE_HTTPS_AGENT,
       headers: {
         'apikey': SUPABASE_SECRET_KEY,
         'Authorization': `Bearer ${SUPABASE_SECRET_KEY}`,
@@ -690,13 +693,38 @@ module.exports = async function handler(req, res) {
       return sendJson(429, { error: 'Data query rate limit exceeded. Please wait before refreshing.', retryAfter: scrapeCheck.retryAfter }, { 'Retry-After': String(scrapeCheck.retryAfter) });
     }
 
-    const [usersRes, sesRes, itemsRes, logsRes, auditRes] = await Promise.all([
-      supabaseRequestAll('stock_users?select=id,username,full_name,role,is_active,created_at&order=id.asc'),
-      supabaseRequestAll('count_sessions?select=*&order=created_at.desc,id.asc'),
-      supabaseRequestAll('stock_items?select=*&order=sku.asc,id.asc'),
-      supabaseRequestAll('count_logs?select=*&order=timestamp.desc,id.asc', { maxRows: 10000 }),
-      supabaseRequestAll('audit_trails?select=*&order=timestamp.desc,id.asc', { maxRows: 5000 })
-    ]);
+    const isLiteMode = parsedUrl && parsedUrl.searchParams.get('lite') === '1';
+    const isAdminUser = authUser.role === 'ADMIN';
+
+    let usersRes, sesRes, itemsRes, logsRes, auditRes;
+    if (isLiteMode) {
+      // Fast initial dashboard load: fetch users + sessions first, then only recent/active session items & recent 250 logs
+      [usersRes, sesRes] = await Promise.all([
+        supabaseRequestAll('stock_users?select=id,username,full_name,role,is_active,created_at&order=id.asc'),
+        supabaseRequestAll('count_sessions?select=*&order=created_at.desc,id.asc')
+      ]);
+      const allSes = sesRes && sesRes.data ? sesRes.data : [];
+      const activeIds = allSes.filter(s => s.status !== 'CLOSED' && s.status !== 'LOCKED').slice(0, 2).map(s => s.id);
+      const targetIds = activeIds.length > 0 ? activeIds : allSes.slice(0, 1).map(s => s.id);
+      const itemsQuery = targetIds.length > 0
+        ? `stock_items?session_id=in.(${targetIds.map(id => encodeURIComponent(id)).join(',')})&select=*&order=sku.asc,id.asc`
+        : 'stock_items?select=*&order=sku.asc,id.asc';
+      [itemsRes, logsRes] = await Promise.all([
+        supabaseRequestAll(itemsQuery, { maxRows: 5000 }),
+        supabaseRequest('count_logs?select=*&order=timestamp.desc,id.asc&limit=250', 'GET')
+      ]);
+      auditRes = { data: [] };
+    } else {
+      [usersRes, sesRes, itemsRes, logsRes, auditRes] = await Promise.all([
+        supabaseRequestAll('stock_users?select=id,username,full_name,role,is_active,created_at&order=id.asc'),
+        supabaseRequestAll('count_sessions?select=*&order=created_at.desc,id.asc'),
+        supabaseRequestAll('stock_items?select=*&order=sku.asc,id.asc'),
+        supabaseRequestAll('count_logs?select=*&order=timestamp.desc,id.asc', { maxRows: 2500 }),
+        isAdminUser
+          ? supabaseRequestAll('audit_trails?select=*&order=timestamp.desc,id.asc', { maxRows: 1500 })
+          : Promise.resolve({ data: [] })
+      ]);
+    }
 
     let items = itemsRes && itemsRes.data ? itemsRes.data : [];
     const sessionsList = sesRes && sesRes.data ? sesRes.data : [];
@@ -780,11 +808,12 @@ module.exports = async function handler(req, res) {
 
     return sendJson(200, {
       source: 'SUPABASE_CLOUD',
+      partial: Boolean(isLiteMode),
       users: safeUsers,
       sessions: enrichedSessions,
       items: items,
       logs: visibleLogs,
-      audit_trails: authUser.role === 'COUNTER' ? [] : (auditRes && auditRes.data ? auditRes.data : [])
+      audit_trails: isAdminUser && auditRes && auditRes.data ? auditRes.data : []
     });
   }
 

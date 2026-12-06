@@ -6988,6 +6988,15 @@
         serverDb.users = mergedUsers;
       }
 
+      // If serverDb is a fast lite snapshot (?lite=1), retain items from older sessions not included in lite response
+      if (serverDb.partial && localDb && Array.isArray(localDb.items) && Array.isArray(serverDb.items)) {
+        const fetchedSessionIds = new Set(serverDb.items.map(i => i.session_id));
+        const retainedOtherItems = localDb.items.filter(i => !fetchedSessionIds.has(i.session_id));
+        if (retainedOtherItems.length > 0) {
+          serverDb.items = serverDb.items.concat(retainedOtherItems);
+        }
+      }
+
       // Preserve recent local item counts submitted in last 15s (prevents overwriting in-flight POST /api/stock/count)
       if (localDb.items && localDb.items.length > 0 && Array.isArray(serverDb.items) && serverDb.items.length > 0) {
         const nowMs = Date.now();
@@ -7182,28 +7191,30 @@
           }
         }
 
-        // 1. Resolve active session first so table filters immediately find it
+        // 1. Resolve active session first so visible view renders immediately
         try { refreshActiveSession(); } catch (_) { }
 
-        // 2. Switch to target view (activeSession is now set, so filterCounterFloorTable works!)
-        if (currentUser && currentUser.role === 'COUNTER') {
-          switchView('counting');
-        } else {
-          switchView('dashboard');
-        }
-        try { renderUsersTable(); } catch (_) { }
-        try { renderSessionsTable(); } catch (_) { }
-        if (isAdmin) { try { renderAuditLogsTable(); } catch (_) { } }
+        // 2. Switch to landing view & mark remaining tabs dirty (lazy-rendered on tab click)
+        const landingView = (currentUser && currentUser.role === 'COUNTER') ? 'counting' : 'dashboard';
+        _dirtyViews.add('dashboard');
+        _dirtyViews.add('counting');
+        _dirtyViews.add('reconciliation');
+        _dirtyViews.add('sessions');
+        _dirtyViews.add('users');
+        _dirtyViews.add('audit');
+        switchView(landingView);
+
         try { updateBackupDatabaseMetaStats(); } catch (_) { }
         try { checkBroadcastAlerts(); } catch (_) { }
         if (!window._broadcastAlertInterval) {
           window._broadcastAlertInterval = setInterval(checkBroadcastAlerts, 15000);
         }
         try { initItemHoldsSync(); } catch (_) { }
-        if (window.lucide) lucide.createIcons();
+        refreshLucideIcons(document.getElementById('appHeader'));
+        refreshLucideIcons(document.getElementById('appTabBar'));
         try {
-          updateLoginLoading('Ready! Welcome to dashboard.', 100);
-          setTimeout(() => hideLoginLoading(), 600);
+          updateLoginLoading('Ready!', 100);
+          setTimeout(() => hideLoginLoading(), 80);
         } catch (_) { }
 
       } catch (err) {
@@ -7316,7 +7327,7 @@
         }
 
         if (res.ok) {
-          updateLoginLoading('Verifying authoritative security tokens...', 55);
+          updateLoginLoading('Opening workspace...', 65);
           const data = await res.json();
           clearClientFailedAttempts(uName);
           currentUser = data.user;
@@ -7329,25 +7340,37 @@
             login_at: Date.now()
           }));
 
-          // Try syncing authoritative database with safe merging
-          try {
-            const dbRes = await fetch('/api/stock/db', {
-              headers: { 'Authorization': `Bearer ${data.token}` },
-              credentials: 'same-origin'
-            });
-            if (dbRes.ok) {
-              updateLoginLoading('Synchronizing inventory database...', 75);
-              const serverDb = await dbRes.json();
-              safeMergeServerDatabase(serverDb);
-            }
-          } catch (_) { }
+          const cachedDb = loadDatabase();
+          const hasWarmCache = Boolean(
+            cachedDb &&
+            Array.isArray(cachedDb.sessions) && cachedDb.sessions.length > 0 &&
+            Array.isArray(cachedDb.items) && cachedDb.items.length > 0
+          );
 
-          updateLoginLoading('Preparing dashboard & inventory views...', 90);
-          showToast(`Welcome back, ${escapeHtml(currentUser.full_name || currentUser.username)}! (Authoritative Cloud Session)`, 'success');
+          if (!hasWarmCache) {
+            // Cold device/browser: fetch fast lite snapshot (active session + 250 logs) so Dashboard opens quickly,
+            // then stream full multi-session history in background right after landing.
+            try {
+              updateLoginLoading('Loading active session data...', 82);
+              const liteRes = await fetch('/api/stock/db?lite=1', {
+                headers: { 'Authorization': `Bearer ${data.token}` },
+                credentials: 'same-origin'
+              });
+              if (liteRes.ok) {
+                const liteDb = await liteRes.json();
+                safeMergeServerDatabase(liteDb);
+              }
+            } catch (_) { }
+          }
+
+          updateLoginLoading('Preparing dashboard...', 95);
+          showToast(`Welcome back, ${escapeHtml(currentUser.full_name || currentUser.username)}!`, 'success');
           resetIdleTimer();
+          onUserAuthenticated();
+          // Non-blocking full cloud refresh after UI is already interactive
           setTimeout(() => {
-            onUserAuthenticated();
-          }, 350);
+            if (typeof backgroundSyncCloudDb === 'function') backgroundSyncCloudDb(0);
+          }, hasWarmCache ? 50 : 600);
           return;
         } else {
           const lockRemaining = recordClientFailedAttempt(uName);
@@ -7418,9 +7441,7 @@
         await logAuditEvent('LOGIN_SUCCESS', `User ${found.full_name || found.username} (${found.role}) authenticated locally`, found.username, 'AUTH');
         showToast(`Welcome back, ${escapeHtml(found.full_name || found.username)}!`, 'success');
         resetIdleTimer();
-        setTimeout(() => {
-          onUserAuthenticated();
-        }, 350);
+        onUserAuthenticated();
       } else {
         await logAuditEvent('LOGIN_FAILED', `Invalid password entered for user: "${uName}"`, uName, 'AUTH');
         const lockRemaining = recordClientFailedAttempt(uName);
@@ -11011,6 +11032,278 @@
         setWsCellStyle(wsSummary, r, 2, zr, 'num');
         setWsCellStyle(wsSummary, r, 3, zc);
         setWsCellStyle(wsSummary, r, 4, summaryAoa[r][4] ? getStatusPillStyle(summaryAoa[r][4]) : z);
+        setWsCellStyle(wsSummary, r, 5, zr, 'int');
+        setWsCellStyle(wsSummary, r, 6, zr, 'pct');
+        setWsCellStyle(wsSummary, r, 7, summaryAoa[r][7] ? (summaryAoa[r][7] === 'CLEAR' || summaryAoa[r][7] === 'HEALTHY' ? 'pillGood' : getStatusPillStyle(summaryAoa[r][4])) : z);
+      }
+
+      wsSummary['!rowHeights'] = { 0: 34, 1: 22, 2: 10, 3: 20, 4: 30, 5: 19, 6: 20, 7: 10, 8: 24, 9: 24, 10: 21, 11: 21, 12: 21, 13: 21, 14: 21, 15: 23, 35: 24, 36: 24 };
+      const sumCharts = [
+        {
+          anchor: { c1: 0, r1: 17, c2: 4, r2: 34 },
+          type: 'doughnut',
+          title: 'Verification Status Distribution (SKUs)',
+          categoriesRef: "'Executive Summary'!$E$11:$E$15",
+          catVals: statusBreakRows.map(x => x[0]),
+          series: [{ name: 'SKU Count', ref: "'Executive Summary'!$F$11:$F$15", vals: statusBreakRows.map(x => x[1]), colors: ['10B981', 'F59E0B', 'EF4444', '3B82F6', '94A3B8'] }]
+        }
+      ];
+      if (sortedZones.length > 0) {
+        const zLim = Math.min(8, sortedZones.length);
+        sumCharts.push({
+          anchor: { c1: 4, r1: 17, c2: 8, r2: 34 },
+          type: 'bar',
+          title: `Top ${zLim} Zones — Book vs Physical Qty`,
+          categoriesRef: `'Zone Performance'!$A$5:$A$${4 + zLim}`,
+          catVals: sortedZones.slice(0, zLim).map(z => z.zone),
+          series: [
+            { name: 'Book Stock', ref: `'Zone Performance'!$J$5:$J$${4 + zLim}`, vals: sortedZones.slice(0, zLim).map(z => z.bookQty), color: '1D4ED8' },
+            { name: 'Physical Qty', ref: `'Zone Performance'!$K$5:$K$${4 + zLim}`, vals: sortedZones.slice(0, zLim).map(z => z.physQty), color: '10B981' }
+          ]
+        });
+      }
+      wsSummary['!design'] = {
+        tabColor: 'FF0F2744',
+        freezeRow: 2,
+        minMaxRow: Math.max(37 + bottomRowsCount, 35),
+        minMaxCol: 7,
+        dataBars: [
+          { sqref: 'G11:G15', pct: true, color: 'FF0EA5E9' },
+          { sqref: 'G38:G42', pct: true, color: 'FFF59E0B' }
+        ],
+        charts: sumCharts
+      };
+
+      // Sheet 3: Complete Master Audit
+      const masterAoa = [
+        [`COMPLETE MASTER INVENTORY AUDIT LEDGER — ${session.session_code} (${totalMaster} SKUs)`, '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', ''],
+        [`Matched: ${matchedCount} | Surplus: ${surplusCount} | Shortage: ${shortageCount} | Unlisted: ${unlistedCount} | Pending: ${uncountedCount} | Generated: ${exportedStamp}`, '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', ''],
+        [],
+        ['Session Code', 'SKU / Item Code', 'Barcode / QR', 'Item Description', 'Zone / Location', 'UOM', 'Batch / Lot No', 'Expiry Date', 'Book Stock', 'Physical Counted', 'Variance Qty', 'Variance %', 'Count Status', 'Last Counted By', 'Entered Timestamp', 'Classification', 'Audit Notes']
+      ];
+      sessionItems.forEach(item => {
+        const sys = parseFloat(item.system_qty) || 0;
+        const count = parseFloat(item.total_counted_qty) || 0;
+        const variance = count - sys;
+        const varPct = sys > 0 ? (variance / sys) : (count > 0 ? 1 : 0);
+        const isCounted = Boolean(item.is_verified || item.last_counted_at || item.last_counted_by || count > 0 || item.is_unlisted);
+        let status = 'UNCOUNTED';
+        if (item.is_unlisted) status = 'UNLISTED FOUND';
+        else if (isCounted) status = variance === 0 ? 'MATCHED' : (variance > 0 ? 'SURPLUS' : 'SHORTAGE');
+        const logInfo = latestLogByItem.get(item.id) || latestLogByItem.get(item.sku);
+        const lastOp = item.last_counted_by || (logInfo && logInfo.op) || (isCounted ? 'Floor Counter' : '—');
+        const lastTsRaw = item.last_counted_at || (logInfo && logInfo.ts) || '';
+        const lastTs = lastTsRaw ? new Date(lastTsRaw).toLocaleString() : (isCounted ? 'Logged' : '—');
+
+        masterAoa.push([
+          escapeCsvFormula(session.session_code),
+          escapeCsvFormula(item.sku),
+          escapeCsvFormula(item.barcode || ''),
+          escapeCsvFormula(item.item_name),
+          escapeCsvFormula(item.zone_location || 'General'),
+          escapeCsvFormula(item.uom || 'PCS'),
+          escapeCsvFormula(item.batch_no || 'N/A'),
+          escapeCsvFormula(item.expiry_date || 'N/A'),
+          sys, count, variance, varPct, status,
+          escapeCsvFormula(lastOp),
+          escapeCsvFormula(lastTs),
+          item.is_unlisted ? 'UNLISTED FLOOR' : 'MASTER SHEET',
+          escapeCsvFormula(item.notes || '')
+        ]);
+      });
+      const mTotalRowIdx = masterAoa.length;
+      masterAoa.push([
+        'TOTAL', '', '', `${totalMaster} SKUs`, '', '', '', '',
+        totalBookQty, totalPhysicalQty, netVariance, netVariancePct,
+        `${matchedCount} Match / ${discrepancyCount} Var`, '', '', '', ''
+      ]);
+      const wsMaster = XLSX.utils.aoa_to_sheet(masterAoa);
+      wsMaster['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 16 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 16 } }];
+      styleStandardDataTable(wsMaster, {
+        colWidths: [18, 19, 17, 36, 22, 9, 16, 13, 14, 15, 14, 12, 17, 22, 21, 16, 28],
+        colCount: 17,
+        bannerStyle: 'heroTeal',
+        tabColor: 'FF0F766E',
+        headerRowIdx: 3,
+        firstDataRowIdx: 4,
+        lastDataRowIdx: mTotalRowIdx - 1,
+        totalRowIdx: mTotalRowIdx,
+        numCols: [8, 9],
+        signedCols: [10],
+        pct2Cols: [11],
+        centerCols: [5, 7],
+        pillCols: [12, 15],
+        autofilterRef: `A4:Q${mTotalRowIdx}`,
+        freezeRow: 4
+      });
+
+      // Sheet 4: Discrepancies & Variances
+      const varianceItems = sessionItems
+        .filter(item => {
+          const sys = parseFloat(item.system_qty) || 0;
+          const count = parseFloat(item.total_counted_qty) || 0;
+          return item.is_unlisted || (count !== sys && (count > 0 || sys > 0));
+        })
+        .sort((a, b) => {
+          const va = Math.abs((parseFloat(a.total_counted_qty) || 0) - (parseFloat(a.system_qty) || 0));
+          const vb = Math.abs((parseFloat(b.total_counted_qty) || 0) - (parseFloat(b.system_qty) || 0));
+          return vb - va;
+        });
+
+      const varAoa = [
+        [`DISCREPANCIES & VARIANCE ACTION SHEET — ${session.session_code} (${varianceItems.length} Discrepant Lines)`, '', '', '', '', '', '', '', '', '', '', '', '', '', ''],
+        [`Ranked by largest absolute unit discrepancy | Surplus: ${surplusCount} · Shortage: ${shortageCount} · Unlisted: ${unlistedCount} | Generated: ${exportedStamp}`, '', '', '', '', '', '', '', '', '', '', '', '', '', ''],
+        [],
+        ['SKU / Item Code', 'Item Description', 'Zone / Location', 'Batch / Lot No', 'Expiry Date', 'UOM', 'Book Stock', 'Physical Counted', 'Variance Qty', 'Abs Variance', 'Variance %', 'Severity', 'Category', 'Last Counted By', 'Recommended Action']
+      ];
+      let varBookSum = 0, varPhysSum = 0, varDiffSum = 0, varAbsSum = 0;
+      varianceItems.forEach(item => {
+        const sys = parseFloat(item.system_qty) || 0;
+        const count = parseFloat(item.total_counted_qty) || 0;
+        const variance = count - sys;
+        const absVar = Math.abs(variance);
+        varBookSum += sys; varPhysSum += count; varDiffSum += variance; varAbsSum += absVar;
+        const pct = item.is_unlisted ? 1 : (count === 0 ? -1 : (sys > 0 ? variance / sys : 1));
+        const severity = item.is_unlisted ? 'UNLISTED' : (Math.abs(pct) >= 0.25 || absVar >= 50 ? 'HIGH' : (Math.abs(pct) >= 0.05 ? 'MEDIUM' : 'LOW'));
+        let cat = 'PHYSICAL SHORTAGE';
+        let rem = 'Investigate shortage & recount bin';
+        if (item.is_unlisted) { cat = 'UNLISTED DISCOVERY'; rem = 'Verify SKU & register in ERP'; }
+        else if (count === 0) { cat = 'UNCOUNTED / MISSING'; rem = 'Complete floor physical search'; }
+        else if (variance > 0) { cat = 'PHYSICAL SURPLUS'; rem = 'Verify surplus & reconcile receipts'; }
+        const logInfo = latestLogByItem.get(item.id) || latestLogByItem.get(item.sku);
+        const lastOp = item.last_counted_by || (logInfo && logInfo.op) || (count > 0 ? 'Floor Counter' : '—');
+        varAoa.push([
+          escapeCsvFormula(item.sku),
+          escapeCsvFormula(item.item_name),
+          escapeCsvFormula(item.zone_location || 'General'),
+          escapeCsvFormula(item.batch_no || 'N/A'),
+          escapeCsvFormula(item.expiry_date || 'N/A'),
+          escapeCsvFormula(item.uom || 'PCS'),
+          sys, count, variance, absVar, pct, severity, cat,
+          escapeCsvFormula(lastOp),
+          rem
+        ]);
+      });
+      if (varianceItems.length === 0) {
+        varAoa.push(['ALL MATCHED', 'No discrepancies found in this session', '', '', '', '', 0, 0, 0, 0, 0, 'LOW', 'MATCHED', '—', 'None required']);
+      }
+      const vTotalRowIdx = varAoa.length;
+      varAoa.push(['TOTAL', `${varianceItems.length} discrepant lines`, '', '', '', '', varBookSum, varPhysSum, varDiffSum, varAbsSum, varBookSum > 0 ? varDiffSum / varBookSum : 0, '', '', '', '']);
+      const wsVar = XLSX.utils.aoa_to_sheet(varAoa);
+      wsVar['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 14 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 14 } }];
+      styleStandardDataTable(wsVar, {
+        colWidths: [19, 36, 22, 16, 13, 9, 14, 15, 14, 14, 12, 13, 21, 21, 34],
+        colCount: 15,
+        bannerStyle: 'heroCrimson',
+        tabColor: 'FFDC2626',
+        headerRowIdx: 3,
+        firstDataRowIdx: 4,
+        lastDataRowIdx: vTotalRowIdx - 1,
+        totalRowIdx: vTotalRowIdx,
+        numCols: [6, 7, 9],
+        signedCols: [8],
+        pct2Cols: [10],
+        centerCols: [4, 5],
+        pillCols: [11, 12],
+        autofilterRef: `A4:O${vTotalRowIdx}`,
+        freezeRow: 4,
+        dataBars: varianceItems.length > 0 ? [{ sqref: `J5:J${vTotalRowIdx}`, pct: false, color: 'FFEF4444' }] : []
+      });
+
+      // Sheet 5: Batch & Expiry Watch
+      const expAoa = [
+        [`PHARMACEUTICAL BATCH & SHELF-LIFE FEFO WATCH — ${session.session_code}`, '', '', '', '', '', '', '', '', ''],
+        [`FEFO Sorted (Earliest Expiry First) | Generated: ${exportedStamp}`, '', '', '', '', '', '', '', '', ''],
+        [],
+        ['EXPIRED (QUARANTINE)', expBuckets.EXPIRED, 'CRITICAL (<=30d)', expBuckets.CRITICAL, 'WARNING (31-90d)', expBuckets.WARNING, 'HEALTHY (>90d)', expBuckets.HEALTHY, 'NO EXPIRY', expBuckets.NA],
+        [],
+        ['SKU / Item Code', 'Item Description', 'Batch / Lot No', 'Expiry Date', 'Days Left', 'FEFO Risk Bucket', 'Zone / Location', 'Book Stock', 'Physical Counted', 'Variance Qty']
+      ];
+      expItemsMapped.forEach(({ item, sys, count, diffDays, bucket }) => {
+        expAoa.push([
+          escapeCsvFormula(item.sku),
+          escapeCsvFormula(item.item_name),
+          escapeCsvFormula(item.batch_no || 'N/A'),
+          escapeCsvFormula(item.expiry_date || 'N/A'),
+          diffDays !== null ? diffDays : 'N/A',
+          bucket,
+          escapeCsvFormula(item.zone_location || 'General'),
+          sys, count, count - sys
+        ]);
+      });
+      const wsExpiry = XLSX.utils.aoa_to_sheet(expAoa);
+      wsExpiry['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 9 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 9 } }];
+      styleStandardDataTable(wsExpiry, {
+        colWidths: [20, 36, 17, 14, 12, 26, 22, 14, 15, 14],
+        colCount: 10,
+        bannerStyle: 'heroAmber',
+        tabColor: 'FFD97706',
+        headerRowIdx: 5,
+        firstDataRowIdx: 6,
+        lastDataRowIdx: expAoa.length - 1,
+        totalRowIdx: null,
+        numCols: [4, 7, 8],
+        signedCols: [9],
+        centerCols: [3, 4],
+        pillCols: [5],
+        autofilterRef: `A6:J${Math.max(6, expAoa.length)}`,
+        freezeRow: 6,
+        rowHeights: { 0: 32, 1: 21, 2: 10, 3: 24, 4: 10, 5: 26 }
+      });
+      [
+        { cLabel: 0, cVal: 1, st: 'pillBad' },
+        { cLabel: 2, cVal: 3, st: 'pillWarn' },
+        { cLabel: 4, cVal: 5, st: 'pillWarn' },
+        { cLabel: 6, cVal: 7, st: 'pillGood' },
+        { cLabel: 8, cVal: 9, st: 'pillMuted' }
+      ].forEach(p => {
+        setWsCellStyle(wsExpiry, 3, p.cLabel, p.st);
+        setWsCellStyle(wsExpiry, 3, p.cVal, p.st, 'int');
+      });
+
+      // Sheet 6: Operator Scan Logs
+      const logsAoa = [
+        [`OPERATOR SCAN TRANSACTION LOGS — ${session.session_code} (${sessionLogs.length} scans)`, '', '', '', '', '', '', '', '', '', ''],
+        [`Chronological audit trail of floor verification entries | Generated: ${exportedStamp}`, '', '', '', '', '', '', '', '', '', ''],
+        [],
+        ['Log ID', 'Timestamp', 'Operator Name', 'Action', 'SKU / Item Code', 'Item Description', 'Batch / Lot', 'Zone / Location', 'Qty Logged', 'New Total', 'Session Code']
+      ];
+      sessionLogs.forEach((log, idx) => {
+        const ts = log.recorded_at || log.timestamp || '';
+        logsAoa.push([
+          escapeCsvFormula(log.id || `LOG-${idx + 1}`),
+          ts ? new Date(ts).toLocaleString() : 'N/A',
+          escapeCsvFormula(log.operator_name || log.counted_by || 'Floor Counter'),
+          escapeCsvFormula(log.action_type || 'COUNT_LOGGED'),
+          escapeCsvFormula(log.sku || ''),
+          escapeCsvFormula(log.item_name || ''),
+          escapeCsvFormula(log.batch_no || ''),
+          escapeCsvFormula(log.location || ''),
+          Number(log.counted_qty ?? log.qty_counted ?? 0),
+          log.new_total !== undefined ? Number(log.new_total) : '—',
+          escapeCsvFormula(session.session_code)
+        ]);
+      });
+      if (sessionLogs.length === 0) {
+        logsAoa.push(['—', '—', 'No scan entries logged yet', 'NO_LOGS', '', '', '', '', 0, '—', session.session_code]);
+      }
+      const wsLogs = XLSX.utils.aoa_to_sheet(logsAoa);
+      wsLogs['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 10 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 10 } }];
+      styleStandardDataTable(wsLogs, {
+        colWidths: [20, 22, 22, 17, 19, 34, 16, 20, 14, 14, 18],
+        colCount: 11,
+        bannerStyle: 'heroIndigo',
+        tabColor: 'FF4F46E5',
+        headerRowIdx: 3,
+        firstDataRowIdx: 4,
+        lastDataRowIdx: logsAoa.length - 1,
+        totalRowIdx: null,
+        numCols: [9],
+        signedCols: [8],
+        pillCols: [3],
+        autofilterRef: `A4:K${Math.max(4, logsAoa.length)}`,
+        freezeRow: 4
+      });
 
       const workbook = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(workbook, wsSummary, 'Executive Summary');
@@ -16114,9 +16407,8 @@
         loginText.textContent = isDark ? 'Light Mode' : 'Dark Mode';
       }
 
-      if (window.lucide) {
-        lucide.createIcons();
-      }
+      refreshLucideIcons(document.getElementById('appHeader'));
+      refreshLucideIcons(document.getElementById('loginView'));
     }
 
     function toggleTheme() {
