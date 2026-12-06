@@ -72,6 +72,27 @@ class MainActivity : Activity() {
             userAgentString = "${userAgentString} LinaStockCountApp/1.0"
         }
         webView.addJavascriptInterface(StockBridge(), BRIDGE_NAME)
+        webView.setDownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
+            runCatching {
+                if (url.startsWith("data:", ignoreCase = true) && url.contains(";base64,", ignoreCase = true)) {
+                    val idx = url.indexOf(";base64,", ignoreCase = true)
+                    val mime = url.substring(5, idx)
+                    val b64 = url.substring(idx + 8)
+                    val fileName = android.webkit.URLUtil.guessFileName(url, contentDisposition, mime)
+                    val saved = StockBridge().saveFile(fileName, mime, b64)
+                    Toast.makeText(
+                        this@MainActivity,
+                        if (saved) "Saved to Downloads/Lina Stock Count/$fileName" else "Could not save file.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                } else if (!url.startsWith("blob:", ignoreCase = true)) {
+                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                    startActivity(intent)
+                }
+            }.onFailure {
+                Toast.makeText(this@MainActivity, "Download failed: ${it.message}", Toast.LENGTH_LONG).show()
+            }
+        }
         webView.webChromeClient = object : WebChromeClient() {
             override fun onShowFileChooser(
                 view: WebView?,

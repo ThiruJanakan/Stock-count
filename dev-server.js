@@ -328,14 +328,46 @@ async function dbGetFullDatabase(authUser) {
     // Strip sensitive hashes and salts
     const safeUsers = (usersRes.data || []).map(u => sanitizeUser({ ...u, is_active: Boolean(u.is_active) }));
     const rawLogs = logsRes.data || [];
-    const visibleLogs = (authUser && authUser.role === 'COUNTER')
+    const visibleLogs = (authUser && authUser.role === 'COUNTER'
       ? rawLogs.filter(l => allowedSessionIds.has(l.session_id))
-      : rawLogs;
+      : rawLogs
+    ).map(l => ({
+      ...l,
+      operator_name: l.operator_name || l.counted_by || 'Floor Counter',
+      counted_qty: Number(l.counted_qty ?? l.qty_counted ?? 0),
+      recorded_at: l.recorded_at || l.timestamp || new Date().toISOString()
+    }));
+
+    const sessionStatsMap = new Map();
+    for (const it of items) {
+      let st = sessionStatsMap.get(it.session_id);
+      if (!st) {
+        st = { total: 0, counted: 0 };
+        sessionStatsMap.set(it.session_id, st);
+      }
+      st.total++;
+      const qty = parseFloat(it.total_counted_qty) || 0;
+      if (it.is_verified || it.last_counted_at || it.last_counted_by || qty > 0 || it.is_unlisted) {
+        st.counted++;
+      }
+    }
 
     return {
       source: 'SUPABASE_CLOUD',
       users: safeUsers,
-      sessions: visibleSessions.map(s => ({ ...s, count_type: fromDbCountType(s.count_type) })),
+      sessions: visibleSessions.map(s => {
+        const st = sessionStatsMap.get(s.id);
+        const totalItems = st ? st.total : (Number(s.total_items) || 0);
+        const countedItems = st ? st.counted : (Number(s.counted_items) || 0);
+        const progressPct = totalItems > 0 ? Math.round((countedItems / totalItems) * 100) : 0;
+        return {
+          ...s,
+          count_type: fromDbCountType(s.count_type),
+          total_items: totalItems,
+          counted_items: countedItems,
+          progress_percent: progressPct
+        };
+      }),
       items,
       logs: visibleLogs,
       audit_trails: authUser && authUser.role === 'COUNTER' ? [] : (auditRes.data || [])

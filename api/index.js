@@ -724,14 +724,49 @@ module.exports = async function handler(req, res) {
     const safeUsers = (usersRes && usersRes.data ? usersRes.data : []).map(u => sanitizeUser(u));
     const allowedSessionIds = new Set(visibleSessions.map(s => s.id));
     const rawLogs = logsRes && logsRes.data ? logsRes.data : [];
-    const visibleLogs = authUser.role === 'COUNTER'
+    const visibleLogs = (authUser.role === 'COUNTER'
       ? rawLogs.filter(l => allowedSessionIds.has(l.session_id))
-      : rawLogs;
+      : rawLogs
+    ).map(l => ({
+      ...l,
+      operator_name: l.operator_name || l.counted_by || 'Floor Counter',
+      counted_qty: Number(l.counted_qty ?? l.qty_counted ?? 0),
+      recorded_at: l.recorded_at || l.timestamp || new Date().toISOString()
+    }));
+
+    // Compute accurate live progress per session from all fetched stock_items (single O(N) pass)
+    const sessionStatsMap = new Map();
+    for (const it of items) {
+      let st = sessionStatsMap.get(it.session_id);
+      if (!st) {
+        st = { total: 0, counted: 0 };
+        sessionStatsMap.set(it.session_id, st);
+      }
+      st.total++;
+      const qty = parseFloat(it.total_counted_qty) || 0;
+      if (it.is_verified || it.last_counted_at || it.last_counted_by || qty > 0 || it.is_unlisted) {
+        st.counted++;
+      }
+    }
+
+    const enrichedSessions = visibleSessions.map(s => {
+      const st = sessionStatsMap.get(s.id);
+      const totalItems = st ? st.total : (Number(s.total_items) || 0);
+      const countedItems = st ? st.counted : (Number(s.counted_items) || 0);
+      const progressPct = totalItems > 0 ? Math.round((countedItems / totalItems) * 100) : 0;
+      return {
+        ...s,
+        count_type: fromDbCountType(s.count_type),
+        total_items: totalItems,
+        counted_items: countedItems,
+        progress_percent: progressPct
+      };
+    });
 
     return sendJson(200, {
       source: 'SUPABASE_CLOUD',
       users: safeUsers,
-      sessions: visibleSessions.map(s => ({ ...s, count_type: fromDbCountType(s.count_type) })),
+      sessions: enrichedSessions,
       items: items,
       logs: visibleLogs,
       audit_trails: authUser.role === 'COUNTER' ? [] : (auditRes && auditRes.data ? auditRes.data : [])
@@ -1186,13 +1221,14 @@ module.exports = async function handler(req, res) {
       sbItemRes = await supabaseRequest(itemQuery);
     }
 
+    let writePromise = null;
     if (sbItemRes && sbItemRes.status === 200 && Array.isArray(sbItemRes.data) && sbItemRes.data.length > 0) {
       item = sbItemRes.data[0];
       const isReplace = body.mode === 'REPLACE';
       const newCounted = isReplace ? qty : (Number(item.total_counted_qty) + qty);
       const newVariance = newCounted - Number(item.system_qty);
 
-      await supabaseRequest(`stock_items?id=eq.${encodeURIComponent(item.id)}`, 'PATCH', {
+      writePromise = supabaseRequest(`stock_items?id=eq.${encodeURIComponent(item.id)}`, 'PATCH', {
         total_counted_qty: newCounted,
         variance_qty: newVariance,
         updated_at: now
@@ -1217,23 +1253,26 @@ module.exports = async function handler(req, res) {
         created_at: now,
         updated_at: now
       };
-      await supabaseRequest('stock_items', 'POST', newItem);
+      writePromise = supabaseRequest('stock_items', 'POST', newItem);
       item = newItem;
     }
 
-    // Insert count transaction log strictly binding counted_by to authUser
+    // Insert count transaction log in parallel with stock_items update (50% lower route latency)
     const logId = 'log-' + Date.now();
-    await supabaseRequest('count_logs', 'POST', {
-      id: logId,
-      session_id: targetSessionId || item.session_id || 'ses-default',
-      item_id: item.id,
-      sku: item.sku,
-      item_name: item.item_name,
-      batch_no: item.batch_no || '',
-      location: item.zone_location || '',
-      qty_counted: qty,
-      counted_by: authUser.username // Bound directly to authenticated user
-    });
+    await Promise.all([
+      writePromise,
+      supabaseRequest('count_logs', 'POST', {
+        id: logId,
+        session_id: targetSessionId || item.session_id || 'ses-default',
+        item_id: item.id,
+        sku: item.sku,
+        item_name: item.item_name,
+        batch_no: item.batch_no || '',
+        location: item.zone_location || '',
+        qty_counted: qty,
+        counted_by: authUser.username
+      })
+    ]);
 
     // Automatically release any soft hold on this item
     if (item && item.id) activeItemHolds.delete(item.id);
