@@ -3,10 +3,11 @@
  * Progressive Web Application (PWA) Service Worker
  */
 
-const CACHE_NAME = 'lina-stock-cache-v8';
+const CACHE_NAME = 'lina-stock-cache-v9';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
+  '/404.html',
   '/lina-logo.png',
   '/manifest.webmanifest',
   '/vendor/lucide.min.js',
@@ -42,6 +43,18 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+self.addEventListener('message', (event) => {
+  const msg = event.data || {};
+  if (msg && msg.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+  if (msg && msg.type === 'PURGE_CACHES') {
+    event.waitUntil(
+      caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+    );
+  }
+});
+
 self.addEventListener('fetch', (event) => {
   // Only handle GET requests
   if (event.request.method !== 'GET') return;
@@ -58,10 +71,10 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-only for API requests
+  // Network-only for API requests (never serve stale version/health/data snapshots)
   if (url.pathname.startsWith('/api/')) {
     event.respondWith(
-      fetch(event.request).catch(() => {
+      fetch(event.request, { cache: 'no-store' }).catch(() => {
         return new Response(JSON.stringify({ error: 'Network offline. Operating in local cache mode.' }), {
           status: 503,
           headers: { 'Content-Type': 'application/json' }
@@ -81,10 +94,13 @@ self.addEventListener('fetch', (event) => {
             cache.put(event.request, responseToCache).catch(() => {});
           }).catch(() => {});
         }
+        if (networkResponse && networkResponse.status === 404) {
+          return caches.match('/404.html').then((cached404) => cached404 || networkResponse);
+        }
         return networkResponse;
       }).catch(() => {
         return caches.match(event.request).then((cached) => {
-          return cached || caches.match('/index.html') || caches.match('./index.html');
+          return cached || caches.match('/index.html') || caches.match('./index.html') || caches.match('/404.html');
         });
       })
     );
@@ -107,7 +123,7 @@ self.addEventListener('fetch', (event) => {
         }
         return networkResponse;
       }).catch(() => {
-        return caches.match('./index.html');
+        return caches.match('/404.html') || caches.match('./index.html');
       });
     })
   );

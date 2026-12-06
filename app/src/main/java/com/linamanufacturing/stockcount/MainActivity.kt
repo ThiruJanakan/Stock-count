@@ -166,6 +166,16 @@ class MainActivity : Activity() {
                 }
             }
 
+            override fun onReceivedHttpError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                errorResponse: WebResourceResponse?
+            ) {
+                if (request?.isForMainFrame == true && errorResponse?.statusCode == 404) {
+                    view?.loadUrl("https://$ASSET_HOST/assets/404.html")
+                }
+            }
+
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest): Boolean {
                 val uri = request.url
                 val host = uri.host ?: ""

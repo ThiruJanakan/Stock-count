@@ -492,11 +492,26 @@ module.exports = async function handler(req, res) {
   }
 
   // --------------------------------------------------------------------------
+  // API Route: Version & Update Check (Public, No-Store)
+  // --------------------------------------------------------------------------
+  const SYSTEM_APP_VERSION = '5.9.0';
+  const SYSTEM_BUILD_DATE = '2026-12-06';
+  if (reqUrl.endsWith('/api/version') || reqUrl === '/api/version') {
+    return sendJson(200, {
+      version: SYSTEM_APP_VERSION,
+      build: SYSTEM_BUILD_DATE,
+      notes: 'Interactive Dashboard Drill-Down Modals, Live Update Prompt, Attractive 404/Offline Screen & Styled Visual Excel Reports'
+    }, { 'Cache-Control': 'no-cache, no-store, must-revalidate' });
+  }
+
+  // --------------------------------------------------------------------------
   // API Route: Health & Diagnostics
   // --------------------------------------------------------------------------
   if (reqUrl.endsWith('/api/health') || reqUrl === '/api/health') {
     return sendJson(200, {
       status: 'UP',
+      version: SYSTEM_APP_VERSION,
+      build: SYSTEM_BUILD_DATE,
       service: 'Lina Enterprise Stock Verification Cloud (Vercel Serverless)',
       timestamp: new Date().toISOString(),
       security: {

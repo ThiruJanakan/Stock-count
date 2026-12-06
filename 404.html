@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Connection & Page Status · Lina Manufacturing Stock Verification</title>
+  <style>
+    :root {
+      --bg-0: #060d18;
+      --bg-1: #0b1628;
+      --card: rgba(15, 23, 42, 0.86);
+      --border: rgba(148, 163, 184, 0.2);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #0ea5e9;
+      --accent-dark: #0284c7;
+      --rose: #f43f5e;
+      --amber: #f59e0b;
+      --emerald: #10b981;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      min-height: 100vh;
+      font-family: var(--sans);
+      color: var(--text);
+      background:
+        radial-gradient(circle at 18% 20%, rgba(14, 165, 233, 0.16) 0%, transparent 42%),
+        radial-gradient(circle at 82% 80%, rgba(244, 63, 94, 0.12) 0%, transparent 44%),
+        linear-gradient(155deg, var(--bg-0) 0%, var(--bg-1) 55%, #071324 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      overflow-x: hidden;
+    }
+
+    .grid-backdrop {
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(148, 163, 184, 0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148, 163, 184, 0.04) 1px, transparent 1px);
+      background-size: 36px 36px;
+      pointer-events: none;
+    }
+
+    .error-shell {
+      position: relative;
+      width: 100%;
+      max-width: 580px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 2.25rem 2rem;
+      box-shadow: 0 28px 65px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.03) inset;
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      animation: cardEnter 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    @keyframes cardEnter {
+      from { opacity: 0; transform: translateY(16px) scale(0.98); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    @keyframes pulseRing {
+      0% { transform: scale(0.9); opacity: 0.7; }
+      70% { transform: scale(1.22); opacity: 0; }
+      100% { transform: scale(1.25); opacity: 0; }
+    }
+
+    .brand-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 1.25rem;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+      margin-bottom: 1.75rem;
+    }
+
+    .brand-id {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-mark {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #0ea5e9 0%, #0369a1 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 0.95rem;
+      color: #fff;
+      box-shadow: 0 6px 16px rgba(14, 165, 233, 0.35);
+    }
+
+    .status-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 12px;
+      border-radius: 9999px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      font-family: var(--mono);
+      background: rgba(244, 63, 94, 0.14);
+      color: #fda4af;
+      border: 1px solid rgba(244, 63, 94, 0.3);
+    }
+
+    .status-chip.online {
+      background: rgba(16, 185, 129, 0.14);
+      color: #6ee7b7;
+      border-color: rgba(16, 185, 129, 0.32);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .hero-visual {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto 1.35rem;
+      position: relative;
+      width: 112px;
+      height: 112px;
+    }
+
+    .hero-pulse {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      border: 2px solid rgba(14, 165, 233, 0.45);
+      animation: pulseRing 2.6s infinite cubic-bezier(0.2, 0.7, 0.4, 1);
+    }
+
+    .hero-circle {
+      width: 88px;
+      height: 88px;
+      border-radius: 50%;
+      background: linear-gradient(145deg, rgba(14, 165, 233, 0.16), rgba(15, 23, 42, 0.9));
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 12px 28px rgba(2, 132, 199, 0.25);
+    }
+
+    .code-badge {
+      text-align: center;
+      font-family: var(--mono);
+      font-size: 0.85rem;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      color: #38bdf8;
+      text-transform: uppercase;
+      margin-bottom: 0.4rem;
+    }
+
+    h1 {
+      text-align: center;
+      font-size: 1.65rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin-bottom: 0.6rem;
+    }
+
+    .subtitle {
+      text-align: center;
+      font-size: 0.92rem;
+      color: var(--muted);
+      line-height: 1.55;
+      margin-bottom: 1.5rem;
+    }
+
+    .diag-box {
+      background: rgba(2, 6, 23, 0.55);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 14px;
+      padding: 0.9rem 1.05rem;
+      margin-bottom: 1.5rem;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.42rem;
+    }
+
+    .diag-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      color: var(--muted);
+    }
+
+    .diag-val {
+      color: var(--text);
+      font-weight: 600;
+      text-align: right;
+      word-break: break-all;
+    }
+
+    .actions {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 0.75rem;
+    }
+
+    .btn {
+      appearance: none;
+      border: none;
+      border-radius: 12px;
+      padding: 0.85rem 1.1rem;
+      font-size: 0.88rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      text-decoration: none;
+      transition: transform 0.14s ease, filter 0.14s ease, background 0.14s ease;
+    }
+
+    .btn:hover { transform: translateY(-1px); filter: brightness(1.08); }
+    .btn:active { transform: translateY(1px); }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent) 0%, var(--accent-dark) 100%);
+      color: #fff;
+      box-shadow: 0 8px 22px rgba(2, 132, 199, 0.35);
+    }
+
+    .btn-secondary {
+      background: rgba(148, 163, 184, 0.14);
+      color: var(--text);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+    }
+
+    .footer-note {
+      margin-top: 1.35rem;
+      text-align: center;
+      font-size: 0.74rem;
+      color: var(--muted);
+    }
+
+    @media (max-width: 520px) {
+      .error-shell { padding: 1.65rem 1.2rem; border-radius: 20px; }
+      h1 { font-size: 1.38rem; }
+    }
+  </style>
+</head>
+<body>
+  <div class="grid-backdrop"></div>
+  <main class="error-shell" role="main">
+    <div class="brand-bar">
+      <div class="brand-id">
+        <div class="brand-mark">LM</div>
+        <div>
+          <div style="font-weight: 700; font-size: 0.92rem; line-height: 1.2;">Lina Manufacturing</div>
+          <div style="font-size: 0.72rem; color: var(--muted);">Stock Verification Cloud</div>
+        </div>
+      </div>
+      <div id="connBadge" class="status-chip">
+        <span class="status-dot"></span>
+        <span id="connBadgeText">Checking...</span>
+      </div>
+    </div>
+
+    <div class="hero-visual">
+      <div class="hero-pulse"></div>
+      <div class="hero-circle" id="heroIconWrap">
+        <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>
+          <path d="m13 13-2 2 2 2"/>
+        </svg>
+      </div>
+    </div>
+
+    <div class="code-badge" id="errCodeLabel">ERROR 404 · ROUTE NOT FOUND</div>
+    <h1 id="errHeading">Page Not Available</h1>
+    <p class="subtitle" id="errDesc">
+      The requested workspace route could not be found or the network connection was temporarily interrupted.
+      Your saved floor counts remain safe in local storage.
+    </p>
+
+    <div class="diag-box">
+      <div class="diag-row">
+        <span>Requested URL</span>
+        <span class="diag-val" id="diagPath">/</span>
+      </div>
+      <div class="diag-row">
+        <span>Network Status</span>
+        <span class="diag-val" id="diagNet">Checking...</span>
+      </div>
+      <div class="diag-row">
+        <span>Timestamp</span>
+        <span class="diag-val" id="diagTime">--</span>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button type="button" class="btn btn-primary" onclick="retryAndReturn()">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/>
+          <path d="M21 3v5h-5"/>
+        </svg>
+        <span id="retryBtnLabel">Retry &amp; Open App</span>
+      </button>
+      <a class="btn btn-secondary" href="./index.html" id="homeBtn">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+          <polyline points="9 22 9 12 15 12 15 22"/>
+        </svg>
+        <span>Return to Dashboard</span>
+      </a>
+    </div>
+
+    <div class="footer-note" id="retryHint">
+      Automatically monitoring network restoration in the background.
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      const params = new URLSearchParams(window.location.search);
+      const mode = params.get('mode') || '';
+      const badge = document.getElementById('connBadge');
+      const badgeText = document.getElementById('connBadgeText');
+      const diagPath = document.getElementById('diagPath');
+      const diagNet = document.getElementById('diagNet');
+      const diagTime = document.getElementById('diagTime');
+      const errCodeLabel = document.getElementById('errCodeLabel');
+      const errHeading = document.getElementById('errHeading');
+      const errDesc = document.getElementById('errDesc');
+
+      if (diagPath) diagPath.textContent = window.location.pathname || '/';
+      if (diagTime) diagTime.textContent = new Date().toLocaleString();
+
+      function syncNetworkState() {
+        const isOnline = navigator.onLine;
+        const isNetMode = !isOnline || mode === 'offline' || mode === 'network';
+        if (badge) badge.className = 'status-chip' + (isOnline ? ' online' : '');
+        if (badgeText) badgeText.textContent = isOnline ? 'Online' : 'Offline';
+        if (diagNet) diagNet.textContent = isOnline ? 'Device Online (Cloud Check Pending)' : 'No Internet / Wi-Fi Disconnected';
+
+        if (isNetMode) {
+          errCodeLabel.textContent = 'NETWORK OFFLINE · CONNECTION INTERRUPTED';
+          errHeading.textContent = 'Connection Temporarily Lost';
+          errDesc.textContent = 'Cannot reach the Stock Verification cloud server right now. Check Wi-Fi or mobile data and tap Retry to reconnect cleanly.';
+        } else {
+          errCodeLabel.textContent = 'ERROR 404 · PAGE NOT FOUND';
+          errHeading.textContent = 'We Could Not Find That Page';
+          errDesc.textContent = 'The requested route does not exist or moved after a recent deployment. Return to the main dashboard or retry to load the latest version.';
+        }
+      }
+
+      window.retryAndReturn = async function () {
+        const label = document.getElementById('retryBtnLabel');
+        if (label) label.textContent = 'Connecting...';
+        try {
+          const res = await fetch('./api/health?_t=' + Date.now(), { cache: 'no-store' });
+          if (res.ok) {
+            window.location.replace('./index.html?_v=' + Date.now());
+            return;
+          }
+        } catch (_) { }
+        if (label) label.textContent = 'Retry & Open App';
+        syncNetworkState();
+      };
+
+      window.addEventListener('online', () => {
+        syncNetworkState();
+        setTimeout(() => window.retryAndReturn(), 700);
+      });
+      window.addEventListener('offline', syncNetworkState);
+      syncNetworkState();
+    })();
+  </script>
+</body>
+</html>

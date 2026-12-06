@@ -622,6 +622,94 @@
       transform: translateY(-1px);
     }
 
+    .stat-card.clickable-kpi {
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .stat-card.clickable-kpi::after {
+      content: 'View details ›';
+      position: absolute;
+      bottom: 0.65rem;
+      right: 0.85rem;
+      font-size: 0.68rem;
+      font-weight: 700;
+      color: var(--accent);
+      opacity: 0;
+      transform: translateX(-4px);
+      transition: opacity 0.16s ease, transform 0.16s ease;
+    }
+
+    .stat-card.clickable-kpi:hover::after,
+    .stat-card.clickable-kpi:focus-visible::after {
+      opacity: 0.9;
+      transform: translateX(0);
+    }
+
+    .stat-card.clickable-kpi:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .system-update-toast {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      width: min(410px, calc(100vw - 24px));
+      background: linear-gradient(135deg, rgba(15, 23, 42, 0.97) 0%, rgba(17, 34, 64, 0.97) 100%);
+      color: #f8fafc;
+      border: 1px solid rgba(56, 189, 248, 0.42);
+      border-radius: 16px;
+      padding: 14px 16px;
+      z-index: 100050;
+      box-shadow: 0 20px 44px rgba(2, 6, 23, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.05) inset;
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      animation: updateCardSlideIn 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .network-alert-toast {
+      position: fixed;
+      bottom: 84px;
+      right: 16px;
+      width: min(400px, calc(100vw - 24px));
+      background: linear-gradient(135deg, rgba(69, 10, 10, 0.96) 0%, rgba(30, 41, 59, 0.96) 100%);
+      color: #fef2f2;
+      border: 1px solid rgba(244, 63, 94, 0.45);
+      border-radius: 16px;
+      padding: 14px 16px;
+      z-index: 100045;
+      box-shadow: 0 20px 44px rgba(2, 6, 23, 0.55);
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      animation: updateCardSlideIn 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    @keyframes updateCardSlideIn {
+      from { opacity: 0; transform: translateY(-12px) scale(0.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    @media (max-width: 768px) {
+      .stat-card.clickable-kpi::after {
+        opacity: 0.7;
+        transform: none;
+        font-size: 0.64rem;
+      }
+      .system-update-toast {
+        top: 10px;
+        right: 10px;
+        width: calc(100vw - 20px);
+      }
+      .network-alert-toast {
+        bottom: calc(74px + env(safe-area-inset-bottom));
+        right: 10px;
+        width: calc(100vw - 20px);
+      }
+    }
+
     .stat-label {
       font-size: 0.72rem;
       font-weight: 700;
@@ -3534,7 +3622,10 @@
       <div class="stats-grid"
         style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
         <!-- Overall Progress -->
-        <div class="stat-card">
+        <div class="stat-card clickable-kpi" role="button" tabindex="0"
+          onclick="openDashboardCardModal('ALL')"
+          onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openDashboardCardModal('ALL');}"
+          title="Click to view all items in this session">
           <div class="stat-label">
             <span>Overall Progress</span>
             <i data-lucide="trending-up" style="width: 16px; height: 16px; color: var(--accent);"></i>
@@ -3547,7 +3638,10 @@
         </div>
 
         <!-- Counted Items Card -->
-        <div class="stat-card emerald">
+        <div class="stat-card emerald clickable-kpi" role="button" tabindex="0"
+          onclick="openDashboardCardModal('COUNTED')"
+          onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openDashboardCardModal('COUNTED');}"
+          title="Click to view counted items">
           <div class="stat-label">
             <span>Counted Items</span>
             <i data-lucide="check-circle-2" style="width: 16px; height: 16px; color: var(--accent-emerald);"></i>
@@ -3557,7 +3651,10 @@
         </div>
 
         <!-- Pending Counts Card -->
-        <div class="stat-card amber" style="border-left: 3px solid #f59e0b;">
+        <div class="stat-card amber clickable-kpi" style="border-left: 3px solid #f59e0b;" role="button" tabindex="0"
+          onclick="openDashboardCardModal('PENDING')"
+          onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openDashboardCardModal('PENDING');}"
+          title="Click to view pending uncounted items">
           <div class="stat-label">
             <span>Pending Counts</span>
             <i data-lucide="clock" style="width: 16px; height: 16px; color: #f59e0b;"></i>
@@ -3567,7 +3664,10 @@
         </div>
 
         <!-- Matched Exactly -->
-        <div class="stat-card emerald" id="dashMatchedCard">
+        <div class="stat-card emerald clickable-kpi" id="dashMatchedCard" role="button" tabindex="0"
+          onclick="openDashboardCardModal('MATCHED')"
+          onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openDashboardCardModal('MATCHED');}"
+          title="Click to view matched items">
           <div class="stat-label">
             <span>Matched Exactly</span>
             <i data-lucide="check-circle" style="width: 16px; height: 16px; color: var(--accent-emerald);"></i>
@@ -3577,7 +3677,10 @@
         </div>
 
         <!-- Discrepancies -->
-        <div class="stat-card rose" id="dashDiscrepancyCard">
+        <div class="stat-card rose clickable-kpi" id="dashDiscrepancyCard" role="button" tabindex="0"
+          onclick="openDashboardCardModal('DISCREPANCY')"
+          onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openDashboardCardModal('DISCREPANCY');}"
+          title="Click to view discrepancy items">
           <div class="stat-label">
             <span>Discrepancies</span>
             <i data-lucide="alert-triangle" style="width: 16px; height: 16px; color: var(--accent-rose);"></i>
@@ -3587,7 +3690,10 @@
         </div>
 
         <!-- Unlisted Found Stock -->
-        <div class="stat-card indigo">
+        <div class="stat-card indigo clickable-kpi" role="button" tabindex="0"
+          onclick="openDashboardCardModal('UNLISTED')"
+          onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openDashboardCardModal('UNLISTED');}"
+          title="Click to view unlisted floor discoveries">
           <div class="stat-label">
             <span>Unlisted Found Stock</span>
             <i data-lucide="package-plus" style="width: 16px; height: 16px; color: var(--accent-indigo);"></i>
@@ -3620,7 +3726,10 @@
 
         <!-- 4 Visual Expiry Metric Cards -->
         <div class="grid-4" style="margin-bottom: 1rem; margin-top: 0.5rem;">
-          <div class="stat-card rose" style="padding: 1rem;">
+          <div class="stat-card rose clickable-kpi" style="padding: 1rem;" role="button" tabindex="0"
+            onclick="openDashboardCardModal('EXPIRED')"
+            onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openDashboardCardModal('EXPIRED');}"
+            title="Click to view expired stock details">
             <div class="stat-label">
               <span>Expired Stock</span>
               <i data-lucide="alert-octagon" style="width: 15px; height: 15px; color: var(--accent-rose);"></i>
@@ -3630,7 +3739,10 @@
             </div>
           </div>
 
-          <div class="stat-card" style="border-left: 3px solid #ea580c; padding: 1rem;">
+          <div class="stat-card clickable-kpi" style="border-left: 3px solid #ea580c; padding: 1rem;" role="button" tabindex="0"
+            onclick="openDashboardCardModal('CRITICAL')"
+            onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openDashboardCardModal('CRITICAL');}"
+            title="Click to view critical (< 30 days) expiry items">
             <div class="stat-label">
               <span>Critical (&lt; 30 Days)</span>
               <i data-lucide="hourglass" style="width: 15px; height: 15px; color: #ea580c;"></i>
@@ -3639,7 +3751,10 @@
             <div class="stat-sub">High priority floor count &amp; dispatch</div>
           </div>
 
-          <div class="stat-card amber" style="padding: 1rem;">
+          <div class="stat-card amber clickable-kpi" style="padding: 1rem;" role="button" tabindex="0"
+            onclick="openDashboardCardModal('WARNING')"
+            onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openDashboardCardModal('WARNING');}"
+            title="Click to view warning (31 - 90 days) expiry items">
             <div class="stat-label">
               <span>Warning (31 - 90 Days)</span>
               <i data-lucide="clock" style="width: 15px; height: 15px; color: var(--accent-amber);"></i>
@@ -3648,7 +3763,10 @@
             <div class="stat-sub">Approaching rotation threshold</div>
           </div>
 
-          <div class="stat-card emerald" style="padding: 1rem;">
+          <div class="stat-card emerald clickable-kpi" style="padding: 1rem;" role="button" tabindex="0"
+            onclick="openDashboardCardModal('HEALTHY')"
+            onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openDashboardCardModal('HEALTHY');}"
+            title="Click to view healthy (> 90 days) stock">
             <div class="stat-label">
               <span>Healthy (&gt; 90 Days)</span>
               <i data-lucide="shield-check" style="width: 15px; height: 15px; color: var(--accent-emerald);"></i>
@@ -5612,6 +5730,135 @@
     </div>
   </div>
 
+
+  <!-- Floating Window: Dashboard KPI & Expiry Analytics Drill-Down Details -->
+  <div id="dashboardCardDetailModalBackdrop" class="modal-backdrop"
+    style="display: none; position: fixed; inset: 0; background: rgba(2, 6, 23, 0.72); z-index: 100020; align-items: center; justify-content: center; padding: 1rem;"
+    onclick="if(event.target === this) closeDashboardCardModal()">
+    <div class="custom-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="dashCardModalTitle"
+      style="background: var(--bg-card); border: 1px solid var(--border); border-radius: 20px; max-width: 980px; width: 100%; max-height: 88vh; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 28px 65px rgba(0, 0, 0, 0.5);">
+      <div id="dashCardModalAccent" style="height: 4px; width: 100%; background: var(--accent);"></div>
+      <div style="padding: 1.1rem 1.35rem; border-bottom: 1px solid var(--border); display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem;">
+        <div style="display: flex; align-items: center; gap: 0.85rem; min-width: 0;">
+          <div id="dashCardModalIconWrap"
+            style="width: 42px; height: 42px; border-radius: 12px; background: var(--accent-subtle); color: var(--accent); display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+            <i data-lucide="layers" style="width: 22px; height: 22px;"></i>
+          </div>
+          <div style="min-width: 0;">
+            <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+              <h3 id="dashCardModalTitle" style="font-size: 1.1rem; font-weight: 800; color: var(--text); margin: 0;">Item Breakdown</h3>
+              <span id="dashCardModalCountBadge" class="badge" style="background: var(--accent-subtle); color: var(--accent); font-weight: 700;">0 items</span>
+            </div>
+            <p id="dashCardModalSubtitle" style="font-size: 0.78rem; color: var(--text-dim); margin: 3px 0 0 0;">Active session inventory breakdown</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeDashboardCardModal()" aria-label="Close details window" title="Close (Esc)"
+          style="width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-subtle); color: var(--text-muted); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;">
+          <i data-lucide="x" style="width: 18px; height: 18px;"></i>
+        </button>
+      </div>
+
+      <div id="dashCardModalStats"
+        style="padding: 0.75rem 1.35rem; background: var(--bg-subtle); border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap;">
+      </div>
+
+      <div style="padding: 0.85rem 1.35rem; border-bottom: 1px solid var(--border); display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center;">
+        <div style="position: relative; flex: 1; min-width: 210px;">
+          <input type="text" id="dashCardDetailSearch" class="form-control"
+            placeholder="Filter SKU, Description, Batch, Zone..."
+            oninput="renderDashboardCardModalRows()"
+            style="padding-left: 0.85rem;" />
+        </div>
+        <select id="dashCardDetailZone" class="form-control" style="max-width: 220px;" onchange="renderDashboardCardModalRows()">
+          <option value="ALL">All Zones / Locations</option>
+        </select>
+      </div>
+
+      <div class="table-container" style="flex: 1; overflow: auto; min-height: 220px; border-radius: 0;">
+        <table style="width: 100%; border-collapse: collapse;">
+          <thead style="position: sticky; top: 0; z-index: 2; background: var(--bg-card);">
+            <tr id="dashCardModalTableHead"></tr>
+          </thead>
+          <tbody id="dashCardModalTableBody"></tbody>
+        </table>
+      </div>
+
+      <div style="padding: 0.85rem 1.35rem; border-top: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; background: var(--bg-subtle);">
+        <span id="dashCardModalFooterNote" style="font-size: 0.75rem; color: var(--text-dim);">Click X or press Esc to close</span>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="closeDashboardCardModal()">
+          <i data-lucide="x" style="width: 14px; height: 14px;"></i>
+          <span>Close Window</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Floating Prompt: New System Update Available -->
+  <div id="systemUpdateBanner" class="system-update-toast" role="alertdialog" aria-labelledby="systemUpdateTitle">
+    <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;">
+      <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+        <div style="width: 38px; height: 38px; border-radius: 10px; background: rgba(14, 165, 233, 0.22); color: #38bdf8; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+          <i data-lucide="sparkles" style="width: 20px; height: 20px;"></i>
+        </div>
+        <div style="min-width: 0;">
+          <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+            <strong id="systemUpdateTitle" style="font-size: 0.92rem; color: #ffffff;">New System Update Ready</strong>
+            <span id="systemUpdateVersionPill" style="background: rgba(16, 185, 129, 0.2); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.35); border-radius: 9999px; font-size: 0.68rem; font-weight: 800; padding: 1px 8px; font-family: var(--font-mono);">NEW</span>
+          </div>
+          <div id="systemUpdateSummary" style="font-size: 0.76rem; color: #cbd5e1; margin-top: 2px; line-height: 1.35;">
+            A newer version of Lina Stock Verification is available with latest fixes &amp; improvements.
+          </div>
+        </div>
+      </div>
+      <button type="button" onclick="dismissSystemUpdateBanner()" aria-label="Dismiss update notification" title="Later"
+        style="background: transparent; border: none; color: #94a3b8; cursor: pointer; padding: 4px; border-radius: 6px; flex-shrink: 0;">
+        <i data-lucide="x" style="width: 17px; height: 17px;"></i>
+      </button>
+    </div>
+    <div style="display: flex; align-items: center; justify-content: flex-end; gap: 8px;">
+      <button type="button" class="btn btn-secondary btn-sm" onclick="dismissSystemUpdateBanner()"
+        style="background: rgba(148, 163, 184, 0.16); color: #e2e8f0; border: 1px solid rgba(148, 163, 184, 0.25);">
+        Later
+      </button>
+      <button type="button" id="applySystemUpdateBtn" class="btn btn-primary btn-sm" onclick="applySystemUpdate()"
+        style="background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%); box-shadow: 0 6px 16px rgba(14, 165, 233, 0.35);">
+        <i data-lucide="refresh-cw" style="width: 14px; height: 14px;"></i>
+        <span id="applySystemUpdateBtnText">Update Now</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Floating Alert: Network Disconnected / Reconnect Helper -->
+  <div id="networkRecoveryBanner" class="network-alert-toast" role="alert">
+    <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;">
+      <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+        <div style="width: 36px; height: 36px; border-radius: 10px; background: rgba(244, 63, 94, 0.22); color: #fda4af; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+          <i data-lucide="wifi-off" style="width: 19px; height: 19px;"></i>
+        </div>
+        <div style="min-width: 0;">
+          <strong style="font-size: 0.9rem; color: #ffffff;" id="networkRecoveryTitle">Network Connection Lost</strong>
+          <div style="font-size: 0.75rem; color: #fecdd3; margin-top: 2px; line-height: 1.35;" id="networkRecoveryDesc">
+            Counts are buffered locally. Reconnect Wi-Fi or tap Retry to sync with cloud.
+          </div>
+        </div>
+      </div>
+      <button type="button" onclick="dismissNetworkRecoveryBanner()" aria-label="Dismiss network notice"
+        style="background: transparent; border: none; color: #fecdd3; cursor: pointer; padding: 4px; flex-shrink: 0;">
+        <i data-lucide="x" style="width: 16px; height: 16px;"></i>
+      </button>
+    </div>
+    <div style="display: flex; align-items: center; justify-content: flex-end; gap: 8px;">
+      <a href="./404.html?mode=offline" class="btn btn-secondary btn-sm"
+        style="background: rgba(255, 255, 255, 0.1); color: #ffffff; border: 1px solid rgba(255, 255, 255, 0.2); text-decoration: none;">
+        Status Page
+      </a>
+      <button type="button" class="btn btn-primary btn-sm" onclick="retryCloudConnectionNow()"
+        style="background: #f43f5e; border-color: #f43f5e;">
+        <i data-lucide="refresh-cw" style="width: 14px; height: 14px;"></i>
+        <span>Retry Now</span>
+      </button>
+    </div>
+  </div>
 
   <!-- Modal: Chatbot Access & Data Retrieval Administration (Admin Only) -->
   <div id="chatbotAdminConfigModalBackdrop" class="modal-backdrop" style="display: none;"
@@ -10764,279 +11011,6 @@
         setWsCellStyle(wsSummary, r, 2, zr, 'num');
         setWsCellStyle(wsSummary, r, 3, zc);
         setWsCellStyle(wsSummary, r, 4, summaryAoa[r][4] ? getStatusPillStyle(summaryAoa[r][4]) : z);
-        setWsCellStyle(wsSummary, r, 5, zr, 'int');
-        setWsCellStyle(wsSummary, r, 6, zr, 'pct');
-        setWsCellStyle(wsSummary, r, 7, summaryAoa[r][7] ? (summaryAoa[r][7] === 'CLEAR' || summaryAoa[r][7] === 'HEALTHY' ? 'pillGood' : getStatusPillStyle(summaryAoa[r][4])) : z);
-      }
-
-      wsSummary['!rowHeights'] = { 0: 34, 1: 22, 2: 10, 3: 20, 4: 30, 5: 19, 6: 20, 7: 10, 8: 24, 9: 24, 10: 21, 11: 21, 12: 21, 13: 21, 14: 21, 15: 23, 35: 24, 36: 24 };
-      const sumCharts = [
-        {
-          anchor: { c1: 0, r1: 17, c2: 4, r2: 34 },
-          type: 'doughnut',
-          title: 'Verification Status Distribution (SKUs)',
-          categoriesRef: "'Executive Summary'!$E$11:$E$15",
-          catVals: statusBreakRows.map(x => x[0]),
-          series: [{ name: 'SKU Count', ref: "'Executive Summary'!$F$11:$F$15", vals: statusBreakRows.map(x => x[1]), colors: ['10B981', 'F59E0B', 'EF4444', '3B82F6', '94A3B8'] }]
-        }
-      ];
-      if (sortedZones.length > 0) {
-        const zLim = Math.min(8, sortedZones.length);
-        sumCharts.push({
-          anchor: { c1: 4, r1: 17, c2: 8, r2: 34 },
-          type: 'bar',
-          title: `Top ${zLim} Zones — Book vs Physical Qty`,
-          categoriesRef: `'Zone Performance'!$A$5:$A$${4 + zLim}`,
-          catVals: sortedZones.slice(0, zLim).map(z => z.zone),
-          series: [
-            { name: 'Book Stock', ref: `'Zone Performance'!$J$5:$J$${4 + zLim}`, vals: sortedZones.slice(0, zLim).map(z => z.bookQty), color: '1D4ED8' },
-            { name: 'Physical Qty', ref: `'Zone Performance'!$K$5:$K$${4 + zLim}`, vals: sortedZones.slice(0, zLim).map(z => z.physQty), color: '10B981' }
-          ]
-        });
-      }
-      wsSummary['!design'] = {
-        tabColor: 'FF0F2744',
-        freezeRow: 2,
-        minMaxRow: Math.max(37 + bottomRowsCount, 35),
-        minMaxCol: 7,
-        dataBars: [
-          { sqref: 'G11:G15', pct: true, color: 'FF0EA5E9' },
-          { sqref: 'G38:G42', pct: true, color: 'FFF59E0B' }
-        ],
-        charts: sumCharts
-      };
-
-      // Sheet 3: Complete Master Audit
-      const masterAoa = [
-        [`COMPLETE MASTER INVENTORY AUDIT LEDGER — ${session.session_code} (${totalMaster} SKUs)`, '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', ''],
-        [`Matched: ${matchedCount} | Surplus: ${surplusCount} | Shortage: ${shortageCount} | Unlisted: ${unlistedCount} | Pending: ${uncountedCount} | Generated: ${exportedStamp}`, '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', ''],
-        [],
-        ['Session Code', 'SKU / Item Code', 'Barcode / QR', 'Item Description', 'Zone / Location', 'UOM', 'Batch / Lot No', 'Expiry Date', 'Book Stock', 'Physical Counted', 'Variance Qty', 'Variance %', 'Count Status', 'Last Counted By', 'Entered Timestamp', 'Classification', 'Audit Notes']
-      ];
-      sessionItems.forEach(item => {
-        const sys = parseFloat(item.system_qty) || 0;
-        const count = parseFloat(item.total_counted_qty) || 0;
-        const variance = count - sys;
-        const varPct = sys > 0 ? (variance / sys) : (count > 0 ? 1 : 0);
-        const isCounted = Boolean(item.is_verified || item.last_counted_at || item.last_counted_by || count > 0 || item.is_unlisted);
-        let status = 'UNCOUNTED';
-        if (item.is_unlisted) status = 'UNLISTED FOUND';
-        else if (isCounted) status = variance === 0 ? 'MATCHED' : (variance > 0 ? 'SURPLUS' : 'SHORTAGE');
-        const logInfo = latestLogByItem.get(item.id) || latestLogByItem.get(item.sku);
-        const lastOp = item.last_counted_by || (logInfo && logInfo.op) || (isCounted ? 'Floor Counter' : '—');
-        const lastTsRaw = item.last_counted_at || (logInfo && logInfo.ts) || '';
-        const lastTs = lastTsRaw ? new Date(lastTsRaw).toLocaleString() : (isCounted ? 'Logged' : '—');
-
-        masterAoa.push([
-          escapeCsvFormula(session.session_code),
-          escapeCsvFormula(item.sku),
-          escapeCsvFormula(item.barcode || ''),
-          escapeCsvFormula(item.item_name),
-          escapeCsvFormula(item.zone_location || 'General'),
-          escapeCsvFormula(item.uom || 'PCS'),
-          escapeCsvFormula(item.batch_no || 'N/A'),
-          escapeCsvFormula(item.expiry_date || 'N/A'),
-          sys, count, variance, varPct, status,
-          escapeCsvFormula(lastOp),
-          escapeCsvFormula(lastTs),
-          item.is_unlisted ? 'UNLISTED FLOOR' : 'MASTER SHEET',
-          escapeCsvFormula(item.notes || '')
-        ]);
-      });
-      const mTotalRowIdx = masterAoa.length;
-      masterAoa.push([
-        'TOTAL', '', '', `${totalMaster} SKUs`, '', '', '', '',
-        totalBookQty, totalPhysicalQty, netVariance, netVariancePct,
-        `${matchedCount} Match / ${discrepancyCount} Var`, '', '', '', ''
-      ]);
-      const wsMaster = XLSX.utils.aoa_to_sheet(masterAoa);
-      wsMaster['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 16 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 16 } }];
-      styleStandardDataTable(wsMaster, {
-        colWidths: [18, 19, 17, 36, 22, 9, 16, 13, 14, 15, 14, 12, 17, 22, 21, 16, 28],
-        colCount: 17,
-        bannerStyle: 'heroTeal',
-        tabColor: 'FF0F766E',
-        headerRowIdx: 3,
-        firstDataRowIdx: 4,
-        lastDataRowIdx: mTotalRowIdx - 1,
-        totalRowIdx: mTotalRowIdx,
-        numCols: [8, 9],
-        signedCols: [10],
-        pct2Cols: [11],
-        centerCols: [5, 7],
-        pillCols: [12, 15],
-        autofilterRef: `A4:Q${mTotalRowIdx}`,
-        freezeRow: 4
-      });
-
-      // Sheet 4: Discrepancies & Variances
-      const varianceItems = sessionItems
-        .filter(item => {
-          const sys = parseFloat(item.system_qty) || 0;
-          const count = parseFloat(item.total_counted_qty) || 0;
-          return item.is_unlisted || (count !== sys && (count > 0 || sys > 0));
-        })
-        .sort((a, b) => {
-          const va = Math.abs((parseFloat(a.total_counted_qty) || 0) - (parseFloat(a.system_qty) || 0));
-          const vb = Math.abs((parseFloat(b.total_counted_qty) || 0) - (parseFloat(b.system_qty) || 0));
-          return vb - va;
-        });
-
-      const varAoa = [
-        [`DISCREPANCIES & VARIANCE ACTION SHEET — ${session.session_code} (${varianceItems.length} Discrepant Lines)`, '', '', '', '', '', '', '', '', '', '', '', '', '', ''],
-        [`Ranked by largest absolute unit discrepancy | Surplus: ${surplusCount} · Shortage: ${shortageCount} · Unlisted: ${unlistedCount} | Generated: ${exportedStamp}`, '', '', '', '', '', '', '', '', '', '', '', '', '', ''],
-        [],
-        ['SKU / Item Code', 'Item Description', 'Zone / Location', 'Batch / Lot No', 'Expiry Date', 'UOM', 'Book Stock', 'Physical Counted', 'Variance Qty', 'Abs Variance', 'Variance %', 'Severity', 'Category', 'Last Counted By', 'Recommended Action']
-      ];
-      let varBookSum = 0, varPhysSum = 0, varDiffSum = 0, varAbsSum = 0;
-      varianceItems.forEach(item => {
-        const sys = parseFloat(item.system_qty) || 0;
-        const count = parseFloat(item.total_counted_qty) || 0;
-        const variance = count - sys;
-        const absVar = Math.abs(variance);
-        varBookSum += sys; varPhysSum += count; varDiffSum += variance; varAbsSum += absVar;
-        const pct = item.is_unlisted ? 1 : (count === 0 ? -1 : (sys > 0 ? variance / sys : 1));
-        const severity = item.is_unlisted ? 'UNLISTED' : (Math.abs(pct) >= 0.25 || absVar >= 50 ? 'HIGH' : (Math.abs(pct) >= 0.05 ? 'MEDIUM' : 'LOW'));
-        let cat = 'PHYSICAL SHORTAGE';
-        let rem = 'Investigate shortage & recount bin';
-        if (item.is_unlisted) { cat = 'UNLISTED DISCOVERY'; rem = 'Verify SKU & register in ERP'; }
-        else if (count === 0) { cat = 'UNCOUNTED / MISSING'; rem = 'Complete floor physical search'; }
-        else if (variance > 0) { cat = 'PHYSICAL SURPLUS'; rem = 'Verify surplus & reconcile receipts'; }
-        const logInfo = latestLogByItem.get(item.id) || latestLogByItem.get(item.sku);
-        const lastOp = item.last_counted_by || (logInfo && logInfo.op) || (count > 0 ? 'Floor Counter' : '—');
-        varAoa.push([
-          escapeCsvFormula(item.sku),
-          escapeCsvFormula(item.item_name),
-          escapeCsvFormula(item.zone_location || 'General'),
-          escapeCsvFormula(item.batch_no || 'N/A'),
-          escapeCsvFormula(item.expiry_date || 'N/A'),
-          escapeCsvFormula(item.uom || 'PCS'),
-          sys, count, variance, absVar, pct, severity, cat,
-          escapeCsvFormula(lastOp),
-          rem
-        ]);
-      });
-      if (varianceItems.length === 0) {
-        varAoa.push(['ALL MATCHED', 'No discrepancies found in this session', '', '', '', '', 0, 0, 0, 0, 0, 'LOW', 'MATCHED', '—', 'None required']);
-      }
-      const vTotalRowIdx = varAoa.length;
-      varAoa.push(['TOTAL', `${varianceItems.length} discrepant lines`, '', '', '', '', varBookSum, varPhysSum, varDiffSum, varAbsSum, varBookSum > 0 ? varDiffSum / varBookSum : 0, '', '', '', '']);
-      const wsVar = XLSX.utils.aoa_to_sheet(varAoa);
-      wsVar['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 14 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 14 } }];
-      styleStandardDataTable(wsVar, {
-        colWidths: [19, 36, 22, 16, 13, 9, 14, 15, 14, 14, 12, 13, 21, 21, 34],
-        colCount: 15,
-        bannerStyle: 'heroCrimson',
-        tabColor: 'FFDC2626',
-        headerRowIdx: 3,
-        firstDataRowIdx: 4,
-        lastDataRowIdx: vTotalRowIdx - 1,
-        totalRowIdx: vTotalRowIdx,
-        numCols: [6, 7, 9],
-        signedCols: [8],
-        pct2Cols: [10],
-        centerCols: [4, 5],
-        pillCols: [11, 12],
-        autofilterRef: `A4:O${vTotalRowIdx}`,
-        freezeRow: 4,
-        dataBars: varianceItems.length > 0 ? [{ sqref: `J5:J${vTotalRowIdx}`, pct: false, color: 'FFEF4444' }] : []
-      });
-
-      // Sheet 5: Batch & Expiry Watch
-      const expAoa = [
-        [`PHARMACEUTICAL BATCH & SHELF-LIFE FEFO WATCH — ${session.session_code}`, '', '', '', '', '', '', '', '', ''],
-        [`FEFO Sorted (Earliest Expiry First) | Generated: ${exportedStamp}`, '', '', '', '', '', '', '', '', ''],
-        [],
-        ['EXPIRED (QUARANTINE)', expBuckets.EXPIRED, 'CRITICAL (<=30d)', expBuckets.CRITICAL, 'WARNING (31-90d)', expBuckets.WARNING, 'HEALTHY (>90d)', expBuckets.HEALTHY, 'NO EXPIRY', expBuckets.NA],
-        [],
-        ['SKU / Item Code', 'Item Description', 'Batch / Lot No', 'Expiry Date', 'Days Left', 'FEFO Risk Bucket', 'Zone / Location', 'Book Stock', 'Physical Counted', 'Variance Qty']
-      ];
-      expItemsMapped.forEach(({ item, sys, count, diffDays, bucket }) => {
-        expAoa.push([
-          escapeCsvFormula(item.sku),
-          escapeCsvFormula(item.item_name),
-          escapeCsvFormula(item.batch_no || 'N/A'),
-          escapeCsvFormula(item.expiry_date || 'N/A'),
-          diffDays !== null ? diffDays : 'N/A',
-          bucket,
-          escapeCsvFormula(item.zone_location || 'General'),
-          sys, count, count - sys
-        ]);
-      });
-      const wsExpiry = XLSX.utils.aoa_to_sheet(expAoa);
-      wsExpiry['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 9 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 9 } }];
-      styleStandardDataTable(wsExpiry, {
-        colWidths: [20, 36, 17, 14, 12, 26, 22, 14, 15, 14],
-        colCount: 10,
-        bannerStyle: 'heroAmber',
-        tabColor: 'FFD97706',
-        headerRowIdx: 5,
-        firstDataRowIdx: 6,
-        lastDataRowIdx: expAoa.length - 1,
-        totalRowIdx: null,
-        numCols: [4, 7, 8],
-        signedCols: [9],
-        centerCols: [3, 4],
-        pillCols: [5],
-        autofilterRef: `A6:J${Math.max(6, expAoa.length)}`,
-        freezeRow: 6,
-        rowHeights: { 0: 32, 1: 21, 2: 10, 3: 24, 4: 10, 5: 26 }
-      });
-      // Color-code the top expiry status summary pills on row index 3
-      [
-        { cLabel: 0, cVal: 1, st: 'pillBad' },
-        { cLabel: 2, cVal: 3, st: 'pillWarn' },
-        { cLabel: 4, cVal: 5, st: 'pillWarn' },
-        { cLabel: 6, cVal: 7, st: 'pillGood' },
-        { cLabel: 8, cVal: 9, st: 'pillMuted' }
-      ].forEach(p => {
-        setWsCellStyle(wsExpiry, 3, p.cLabel, p.st);
-        setWsCellStyle(wsExpiry, 3, p.cVal, p.st, 'int');
-      });
-
-      // Sheet 6: Operator Scan Logs
-      const logsAoa = [
-        [`OPERATOR SCAN TRANSACTION LOGS — ${session.session_code} (${sessionLogs.length} scans)`, '', '', '', '', '', '', '', '', '', ''],
-        [`Chronological audit trail of floor verification entries | Generated: ${exportedStamp}`, '', '', '', '', '', '', '', '', '', ''],
-        [],
-        ['Log ID', 'Timestamp', 'Operator Name', 'Action', 'SKU / Item Code', 'Item Description', 'Batch / Lot', 'Zone / Location', 'Qty Logged', 'New Total', 'Session Code']
-      ];
-      sessionLogs.forEach((log, idx) => {
-        const ts = log.recorded_at || log.timestamp || '';
-        logsAoa.push([
-          escapeCsvFormula(log.id || `LOG-${idx + 1}`),
-          ts ? new Date(ts).toLocaleString() : 'N/A',
-          escapeCsvFormula(log.operator_name || log.counted_by || 'Floor Counter'),
-          escapeCsvFormula(log.action_type || 'COUNT_LOGGED'),
-          escapeCsvFormula(log.sku || ''),
-          escapeCsvFormula(log.item_name || ''),
-          escapeCsvFormula(log.batch_no || ''),
-          escapeCsvFormula(log.location || ''),
-          Number(log.counted_qty ?? log.qty_counted ?? 0),
-          log.new_total !== undefined ? Number(log.new_total) : '—',
-          escapeCsvFormula(session.session_code)
-        ]);
-      });
-      if (sessionLogs.length === 0) {
-        logsAoa.push(['—', '—', 'No scan entries logged yet', 'NO_LOGS', '', '', '', '', 0, '—', session.session_code]);
-      }
-      const wsLogs = XLSX.utils.aoa_to_sheet(logsAoa);
-      wsLogs['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 10 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 10 } }];
-      styleStandardDataTable(wsLogs, {
-        colWidths: [20, 22, 22, 17, 19, 34, 16, 20, 14, 14, 18],
-        colCount: 11,
-        bannerStyle: 'heroIndigo',
-        tabColor: 'FF4F46E5',
-        headerRowIdx: 3,
-        firstDataRowIdx: 4,
-        lastDataRowIdx: logsAoa.length - 1,
-        totalRowIdx: null,
-        numCols: [9],
-        signedCols: [8],
-        pillCols: [3],
-        autofilterRef: `A4:K${Math.max(4, logsAoa.length)}`,
-        freezeRow: 4
-      });
 
       const workbook = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(workbook, wsSummary, 'Executive Summary');
@@ -15717,6 +15691,396 @@
     window.toggleTheme = toggleTheme;
 
     // ==========================================
+    // DASHBOARD KPI & EXPIRY FLOATING DETAILS MODAL
+    // ==========================================
+    const DASH_CARD_META = {
+      ALL: { title: 'All Session Inventory Items', subtitle: 'Complete item checklist for active session', icon: 'layers', color: '#0ea5e9', bg: 'rgba(14,165,233,0.14)' },
+      COUNTED: { title: 'Counted & Verified Items', subtitle: 'Items physically counted and verified on floor', icon: 'check-circle-2', color: '#10b981', bg: 'rgba(16,185,129,0.14)' },
+      PENDING: { title: 'Pending Uncounted Items', subtitle: 'Master sheet items awaiting floor verification', icon: 'clock', color: '#f59e0b', bg: 'rgba(245,158,11,0.14)' },
+      MATCHED: { title: 'Matched Exactly (Phys = Book)', subtitle: 'Verified counts matching ERP book stock exactly', icon: 'check-circle', color: '#10b981', bg: 'rgba(16,185,129,0.14)', requiresAudit: true },
+      DISCREPANCY: { title: 'Discrepancies & Variances', subtitle: 'Surplus, shortage & unlisted variances ranked by impact', icon: 'alert-triangle', color: '#f43f5e', bg: 'rgba(244,63,94,0.14)', requiresAudit: true },
+      UNLISTED: { title: 'Unlisted Floor Found Stock', subtitle: 'Items discovered on floor outside the uploaded sheet', icon: 'package-plus', color: '#6366f1', bg: 'rgba(99,102,241,0.14)' },
+      EXPIRED: { title: 'Expired Stock (Quarantine Required)', subtitle: 'Batches past expiration date — immediate quarantine review', icon: 'alert-octagon', color: '#f43f5e', bg: 'rgba(244,63,94,0.14)', expiry: true },
+      CRITICAL: { title: 'Critical Expiry (< 30 Days)', subtitle: 'High-priority FEFO dispatch / near-expiry batches', icon: 'hourglass', color: '#ea580c', bg: 'rgba(234,88,12,0.14)', expiry: true },
+      WARNING: { title: 'Warning Expiry (31 – 90 Days)', subtitle: 'Batches approaching rotation threshold within 90 days', icon: 'clock', color: '#f59e0b', bg: 'rgba(245,158,11,0.14)', expiry: true },
+      HEALTHY: { title: 'Healthy Shelf-Life (> 90 Days)', subtitle: 'Active warehouse stock with normal >90 day shelf-life', icon: 'shield-check', color: '#10b981', bg: 'rgba(16,185,129,0.14)', expiry: true }
+    };
+
+    let _dashCardModalState = { cardType: 'ALL', items: [], limit: 250 };
+
+    function computeItemDaysLeft(expiryStr) {
+      if (!expiryStr) return null;
+      const exp = new Date(expiryStr);
+      if (isNaN(exp.getTime())) return null;
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      return Math.ceil((exp.getTime() - today.getTime()) / 86400000);
+    }
+
+    function openDashboardCardModal(cardType) {
+      if (!activeSession) {
+        showToast('Please select or create an active count session first.', 'info');
+        return;
+      }
+      appDb = loadDatabase();
+      const canAudit = canUserViewSystemQtyAndVariances(currentUser, activeSession);
+      const meta = DASH_CARD_META[cardType] || DASH_CARD_META.ALL;
+      if (meta.requiresAudit && !canAudit) {
+        showToast('Blind Count Protocol active: Book quantities and variances are restricted for your role.', 'error');
+        playBeep(false);
+        return;
+      }
+
+      const sessionItems = (appDb.items || []).filter(i => i.session_id === activeSession.id);
+      const matchedList = sessionItems.filter(item => {
+        const counted = parseFloat(item.total_counted_qty) || 0;
+        const sys = parseFloat(item.system_qty) || 0;
+        const isVer = Boolean(item.is_verified || item.last_counted_at || item.last_counted_by || counted > 0);
+        if (cardType === 'ALL') return true;
+        if (cardType === 'UNLISTED') return Boolean(item.is_unlisted);
+        if (cardType === 'COUNTED') return Boolean(item.is_unlisted ? isVer : isVer);
+        if (cardType === 'PENDING') return !isVer;
+        if (cardType === 'MATCHED') return !item.is_unlisted && isVer && counted === sys;
+        if (cardType === 'DISCREPANCY') return Boolean(item.is_unlisted) || (isVer && counted !== sys);
+        const days = computeItemDaysLeft(item.expiry_date);
+        if (days === null) return false;
+        if (cardType === 'EXPIRED') return days < 0;
+        if (cardType === 'CRITICAL') return days >= 0 && days <= 30;
+        if (cardType === 'WARNING') return days > 30 && days <= 90;
+        if (cardType === 'HEALTHY') return days > 90;
+        return true;
+      });
+
+      if (cardType === 'DISCREPANCY') {
+        matchedList.sort((a, b) => Math.abs((parseFloat(b.total_counted_qty) || 0) - (parseFloat(b.system_qty) || 0)) - Math.abs((parseFloat(a.total_counted_qty) || 0) - (parseFloat(a.system_qty) || 0)));
+      } else if (meta.expiry) {
+        matchedList.sort((a, b) => (computeItemDaysLeft(a.expiry_date) ?? 99999) - (computeItemDaysLeft(b.expiry_date) ?? 99999));
+      }
+
+      _dashCardModalState = { cardType, items: matchedList, limit: 250 };
+
+      const backdrop = document.getElementById('dashboardCardDetailModalBackdrop');
+      const accent = document.getElementById('dashCardModalAccent');
+      const iconWrap = document.getElementById('dashCardModalIconWrap');
+      const titleEl = document.getElementById('dashCardModalTitle');
+      const subEl = document.getElementById('dashCardModalSubtitle');
+      const badgeEl = document.getElementById('dashCardModalCountBadge');
+      const searchEl = document.getElementById('dashCardDetailSearch');
+      const zoneSel = document.getElementById('dashCardDetailZone');
+
+      if (accent) accent.style.background = meta.color;
+      if (iconWrap) {
+        iconWrap.style.color = meta.color;
+        iconWrap.style.background = meta.bg;
+        iconWrap.innerHTML = `<i data-lucide="${meta.icon}" style="width: 22px; height: 22px;"></i>`;
+      }
+      if (titleEl) titleEl.textContent = meta.title;
+      if (subEl) subEl.textContent = `${activeSession.session_code} · ${meta.subtitle}`;
+      if (badgeEl) {
+        badgeEl.textContent = `${matchedList.length} item${matchedList.length === 1 ? '' : 's'}`;
+        badgeEl.style.color = meta.color;
+        badgeEl.style.background = meta.bg;
+      }
+      if (searchEl) searchEl.value = '';
+      if (zoneSel) {
+        const zones = Array.from(new Set(matchedList.map(i => i.zone_location || 'General'))).sort();
+        zoneSel.innerHTML = `<option value="ALL">All Zones (${zones.length})</option>` +
+          zones.map(z => `<option value="${escapeHtml(z)}">${escapeHtml(z)}</option>`).join('');
+      }
+
+      if (backdrop) backdrop.style.display = 'flex';
+      renderDashboardCardModalRows();
+      refreshLucideIcons(backdrop);
+    }
+
+    function renderDashboardCardModalRows() {
+      const thead = document.getElementById('dashCardModalTableHead');
+      const tbody = document.getElementById('dashCardModalTableBody');
+      const statsEl = document.getElementById('dashCardModalStats');
+      const footerEl = document.getElementById('dashCardModalFooterNote');
+      if (!thead || !tbody) return;
+
+      const canAudit = canUserViewSystemQtyAndVariances(currentUser, activeSession);
+      const q = (document.getElementById('dashCardDetailSearch')?.value || '').trim().toLowerCase();
+      const zFilter = document.getElementById('dashCardDetailZone')?.value || 'ALL';
+
+      const filtered = _dashCardModalState.items.filter(item => {
+        if (zFilter !== 'ALL' && (item.zone_location || 'General') !== zFilter) return false;
+        if (!q) return true;
+        return (
+          (item.sku && item.sku.toLowerCase().includes(q)) ||
+          (item.barcode && String(item.barcode).toLowerCase().includes(q)) ||
+          (item.item_name && item.item_name.toLowerCase().includes(q)) ||
+          (item.batch_no && String(item.batch_no).toLowerCase().includes(q)) ||
+          (item.zone_location && item.zone_location.toLowerCase().includes(q))
+        );
+      });
+
+      let sumPhys = 0, sumBook = 0;
+      filtered.forEach(i => {
+        sumPhys += parseFloat(i.total_counted_qty) || 0;
+        sumBook += parseFloat(i.system_qty) || 0;
+      });
+      if (statsEl) {
+        let pills = `<span class="badge" style="background: var(--bg-card); border: 1px solid var(--border); color: var(--text);">Matching SKUs: <strong>${filtered.length}</strong></span>`;
+        pills += `<span class="badge" style="background: var(--bg-card); border: 1px solid var(--border); color: #38bdf8;">Physical Qty: <strong>${Math.round(sumPhys).toLocaleString()}</strong></span>`;
+        if (canAudit) {
+          const diff = sumPhys - sumBook;
+          const vCol = diff === 0 ? '#10b981' : (diff > 0 ? '#f59e0b' : '#f43f5e');
+          pills += `<span class="badge" style="background: var(--bg-card); border: 1px solid var(--border); color: var(--text-muted);">Book Stock: <strong>${Math.round(sumBook).toLocaleString()}</strong></span>`;
+          pills += `<span class="badge" style="background: var(--bg-card); border: 1px solid var(--border); color: ${vCol};">Net Variance: <strong>${diff > 0 ? '+' : ''}${Math.round(diff).toLocaleString()}</strong></span>`;
+        } else {
+          pills += `<span class="badge badge-uncounted">Blind Count: Book Qty Masked</span>`;
+        }
+        statsEl.innerHTML = pills;
+      }
+
+      thead.innerHTML = `
+        <th style="width: 44px;">#</th>
+        <th>SKU / Item</th>
+        <th>Zone / Location</th>
+        <th>Batch / Lot</th>
+        <th>Expiry</th>
+        <th style="text-align: right;">Physical</th>
+        ${canAudit ? '<th style="text-align: right;">Book Stock</th><th style="text-align: right;">Variance</th>' : ''}
+        <th>Status</th>
+        <th style="text-align: right;">Action</th>
+      `;
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="${canAudit ? 10 : 8}" style="text-align: center; padding: 2.25rem; color: var(--text-dim);">No items match this filter in the current session.</td></tr>`;
+        if (footerEl) footerEl.textContent = '0 matching items · Click X or Esc to close';
+        return;
+      }
+
+      const slice = filtered.slice(0, _dashCardModalState.limit);
+      let rowsHtml = slice.map((item, idx) => {
+        const counted = parseFloat(item.total_counted_qty) || 0;
+        const sys = parseFloat(item.system_qty) || 0;
+        const diff = counted - sys;
+        const isVer = Boolean(item.is_verified || item.last_counted_at || item.last_counted_by || counted > 0);
+        const days = computeItemDaysLeft(item.expiry_date);
+
+        let expHtml = '<span style="color: var(--text-dim);">—</span>';
+        if (item.expiry_date && days !== null) {
+          const expCol = days < 0 ? 'var(--accent-rose)' : (days <= 30 ? '#ea580c' : (days <= 90 ? 'var(--accent-amber)' : 'var(--accent-emerald)'));
+          const expLabel = days < 0 ? `${Math.abs(days)}d ago` : `${days}d left`;
+          expHtml = `<div style="font-family: var(--font-mono); font-size: 0.78rem; color: ${expCol}; font-weight: 700;">${escapeHtml(item.expiry_date)}</div><div style="font-size: 0.68rem; color: ${expCol};">${expLabel}</div>`;
+        }
+
+        let stBadge = '<span class="badge badge-uncounted">PENDING</span>';
+        if (item.is_unlisted) stBadge = '<span class="badge badge-unlisted">UNLISTED</span>';
+        else if (isVer) {
+          if (!canAudit) stBadge = '<span class="badge badge-matched">COUNTED</span>';
+          else stBadge = diff === 0 ? '<span class="badge badge-matched">MATCHED</span>' : `<span class="badge badge-discrepancy">${diff > 0 ? 'SURPLUS' : 'SHORTAGE'}</span>`;
+        }
+
+        const varCol = diff === 0 ? 'var(--accent-emerald)' : (diff > 0 ? '#f59e0b' : '#f43f5e');
+        return `
+          <tr>
+            <td style="color: var(--text-dim); font-size: 0.76rem;">${idx + 1}</td>
+            <td>
+              <div style="font-family: var(--font-mono); font-weight: 700; color: var(--accent); font-size: 0.82rem;">${escapeHtml(item.sku)}</div>
+              <div style="font-size: 0.8rem; color: var(--text); font-weight: 500;">${escapeHtml(item.item_name)}</div>
+            </td>
+            <td><span class="badge badge-uncounted" style="font-size: 0.72rem;">${escapeHtml(item.zone_location || 'General')}</span></td>
+            <td style="font-family: var(--font-mono); font-size: 0.78rem;">${escapeHtml(item.batch_no || '—')}</td>
+            <td>${expHtml}</td>
+            <td style="text-align: right; font-family: var(--font-mono); font-weight: 800; color: ${counted > 0 ? '#38bdf8' : 'var(--text-dim)'};">${counted} <span style="font-size: 0.68rem; font-weight: 500; color: var(--text-dim);">${escapeHtml(item.uom || '')}</span></td>
+            ${canAudit ? `<td style="text-align: right; font-family: var(--font-mono);">${sys}</td><td style="text-align: right; font-family: var(--font-mono); font-weight: 700; color: ${varCol};">${diff > 0 ? '+' : ''}${diff}</td>` : ''}
+            <td>${stBadge}</td>
+            <td style="text-align: right; white-space: nowrap;">
+              <button type="button" class="btn btn-secondary btn-sm" onclick="inspectItemFromDashboardModal('${escapeHtml(item.id)}')" title="Open item on Count Floor">Open</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      if (filtered.length > slice.length) {
+        rowsHtml += `
+          <tr>
+            <td colspan="${canAudit ? 10 : 8}" style="text-align: center; padding: 0.85rem; background: var(--bg-subtle);">
+              <span style="font-size: 0.78rem; color: var(--text-dim); margin-right: 0.65rem;">Showing ${slice.length} of ${filtered.length}</span>
+              <button type="button" class="btn btn-primary btn-sm" onclick="_dashCardModalState.limit = ${filtered.length}; renderDashboardCardModalRows();">Show All (${filtered.length})</button>
+            </td>
+          </tr>
+        `;
+      }
+      tbody.innerHTML = rowsHtml;
+      if (footerEl) footerEl.textContent = `Showing ${slice.length} of ${filtered.length} matching records · Click X or press Esc to close`;
+    }
+
+    function inspectItemFromDashboardModal(itemId) {
+      closeDashboardCardModal();
+      switchView('counting');
+      setTimeout(() => {
+        if (typeof selectItemToCount === 'function') selectItemToCount(itemId);
+      }, 60);
+    }
+
+    function closeDashboardCardModal() {
+      const backdrop = document.getElementById('dashboardCardDetailModalBackdrop');
+      if (backdrop) backdrop.style.display = 'none';
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        const backdrop = document.getElementById('dashboardCardDetailModalBackdrop');
+        if (backdrop && backdrop.style.display === 'flex') {
+          closeDashboardCardModal();
+        }
+      }
+    });
+
+    window.openDashboardCardModal = openDashboardCardModal;
+    window.closeDashboardCardModal = closeDashboardCardModal;
+    window.renderDashboardCardModalRows = renderDashboardCardModalRows;
+    window.inspectItemFromDashboardModal = inspectItemFromDashboardModal;
+
+    // ==========================================
+    // LIVE APP UPDATE NOTIFICATION & NETWORK RECOVERY
+    // ==========================================
+    window.LINA_CLIENT_VERSION = '5.9.0';
+    let _pendingSwRegistration = null;
+    let _latestServerVersionInfo = null;
+    let _isApplyingSystemUpdate = false;
+
+    function showSystemUpdateBanner(info = {}) {
+      const banner = document.getElementById('systemUpdateBanner');
+      if (!banner) return;
+      const ver = String(info.version || '').trim();
+      const dismissedVer = sessionStorage.getItem('LINA_DISMISSED_UPDATE_VER');
+      if (ver && dismissedVer === ver) return;
+
+      const pillEl = document.getElementById('systemUpdateVersionPill');
+      const summaryEl = document.getElementById('systemUpdateSummary');
+      if (pillEl) pillEl.textContent = ver ? `v${ver} READY` : 'NEW UPDATE';
+      if (summaryEl) {
+        summaryEl.textContent = info.notes
+          ? `${info.notes} (Current: v${window.LINA_CLIENT_VERSION})`
+          : `A newer version is deployed (Current: v${window.LINA_CLIENT_VERSION}). Tap Update Now to refresh safely.`;
+      }
+      banner.style.display = 'flex';
+      refreshLucideIcons(banner);
+    }
+
+    function dismissSystemUpdateBanner() {
+      const banner = document.getElementById('systemUpdateBanner');
+      if (banner) banner.style.display = 'none';
+      if (_latestServerVersionInfo && _latestServerVersionInfo.version) {
+        sessionStorage.setItem('LINA_DISMISSED_UPDATE_VER', _latestServerVersionInfo.version);
+      }
+    }
+
+    async function applySystemUpdate() {
+      if (_isApplyingSystemUpdate) return;
+      _isApplyingSystemUpdate = true;
+      const btnText = document.getElementById('applySystemUpdateBtnText');
+      if (btnText) btnText.textContent = 'Updating...';
+
+      try { if (typeof flushDatabaseSync === 'function') flushDatabaseSync(); } catch (_) { }
+      try {
+        sessionStorage.removeItem('LINA_DISMISSED_UPDATE_VER');
+        if (_latestServerVersionInfo && _latestServerVersionInfo.version) {
+          localStorage.setItem('LINA_JUST_UPDATED', _latestServerVersionInfo.version);
+        } else {
+          localStorage.setItem('LINA_JUST_UPDATED', 'latest');
+        }
+      } catch (_) { }
+
+      try {
+        if (_pendingSwRegistration && _pendingSwRegistration.waiting) {
+          _pendingSwRegistration.waiting.postMessage({ type: 'SKIP_WAITING' });
+        }
+        if ('caches' in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map(k => caches.delete(k).catch(() => false)));
+        }
+      } catch (_) { }
+
+      const baseUrl = window.location.href.split('?')[0].split('#')[0];
+      const targetVer = (_latestServerVersionInfo && _latestServerVersionInfo.version) ? _latestServerVersionInfo.version : Date.now();
+      window.location.replace(`${baseUrl}?_v=${encodeURIComponent(targetVer)}&_t=${Date.now()}`);
+    }
+
+    async function checkForSystemUpdates() {
+      if (!navigator.onLine) return;
+      try {
+        const res = await fetch(`./api/version?_t=${Date.now()}`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data && data.version && data.version !== window.LINA_CLIENT_VERSION) {
+          _latestServerVersionInfo = data;
+          showSystemUpdateBanner(data);
+        }
+      } catch (_) { }
+    }
+
+    function showNetworkRecoveryBanner(customTitle, customDesc) {
+      const banner = document.getElementById('networkRecoveryBanner');
+      if (!banner) return;
+      const tEl = document.getElementById('networkRecoveryTitle');
+      const dEl = document.getElementById('networkRecoveryDesc');
+      if (tEl && customTitle) tEl.textContent = customTitle;
+      if (dEl && customDesc) dEl.textContent = customDesc;
+      banner.style.display = 'flex';
+      refreshLucideIcons(banner);
+    }
+
+    function dismissNetworkRecoveryBanner() {
+      const banner = document.getElementById('networkRecoveryBanner');
+      if (banner) banner.style.display = 'none';
+    }
+
+    async function retryCloudConnectionNow() {
+      try {
+        const res = await fetch(`./api/health?_t=${Date.now()}`, { cache: 'no-store' });
+        if (res.ok) {
+          dismissNetworkRecoveryBanner();
+          if (typeof showToast === 'function') showToast('Cloud connection restored!', 'success');
+          if (typeof backgroundSyncCloudDb === 'function') backgroundSyncCloudDb();
+          checkForSystemUpdates();
+          return;
+        }
+        showNetworkRecoveryBanner(`Server Error (${res.status})`, 'Could not reach Stock Verification API. Tap Status Page or Retry again.');
+      } catch (_) {
+        showNetworkRecoveryBanner('Still Offline', 'No active Wi-Fi or cellular data detected. Local floor counting remains active.');
+      }
+    }
+
+    window.addEventListener('offline', () => {
+      showNetworkRecoveryBanner('Network Connection Lost', 'Counts stay safely saved offline. Reconnect Wi-Fi or tap Status Page.');
+    });
+    window.addEventListener('online', () => {
+      dismissNetworkRecoveryBanner();
+      if (typeof showToast === 'function') showToast('Internet reconnected! Syncing cloud state...', 'success');
+      if (typeof backgroundSyncCloudDb === 'function') backgroundSyncCloudDb();
+      checkForSystemUpdates();
+    });
+    window.addEventListener('load', () => {
+      try {
+        const updatedFlag = localStorage.getItem('LINA_JUST_UPDATED');
+        if (updatedFlag) {
+          localStorage.removeItem('LINA_JUST_UPDATED');
+          setTimeout(() => {
+            if (typeof showToast === 'function') showToast(`System updated to latest version (v${window.LINA_CLIENT_VERSION})!`, 'success', 4500);
+          }, 600);
+        }
+      } catch (_) { }
+      setTimeout(checkForSystemUpdates, 2500);
+      setInterval(checkForSystemUpdates, 180000);
+      if (!navigator.onLine) {
+        showNetworkRecoveryBanner('Offline Mode Active', 'Internet is disconnected. Your counts save locally until reconnected.');
+      }
+    });
+
+    window.applySystemUpdate = applySystemUpdate;
+    window.dismissSystemUpdateBanner = dismissSystemUpdateBanner;
+    window.checkForSystemUpdates = checkForSystemUpdates;
+    window.retryCloudConnectionNow = retryCloudConnectionNow;
+    window.dismissNetworkRecoveryBanner = dismissNetworkRecoveryBanner;
+
+    // ==========================================
     // THEME MANAGEMENT (LIGHT & DARK MODES)
     // ==========================================
     function initTheme() {
@@ -15911,33 +16275,40 @@
     if ('caches' in window) {
       caches.keys().then(keys => {
         keys.forEach(k => {
-          if (k !== 'lina-stock-cache-v8') caches.delete(k);
+          if (k !== 'lina-stock-cache-v9') caches.delete(k);
         });
       }).catch(() => { });
     }
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js?v=8').then((reg) => {
+        navigator.serviceWorker.register('./sw.js?v=9').then((reg) => {
+          _pendingSwRegistration = reg;
           // Proactively check for updates on startup
           reg.update().catch(() => { });
+
+          if (reg.waiting && navigator.serviceWorker.controller) {
+            showSystemUpdateBanner({ version: _latestServerVersionInfo?.version || 'Latest' });
+          }
 
           // Auto-check for updates whenever returning to the application
           document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'visible') {
               reg.update().catch(() => { });
+              checkForSystemUpdates();
             }
           });
 
-          // Detect new version activation and notify user
+          // Detect new version installation and show interactive Update Now prompt
           reg.addEventListener('updatefound', () => {
             const newWorker = reg.installing;
             if (newWorker) {
               newWorker.addEventListener('statechange', () => {
                 if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-                  if (typeof showToast === 'function') {
-                    showToast('System updated to the latest version!', 'info');
-                  }
+                  showSystemUpdateBanner({
+                    version: _latestServerVersionInfo?.version || 'Latest',
+                    notes: 'New update downloaded in background. Click Update Now to apply.'
+                  });
                 }
               });
             }
