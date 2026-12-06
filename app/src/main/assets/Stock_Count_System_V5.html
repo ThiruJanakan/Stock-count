@@ -1734,6 +1734,17 @@
         font-size: 0.82rem !important;
       }
 
+      .session-date-filter-group {
+        width: 100% !important;
+        display: flex !important;
+        gap: 0.4rem !important;
+      }
+
+      .session-date-filter-group .form-select {
+        flex: 1 1 50% !important;
+        min-width: 0 !important;
+      }
+
       .dash-session-controls-row {
         flex: 1 1 100% !important;
         width: 100% !important;
@@ -3400,9 +3411,19 @@
         </div>
       </div>
 
-      <div class="session-banner-actions" style="flex: 1 1 380px; justify-content: flex-end;">
+      <div class="session-banner-actions" style="flex: 1 1 420px; justify-content: flex-end; gap: 0.5rem;">
+        <div class="session-date-filter-group" style="display: flex; align-items: center; gap: 0.4rem; flex-wrap: nowrap;">
+          <select class="form-select session-year-filter" id="bannerSessionYearFilter" onchange="onSessionDateFilterChange('year', this.value)"
+            style="width: 108px; height: 38px; font-weight: 700; font-size: 0.8rem;" title="Filter Sessions by Created Year">
+            <option value="ALL">All Years</option>
+          </select>
+          <select class="form-select session-month-filter" id="bannerSessionMonthFilter" onchange="onSessionDateFilterChange('month', this.value)"
+            style="width: 126px; height: 38px; font-weight: 700; font-size: 0.8rem;" title="Filter Sessions by Created Month">
+            <option value="ALL">All Months</option>
+          </select>
+        </div>
         <select class="form-select" id="sessionSelector" onchange="changeActiveSession(this.value)"
-          style="width: 100%; min-width: 280px; max-width: 100%; font-weight: 700; font-size: 0.85rem; height: 38px;"
+          style="flex: 1 1 280px; min-width: 280px; max-width: 100%; font-weight: 700; font-size: 0.85rem; height: 38px;"
           title="Active Count Session Selector">
           <option value="">Loading Sessions...</option>
         </select>
@@ -3473,11 +3494,21 @@
           </div>
         </div>
         <div class="dash-session-controls-row"
-          style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; flex: 1 1 420px; justify-content: flex-end;">
+          style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; flex: 1 1 540px; justify-content: flex-end;">
           <label style="font-size: 0.82rem; font-weight: 700; color: var(--text-dim); white-space: nowrap;">Switch
             Session:</label>
+          <div class="session-date-filter-group" style="display: flex; align-items: center; gap: 0.4rem;">
+            <select class="form-select session-year-filter" id="dashSessionYearFilter" onchange="onSessionDateFilterChange('year', this.value)"
+              style="width: 112px; height: 38px; font-weight: 600; font-size: 0.82rem;" title="Filter by Created Year">
+              <option value="ALL">All Years</option>
+            </select>
+            <select class="form-select session-month-filter" id="dashSessionMonthFilter" onchange="onSessionDateFilterChange('month', this.value)"
+              style="width: 132px; height: 38px; font-weight: 600; font-size: 0.82rem;" title="Filter by Created Month">
+              <option value="ALL">All Months</option>
+            </select>
+          </div>
           <select class="form-select" id="dashSessionSelect" onchange="changeActiveSession(this.value)"
-            style="flex: 1 1 320px; min-width: 280px; max-width: 100%; font-weight: 600; font-size: 0.84rem; height: 38px;"
+            style="flex: 1 1 280px; min-width: 280px; max-width: 100%; font-weight: 600; font-size: 0.84rem; height: 38px;"
             title="Switch Count Session">
             <option value="">-- Select Count Session --</option>
           </select>
@@ -3847,7 +3878,7 @@
               id="countQtyInputLabel">Count Quantity:</label>
             <input type="number" id="manualCountQtyInput" class="form-input"
               style="width: 220px; font-size: 1.4rem; font-family: var(--font-mono); text-align: center; font-weight: 700; padding: 0.5rem 0.75rem;"
-              placeholder="Enter qty" min="0" step="any" value="" />
+              placeholder="Enter qty" min="0" step="any" value="" autocomplete="off" />
           </div>
 
           <!-- Direct Action Buttons: Add or Set/Replace -->
@@ -4330,9 +4361,17 @@
     <!-- ========================================== -->
     <section class="view-section" id="view-sessions">
       <div class="card">
-        <div class="card-title">
+        <div class="card-title" style="flex-wrap: wrap; gap: 0.75rem;">
           <span>Stock Count Sessions</span>
           <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+            <select class="form-select session-year-filter" id="sessionsTableYearFilter" onchange="onSessionDateFilterChange('year', this.value)"
+              style="width: 112px; height: 36px; font-weight: 600; font-size: 0.8rem;" title="Filter Sessions by Created Year">
+              <option value="ALL">All Years</option>
+            </select>
+            <select class="form-select session-month-filter" id="sessionsTableMonthFilter" onchange="onSessionDateFilterChange('month', this.value)"
+              style="width: 132px; height: 36px; font-weight: 600; font-size: 0.8rem;" title="Filter Sessions by Created Month">
+              <option value="ALL">All Months</option>
+            </select>
             <button class="btn btn-secondary btn-sm admin-exclusive" onclick="openReplaceSheetForActiveSession()"
               title="Upload new or replacement spreadsheet for the active session">
               <i data-lucide="file-up" style="width: 14px; height: 14px; color: var(--accent);"></i>
@@ -5068,13 +5107,13 @@
 
           <!-- Password Prompt -->
           <div style="margin-top: 1rem;">
-            <label class="form-label" for="adminDeleteSessionPasswordInput"
+            <label class="form-label" for="adminDeleteSessionPasswordInput" id="adminDeleteSessionPasswordLabel"
               style="font-size: 0.82rem; font-weight: 700; color: var(--text); display: block; margin-bottom: 0.35rem;">
-              Enter Administrator Password to Authorize Deletion:
+              Enter Your Account Password to Authorize Deletion:
             </label>
             <div class="password-wrapper">
               <input type="password" id="adminDeleteSessionPasswordInput" class="form-input"
-                placeholder="Enter administrator password..." autocomplete="current-password"
+                placeholder="Enter your password..." autocomplete="current-password"
                 style="width: 100%; padding-right: 2.75rem;"
                 onkeydown="if(event.key === 'Enter') submitAdminDeleteSession()" />
               <button type="button" class="password-toggle-btn" id="toggleAdminDeleteSessionPasswordBtn"
@@ -7161,54 +7200,191 @@
     // ==========================================
     // SESSIONS & REFRESH LOGIC
     // ==========================================
+    let sessionDateFilter = { year: 'ALL', month: 'ALL' };
+    const SESSION_MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+    function isSessionLocked(session) {
+      return Boolean(session && (session.status === 'CLOSED' || session.status === 'LOCKED'));
+    }
+
+    function getVisibleSessionsForUser(user = currentUser) {
+      const db = (typeof loadDatabase === 'function') ? loadDatabase() : (appDb || {});
+      const all = Array.isArray(db.sessions) ? db.sessions : [];
+      if (user && user.role === 'COUNTER') {
+        return all.filter(s => !isSessionLocked(s));
+      }
+      return all;
+    }
+
+    function canUserDeleteSession(user, session) {
+      if (!user || !session) return false;
+      if (isManagerOrAdmin(user)) return true;
+      if (isExecutive(user)) {
+        const creator = session.created_by;
+        return Boolean(creator && (creator === user.id || creator === user.username));
+      }
+      return false;
+    }
+
+    function getSessionYearMonth(session) {
+      if (!session) return { year: '', month: '' };
+      if (session.created_at) {
+        const d = new Date(session.created_at);
+        if (!isNaN(d.getTime())) {
+          return {
+            year: String(d.getFullYear()),
+            month: String(d.getMonth() + 1).padStart(2, '0')
+          };
+        }
+      }
+      const codeMatch = String(session.session_code || '').match(/(\d{4})(\d{2})/);
+      if (codeMatch) {
+        return { year: codeMatch[1], month: codeMatch[2] };
+      }
+      return { year: '', month: '' };
+    }
+
+    function getFilteredSessionsByDate(sessions) {
+      return (sessions || []).filter(s => {
+        const { year, month } = getSessionYearMonth(s);
+        if (sessionDateFilter.year !== 'ALL' && year !== sessionDateFilter.year) return false;
+        if (sessionDateFilter.month !== 'ALL' && month !== sessionDateFilter.month) return false;
+        return true;
+      });
+    }
+
+    function populateSessionDateFilters(visibleSessions) {
+      const yearsMap = new Map();
+      visibleSessions.forEach(s => {
+        const { year } = getSessionYearMonth(s);
+        if (year) yearsMap.set(year, (yearsMap.get(year) || 0) + 1);
+      });
+      const sortedYears = Array.from(yearsMap.keys()).sort((a, b) => b.localeCompare(a));
+      if (sessionDateFilter.year !== 'ALL' && !yearsMap.has(sessionDateFilter.year)) {
+        sessionDateFilter.year = 'ALL';
+      }
+
+      const yearPool = sessionDateFilter.year === 'ALL'
+        ? visibleSessions
+        : visibleSessions.filter(s => getSessionYearMonth(s).year === sessionDateFilter.year);
+      const monthsMap = new Map();
+      yearPool.forEach(s => {
+        const { month } = getSessionYearMonth(s);
+        if (month) monthsMap.set(month, (monthsMap.get(month) || 0) + 1);
+      });
+      if (sessionDateFilter.month !== 'ALL' && !monthsMap.has(sessionDateFilter.month)) {
+        sessionDateFilter.month = 'ALL';
+      }
+
+      const yearOptionsHtml = `<option value="ALL">All Years (${visibleSessions.length})</option>` +
+        sortedYears.map(y => `<option value="${y}">${y} (${yearsMap.get(y)})</option>`).join('');
+
+      const sortedMonths = Array.from(monthsMap.keys()).sort((a, b) => a.localeCompare(b));
+      const monthOptionsHtml = `<option value="ALL">All Months (${yearPool.length})</option>` +
+        sortedMonths.map(m => {
+          const idx = parseInt(m, 10) - 1;
+          const mLabel = SESSION_MONTH_NAMES[idx] || m;
+          return `<option value="${m}">${mLabel} (${monthsMap.get(m)})</option>`;
+        }).join('');
+
+      document.querySelectorAll('.session-year-filter').forEach(el => {
+        el.innerHTML = yearOptionsHtml;
+        el.value = sessionDateFilter.year;
+      });
+      document.querySelectorAll('.session-month-filter').forEach(el => {
+        el.innerHTML = monthOptionsHtml;
+        el.value = sessionDateFilter.month;
+      });
+    }
+
+    function populateFilteredSessionDropdowns(visibleSessions) {
+      const select = document.getElementById('sessionSelector');
+      const dashSelect = document.getElementById('dashSessionSelect');
+      const filteredSessions = getFilteredSessionsByDate(visibleSessions);
+
+      let optionsHtml = '';
+      if (filteredSessions.length === 0) {
+        optionsHtml = '<option value="">-- No Sessions Match Selected Year/Month --</option>';
+      } else {
+        const activeInFiltered = activeSession && filteredSessions.some(s => s.id === activeSession.id);
+        if (!activeInFiltered) {
+          optionsHtml += `<option value="" selected disabled>-- Select Session (${filteredSessions.length} matching) --</option>`;
+        }
+        optionsHtml += filteredSessions.map(s => `
+            <option value="${s.id}" ${activeSession && activeSession.id === s.id ? 'selected' : ''}>
+              ${escapeHtml(s.session_code)} - ${escapeHtml(s.title)} (${escapeHtml(s.status)})
+            </option>
+          `).join('');
+      }
+      if (select) select.innerHTML = optionsHtml;
+      if (dashSelect) dashSelect.innerHTML = optionsHtml;
+    }
+
+    function onSessionDateFilterChange(part, value) {
+      sessionDateFilter[part] = value || 'ALL';
+      const visibleSessions = getVisibleSessionsForUser(currentUser);
+      populateSessionDateFilters(visibleSessions);
+      populateFilteredSessionDropdowns(visibleSessions);
+      renderSessionsTable();
+    }
+    window.onSessionDateFilterChange = onSessionDateFilterChange;
+
     function refreshActiveSession() {
       appDb = loadDatabase();
       const select = document.getElementById('sessionSelector');
+      const dashSelect = document.getElementById('dashSessionSelect');
+      const visibleSessions = getVisibleSessionsForUser(currentUser);
+      populateSessionDateFilters(visibleSessions);
 
       const savedActiveId = localStorage.getItem('LINA_ACTIVE_SESSION_ID');
 
-      if (!appDb.sessions || appDb.sessions.length === 0) {
+      if (!visibleSessions || visibleSessions.length === 0) {
         activeSession = null;
         localStorage.removeItem('LINA_ACTIVE_SESSION_ID');
-        if (select) {
-          select.innerHTML = '<option value="">-- No Active Count Session --</option>';
-        }
-        const dashSelect = document.getElementById('dashSessionSelect');
-        if (dashSelect) {
-          dashSelect.innerHTML = '<option value="">-- No Active Count Session --</option>';
-        }
+        const emptyOpt = (currentUser && currentUser.role === 'COUNTER' && (appDb.sessions || []).length > 0)
+          ? '<option value="">-- No Open Sessions Available --</option>'
+          : '<option value="">-- No Active Count Session --</option>';
+        if (select) select.innerHTML = emptyOpt;
+        if (dashSelect) dashSelect.innerHTML = emptyOpt;
+
+        const isCounterBlocked = currentUser && currentUser.role === 'COUNTER' && (appDb.sessions || []).length > 0;
         const titleEl = document.getElementById('activeSessionTitle');
-        if (titleEl) titleEl.textContent = 'No Active Session';
+        if (titleEl) titleEl.textContent = isCounterBlocked ? 'No Open Counting Sessions' : 'No Active Session';
         const codeEl = document.getElementById('activeSessionCode');
-        if (codeEl) codeEl.innerHTML = '<span class="badge badge-warning">Upload Datasheet to Start</span>';
+        if (codeEl) {
+          codeEl.innerHTML = isCounterBlocked
+            ? '<span class="badge badge-warning">All sessions are closed &amp; locked</span>'
+            : '<span class="badge badge-warning">Upload Datasheet to Start</span>';
+        }
         const dTitle = document.getElementById('dashSessionHeaderTitle');
-        if (dTitle) dTitle.textContent = 'No Active Session';
+        if (dTitle) dTitle.textContent = isCounterBlocked ? 'No Open Counting Sessions' : 'No Active Session';
         const dSub = document.getElementById('dashSessionHeaderSubtitle');
-        if (dSub) dSub.textContent = 'Upload or create a count session to begin live monitoring.';
+        if (dSub) {
+          dSub.textContent = isCounterBlocked
+            ? 'All sessions are currently locked by supervisor/admin.'
+            : 'Upload or create a count session to begin live monitoring.';
+        }
+        const lockedNotice = document.getElementById('sessionLockedNotice');
+        if (lockedNotice) lockedNotice.style.display = 'none';
+        try { closeScannedItemCard(); } catch (_) { }
+        try { populateReconSessionDropdown(); } catch (_) { }
       } else {
         let target = null;
         if (savedActiveId) {
-          target = appDb.sessions.find(s => s.id === savedActiveId);
+          target = visibleSessions.find(s => s.id === savedActiveId);
         }
         if (!target && activeSession) {
-          target = appDb.sessions.find(s => s.id === activeSession.id);
+          target = visibleSessions.find(s => s.id === activeSession.id);
         }
         if (!target) {
-          target = appDb.sessions.find(s => s.status === 'ACTIVE') || appDb.sessions[0];
+          target = visibleSessions.find(s => !isSessionLocked(s)) || visibleSessions[0];
         }
         activeSession = target;
         if (activeSession) {
           localStorage.setItem('LINA_ACTIVE_SESSION_ID', activeSession.id);
         }
 
-        const optionsHtml = appDb.sessions.map(s => `
-            <option value="${s.id}" ${activeSession && activeSession.id === s.id ? 'selected' : ''}>
-              ${escapeHtml(s.session_code)} - ${escapeHtml(s.title)} (${escapeHtml(s.status)})
-            </option>
-          `).join('');
-        if (select) select.innerHTML = optionsHtml;
-        const dashSelect = document.getElementById('dashSessionSelect');
-        if (dashSelect) dashSelect.innerHTML = optionsHtml;
+        populateFilteredSessionDropdowns(visibleSessions);
         try { populateReconSessionDropdown(); } catch (_) { }
       }
 
@@ -7313,17 +7489,22 @@
     }
 
     function changeActiveSession(sessionId) {
+      if (!sessionId) return;
       appDb = loadDatabase();
-      const s = appDb.sessions.find(item => item.id === sessionId);
+      const s = getVisibleSessionsForUser(currentUser).find(item => item.id === sessionId);
       if (s) {
         activeSession = s;
         localStorage.setItem('LINA_ACTIVE_SESSION_ID', s.id);
+        try { closeScannedItemCard(); } catch (_) { }
         showToast(`Active session changed to: ${s.session_code} - "${s.title}"`, 'info');
         refreshActiveSession();
         updateLocationDropdowns();
         filterCounterFloorTable();
         filterReconciliationTable();
         updateMetricsAndFeeds();
+      } else if (currentUser && currentUser.role === 'COUNTER') {
+        showToast('This session is locked or unavailable for Floor Counters.', 'warning');
+        refreshActiveSession();
       }
     }
 
@@ -7363,8 +7544,8 @@
           message: `Are you sure you want to CLOSE and LOCK session "${session.session_code}"?`,
           badge: session.session_code,
           items: [
-            'Floor counters will no longer be able to submit scans or counts.',
-            'Adding unlisted items will be disabled.',
+            'This locked session will be hidden from Floor Counters and visible only to Executives and Administrators.',
+            'Adding unlisted items will be disabled while locked.',
             'All records will be preserved as final audit data.',
             'Executives or Admin can reopen this session at any time if required.'
           ],
@@ -7453,8 +7634,12 @@
         if (dTitle) dTitle.textContent = 'No Active Session';
         const dSub = document.getElementById('dashSessionHeaderSubtitle');
         if (dSub) dSub.textContent = 'Upload or create a count session to begin live monitoring.';
-        const dashSelect = document.getElementById('dashSessionSelect');
-        if (dashSelect) dashSelect.innerHTML = '<option value="">-- No Active Count Session --</option>';
+        const mEl = document.getElementById('dashMatchedCount');
+        if (mEl) mEl.textContent = '0';
+        const dEl = document.getElementById('dashDiscrepancyCount');
+        if (dEl) dEl.textContent = '0';
+        const uEl = document.getElementById('dashUnlistedCount');
+        if (uEl) uEl.textContent = '0';
 
         // Expiry stat cards
         const expEl = document.getElementById('dashExpiredCount');
@@ -7898,15 +8083,22 @@
       const submitBtn = document.getElementById('submitCountBtn');
       const isLocked = activeSession && activeSession.status === 'CLOSED';
 
+      // Always clear any previously entered physical quantity when switching items or entry modes
+      if (input) {
+        input.value = '';
+        input.placeholder = mode === 'REPLACE' && activeScannedItem && activeScannedItem.total_counted_qty !== undefined
+          ? ('Current: ' + (activeScannedItem.total_counted_qty || 0) + ' (Enter qty)')
+          : 'Enter qty (e.g. 0)';
+      }
+      if (label) {
+        label.textContent = mode === 'REPLACE' ? 'Count Quantity:' : 'Count Quantity:';
+      }
+
       if (btnAdd && btnReplace) {
         if (mode === 'REPLACE') {
           btnAdd.className = 'btn btn-sm btn-secondary';
           btnReplace.className = 'btn btn-sm btn-primary';
           if (label) label.textContent = 'Edit / New Total Count:';
-          if (input) {
-            input.value = '';
-            input.placeholder = (activeScannedItem && activeScannedItem.total_counted_qty !== undefined) ? ('Current: ' + (activeScannedItem.total_counted_qty || 0) + ' (Enter new total)') : '0';
-          }
           if (submitBtn && !isLocked) {
             submitBtn.className = 'btn btn-primary btn-lg';
             submitBtn.innerHTML = '<i data-lucide="check-circle" style="width: 20px; height: 20px;"></i> <span>Save Corrected Total Count</span>';
@@ -7915,10 +8107,6 @@
           btnAdd.className = 'btn btn-sm btn-primary';
           btnReplace.className = 'btn btn-sm btn-secondary';
           if (label) label.textContent = 'Add Quantity:';
-          if (input) {
-            input.value = '';
-            input.placeholder = 'Enter qty (e.g. 0)';
-          }
           if (submitBtn && !isLocked) {
             submitBtn.className = 'btn btn-success btn-lg';
             submitBtn.innerHTML = '<i data-lucide="check" style="width: 20px; height: 20px;"></i> <span>Log Verified Count</span>';
@@ -8264,9 +8452,12 @@
       const isLocked = activeSession && activeSession.status === 'CLOSED';
       const manualInput = document.getElementById('manualCountQtyInput');
       const submitBtn = document.getElementById('submitCountBtn');
+      const addCountBtn = document.getElementById('submitAddCountBtn');
+      const replaceCountBtn = document.getElementById('submitReplaceCountBtn');
       const quickBtns = document.querySelectorAll('.quick-qty-btn');
 
       if (manualInput) {
+        manualInput.value = '';
         manualInput.disabled = isLocked;
         if (!isLocked) manualInput.focus();
       }
@@ -8276,6 +8467,9 @@
         b.style.opacity = isLocked ? '0.35' : '1';
         b.style.pointerEvents = isLocked ? 'none' : 'auto';
       });
+
+      if (addCountBtn) addCountBtn.disabled = isLocked;
+      if (replaceCountBtn) replaceCountBtn.disabled = isLocked;
 
       if (submitBtn) {
         submitBtn.disabled = isLocked;
@@ -8401,6 +8595,8 @@
         // Reset
         const scanInput = document.getElementById('barcodeScanInput');
         if (scanInput) scanInput.value = '';
+        const qtyInput = document.getElementById('manualCountQtyInput');
+        if (qtyInput) qtyInput.value = '';
         document.getElementById('scannedItemCard').style.display = 'none';
         if (activeScannedItem && activeScannedItem.id) {
           releaseItemHold(activeScannedItem.id);
@@ -9443,7 +9639,7 @@
         });
 
         saveDatabase(appDb);
-        logAuditEvent('VARIANCE_ADJUSTED', `Executive/Admin adjusted count for SKU ${appDb.items[itmIdx].sku}: sysQty ${sysQty}, countedQty ${countQty} by ${currentUser.username}`, appDb.items[itmIdx].sku, 'AUDIT');
+        logAuditEvent('VARIANCE_ADJUSTED', `Executive/Admin adjusted count for SKU ${appDb.items[itmIdx].sku}: sysQty ${finalSysQty}, countedQty ${countQty} by ${currentUser.username}`, appDb.items[itmIdx].sku, 'AUDIT');
         showToast(`Record updated for ${appDb.items[itmIdx].sku}!`, 'success');
         closeEditRecordDrawer();
         updateMetricsAndFeeds();
@@ -10113,6 +10309,7 @@
         total_items: parsedSheetData.length,
         counted_items: 0,
         progress_percent: 0,
+        created_by: currentUser ? currentUser.id : 'system',
         created_at: new Date().toISOString()
       };
 
@@ -12119,17 +12316,24 @@
       if (!tbody) return;
       appDb = loadDatabase();
       const isManager = isManagerOrAdmin(currentUser);
+      const visibleSessions = getVisibleSessionsForUser(currentUser);
+      populateSessionDateFilters(visibleSessions);
+      const filteredSessions = getFilteredSessionsByDate(visibleSessions);
 
-      if (!appDb.sessions || appDb.sessions.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; padding: 2.5rem; color: var(--text-dim);">
+      if (!filteredSessions || filteredSessions.length === 0) {
+        const emptyMsg = visibleSessions.length > 0
+          ? 'No sessions match the selected Year / Month filter.'
+          : 'No count sessions found. Click &quot;+ Create Session&quot; or upload a datasheet to begin.';
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; padding: 2.5rem; color: var(--text-dim);">
           <i data-lucide="calendar-x" style="width: 32px; height: 32px; margin: 0 auto 0.5rem; display: block; opacity: 0.4;"></i>
-          No count sessions found. Click &quot;+ Create Session&quot; or upload a datasheet to begin.
+          ${emptyMsg}
         </td></tr>`;
         if (window.lucide) lucide.createIcons();
         return;
       }
 
-      tbody.innerHTML = appDb.sessions.map(s => {
+      tbody.innerHTML = filteredSessions.map(s => {
+        const canDelete = canUserDeleteSession(currentUser, s);
         const isClosed = s.status === 'CLOSED';
         const isCurrentActive = activeSession && activeSession.id === s.id;
         const countMode = s.count_type || 'BLIND_COUNT';
@@ -12206,8 +12410,8 @@
                   <i data-lucide="${isClosed ? 'unlock' : 'lock'}" style="width: 14px; height: 14px; color: ${isClosed ? '#34d399' : '#f87171'};"></i>
                   <span>${isClosed ? 'Reopen' : 'Lock'}</span>
                 </button>
-                ${isManager ? `
-                  <button class="btn btn-danger btn-sm admin-exclusive" onclick="deleteSession('${s.id}')" title="Delete Session and Notify Active Users">
+                ${canDelete ? `
+                  <button class="btn btn-danger btn-sm" onclick="deleteSession('${s.id}')" title="Delete Session (Password Verification Required)">
                     <i data-lucide="trash-2" style="width: 14px; height: 14px;"></i>
                     <span>Delete</span>
                   </button>
@@ -12246,14 +12450,17 @@
     let pendingDeleteSessionId = null;
 
     async function deleteSession(sessionId) {
-      if (!currentUser || (currentUser.role !== 'ADMIN' && currentUser.role !== 'MANAGER')) {
-        showToast('Unauthorized: Only Administrators can delete sessions.', 'error');
-        return;
-      }
       appDb = loadDatabase();
       const session = (appDb.sessions || []).find(s => s.id === sessionId);
       if (!session) {
         showToast('Session not found.', 'error');
+        return;
+      }
+      if (!canUserDeleteSession(currentUser, session)) {
+        const msg = isExecutive(currentUser)
+          ? 'Unauthorized: Executives can only delete sessions they created.'
+          : 'Unauthorized: Only Administrators or session creators can delete sessions.';
+        showToast(msg, 'error');
         return;
       }
 
@@ -12261,13 +12468,17 @@
       const modal = document.getElementById('adminDeleteSessionModalBackdrop');
       const titleEl = document.getElementById('adminDeleteSessionTitle');
       const codeEl = document.getElementById('adminDeleteSessionCode');
+      const passLabelEl = document.getElementById('adminDeleteSessionPasswordLabel');
       const passInput = document.getElementById('adminDeleteSessionPasswordInput');
       const errEl = document.getElementById('adminDeleteSessionError');
 
+      const actorRoleLabel = isExecutive(currentUser) ? 'Executive' : 'Administrator';
       if (titleEl) titleEl.textContent = `Delete Session: ${session.title}`;
       if (codeEl) codeEl.textContent = `${session.session_code} (${session.total_items || 0} items)`;
+      if (passLabelEl) passLabelEl.textContent = `Enter Your ${actorRoleLabel} Password to Authorize Deletion:`;
       if (passInput) {
         passInput.value = '';
+        passInput.placeholder = `Enter your ${actorRoleLabel.toLowerCase()} password...`;
         passInput.style.borderColor = '';
       }
       if (errEl) errEl.style.display = 'none';
@@ -12320,9 +12531,17 @@
       const errEl = document.getElementById('adminDeleteSessionError');
       const enteredPassword = passInput ? passInput.value : '';
 
+      appDb = loadDatabase();
+      const targetSession = (appDb.sessions || []).find(s => s.id === pendingDeleteSessionId);
+      if (!targetSession || !canUserDeleteSession(currentUser, targetSession)) {
+        closeAdminDeleteSessionModal();
+        showToast('Unauthorized: Only the session creator or Administrator can delete this session.', 'error');
+        return;
+      }
+
       if (!enteredPassword) {
         if (errEl) {
-          errEl.textContent = 'Please enter your administrator password to proceed.';
+          errEl.textContent = 'Please enter your account password to proceed.';
           errEl.style.display = 'block';
         }
         if (passInput) passInput.focus();
@@ -12332,7 +12551,7 @@
       const isValid = await verifyCurrentAdminPassword(enteredPassword);
       if (!isValid) {
         if (errEl) {
-          errEl.textContent = 'Incorrect administrator password. Deletion unauthorized.';
+          errEl.textContent = 'Incorrect password. Session deletion unauthorized.';
           errEl.style.display = 'block';
         }
         if (passInput) {
@@ -12353,6 +12572,7 @@
 
       const deletedCode = session.session_code;
       const deletedTitle = session.title;
+      const wasActiveSession = Boolean(activeSession && activeSession.id === sessionId);
 
       // 1. Remove items
       appDb.items = (appDb.items || []).filter(i => i.session_id !== sessionId);
@@ -12362,41 +12582,29 @@
 
       // 3. Remove session
       appDb.sessions = (appDb.sessions || []).filter(s => s.id !== sessionId);
-      if (activeSession && activeSession.id === sessionId) {
+      if (wasActiveSession) {
         activeSession = null;
         localStorage.removeItem('LINA_ACTIVE_SESSION_ID');
       }
       syncSessionDeleteToServer(sessionId);
 
       // 4. Create broadcast alert
+      const actorTitle = isExecutive(currentUser) ? 'Executive' : 'Administrator';
       appDb.broadcast_alerts = appDb.broadcast_alerts || [];
       const alertObj = {
         id: "alert-" + Date.now(),
-        title: "Session Deleted by Administrator",
-        message: `Session "${deletedCode} - ${deletedTitle}" has been permanently deleted by Administrator ${currentUser.full_name || currentUser.username}. The active session list has been updated.`,
+        title: `Session Deleted by ${actorTitle}`,
+        message: `Session "${deletedCode} - ${deletedTitle}" has been permanently deleted by ${actorTitle} ${currentUser.full_name || currentUser.username}. The active session list has been updated.`,
         created_at: new Date().toISOString()
       };
       appDb.broadcast_alerts.push(alertObj);
 
       // 5. Active session switch if deleted
-      if (activeSession && activeSession.id === sessionId) {
-        if (appDb.sessions.length > 0) {
-          activeSession = appDb.sessions[0];
-        } else {
-          const newDefSession = {
-            id: "ses-" + Date.now(),
-            session_code: "SES-" + new Date().toISOString().slice(0, 10).replace(/-/g, '') + "-01",
-            title: "Default Stock Verification Session",
-            description: "Auto-created session after deletion",
-            count_type: "BLIND_COUNT",
-            status: "ACTIVE",
-            total_items: 0,
-            counted_items: 0,
-            progress_percent: 0,
-            created_at: new Date().toISOString()
-          };
-          appDb.sessions.push(newDefSession);
-          activeSession = newDefSession;
+      if (wasActiveSession && appDb.sessions.length > 0) {
+        const nextVisible = getVisibleSessionsForUser(currentUser);
+        if (nextVisible.length > 0) {
+          activeSession = nextVisible[0];
+          localStorage.setItem('LINA_ACTIVE_SESSION_ID', activeSession.id);
         }
       }
 
@@ -12501,11 +12709,13 @@
         total_items: 0,
         counted_items: 0,
         progress_percent: 0,
+        created_by: currentUser ? currentUser.id : 'system',
         created_at: new Date().toISOString()
       };
 
       appDb.sessions.push(newSes);
       saveDatabase(appDb);
+      syncSessionToServer(newSes, []);
 
       logAuditEvent('SESSION_CREATED', `Count session started: ${code} - "${title}" (Type: ${countType}) by ${currentUser.username}`, code, 'SESSION');
 
@@ -12842,8 +13052,11 @@
     function getChatbotSampleSuggestions() {
       try {
         const db = (typeof loadDatabase === 'function') ? loadDatabase() : (appDb || {});
-        const items = db.items || [];
-        const curSes = activeSession || (db.sessions && db.sessions[0]);
+        const visibleSessions = getVisibleSessionsForUser(currentUser);
+        const visibleSessionIds = new Set(visibleSessions.map(s => s.id));
+        const isCounter = currentUser && currentUser.role === 'COUNTER';
+        const items = (db.items || []).filter(i => !isCounter || visibleSessionIds.has(i.session_id));
+        const curSes = activeSession || visibleSessions[0];
         const sessionItems = curSes ? items.filter(i => i.session_id === curSes.id || i.session_id === curSes.session_code) : items;
         const pool = sessionItems.length > 0 ? sessionItems : items;
 
@@ -12988,7 +13201,10 @@
       }
 
       appDb = loadDatabase();
-      const items = appDb.items || [];
+      const visibleSessions = getVisibleSessionsForUser(currentUser);
+      const visibleSessionIds = new Set(visibleSessions.map(s => s.id));
+      const isCounter = currentUser && currentUser.role === 'COUNTER';
+      const items = (appDb.items || []).filter(i => !isCounter || visibleSessionIds.has(i.session_id));
       const seenSkus = new Set();
       const matches = [];
 
@@ -13121,8 +13337,10 @@
     function resolveChatbotDatabaseQuery(query) {
       appDb = loadDatabase();
       const settings = getChatbotSettings();
-      const allSessions = appDb.sessions || [];
-      const allItems = appDb.items || [];
+      const allSessions = getVisibleSessionsForUser(currentUser);
+      const visibleSessionIds = new Set(allSessions.map(s => s.id));
+      const isCounter = currentUser && currentUser.role === 'COUNTER';
+      const allItems = (appDb.items || []).filter(i => !isCounter || visibleSessionIds.has(i.session_id));
       const qTrim = query.trim();
       const qLower = qTrim.toLowerCase();
       const uName = currentUser ? (currentUser.full_name || currentUser.username) : 'Operator';

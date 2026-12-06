@@ -290,6 +290,15 @@ async function dbGetFullDatabase(authUser) {
       total_counted_qty: Number(i.total_counted_qty),
       variance_qty: Number(i.variance_qty)
     }));
+    const isLockedStatus = (st) => st === 'CLOSED' || st === 'LOCKED';
+    const rawSessions = sesRes.data || [];
+    const visibleSessions = (authUser && authUser.role === 'COUNTER')
+      ? rawSessions.filter(s => !isLockedStatus(s.status))
+      : rawSessions;
+    const allowedSessionIds = new Set(visibleSessions.map(s => s.id));
+    if (authUser && authUser.role === 'COUNTER') {
+      items = items.filter(item => allowedSessionIds.has(item.session_id));
+    }
 
     // Server-Side Blind Count Enforcement
     if (authUser && authUser.role === 'COUNTER') {
@@ -301,7 +310,7 @@ async function dbGetFullDatabase(authUser) {
       });
     } else if (authUser && (authUser.role === 'SUPERVISOR' || authUser.role === 'EXECUTIVE')) {
       const strictBlindSessionIds = new Set(
-        (sesRes.data || []).filter(s => s.count_type === 'BLIND_ALL' || s.count_type === 'DOUBLE_BLIND').map(s => s.id)
+        visibleSessions.filter(s => s.count_type === 'BLIND_ALL' || s.count_type === 'DOUBLE_BLIND').map(s => s.id)
       );
       if (strictBlindSessionIds.size > 0) {
         items = items.map(item => {
@@ -318,13 +327,17 @@ async function dbGetFullDatabase(authUser) {
 
     // Strip sensitive hashes and salts
     const safeUsers = (usersRes.data || []).map(u => sanitizeUser({ ...u, is_active: Boolean(u.is_active) }));
+    const rawLogs = logsRes.data || [];
+    const visibleLogs = (authUser && authUser.role === 'COUNTER')
+      ? rawLogs.filter(l => allowedSessionIds.has(l.session_id))
+      : rawLogs;
 
     return {
       source: 'SUPABASE_CLOUD',
       users: safeUsers,
-      sessions: (sesRes.data || []).map(s => ({ ...s, count_type: fromDbCountType(s.count_type) })),
+      sessions: visibleSessions.map(s => ({ ...s, count_type: fromDbCountType(s.count_type) })),
       items,
-      logs: logsRes.data || [],
+      logs: visibleLogs,
       audit_trails: authUser && authUser.role === 'COUNTER' ? [] : (auditRes.data || [])
     };
   }
@@ -333,18 +346,28 @@ async function dbGetFullDatabase(authUser) {
   if (!sqliteDb) return { users: [], sessions: [], items: [], logs: [], audit_trails: [] };
 
   const usersRaw = sqliteDb.prepare("SELECT id, username, full_name, role, is_active, created_at FROM users").all();
-  const sessionsRaw = sqliteDb.prepare("SELECT * FROM count_sessions ORDER BY created_at DESC").all();
+  const isLockedStatus = (st) => st === 'CLOSED' || st === 'LOCKED';
+  const sessionsAll = sqliteDb.prepare("SELECT * FROM count_sessions ORDER BY created_at DESC").all();
+  const sessionsRaw = (authUser && authUser.role === 'COUNTER')
+    ? sessionsAll.filter(s => !isLockedStatus(s.status))
+    : sessionsAll;
+  const allowedSqliteSessionIds = new Set(sessionsRaw.map(s => s.id));
   const itemsRaw = sqliteDb.prepare("SELECT * FROM stock_items ORDER BY sku ASC").all();
-  const logsRaw = sqliteDb.prepare("SELECT * FROM count_logs ORDER BY timestamp DESC LIMIT 500").all();
-  const auditRaw = sqliteDb.prepare("SELECT * FROM audit_trails ORDER BY timestamp DESC LIMIT 2000").all();
+  const logsAll = sqliteDb.prepare("SELECT * FROM count_logs ORDER BY timestamp DESC LIMIT 10000").all();
+  const logsRaw = (authUser && authUser.role === 'COUNTER')
+    ? logsAll.filter(l => allowedSqliteSessionIds.has(l.session_id))
+    : logsAll;
+  const auditRaw = sqliteDb.prepare("SELECT * FROM audit_trails ORDER BY timestamp DESC LIMIT 5000").all();
 
-  let items = itemsRaw.map(item => ({
-    ...item,
-    system_qty: Number(item.system_qty),
-    total_counted_qty: Number(item.total_counted_qty),
-    variance_qty: Number(item.variance_qty),
-    is_unlisted: Boolean(item.is_unlisted)
-  }));
+  let items = itemsRaw
+    .filter(item => !(authUser && authUser.role === 'COUNTER') || allowedSqliteSessionIds.has(item.session_id))
+    .map(item => ({
+      ...item,
+      system_qty: Number(item.system_qty),
+      total_counted_qty: Number(item.total_counted_qty),
+      variance_qty: Number(item.variance_qty),
+      is_unlisted: Boolean(item.is_unlisted)
+    }));
 
   if (authUser && authUser.role === 'COUNTER') {
     items = items.map(item => {

@@ -527,4 +527,57 @@ describe('Lina Manufacturing · Enterprise Security & Integrity Test Suite', () 
     assert.ok(scriptCount > 0, 'Expected at least one inline script block');
   });
 
+  // TST-17: Executive Session Deletion Ownership Enforcement (Self-Created Only)
+  test('TST-17: Executives May Delete Own Sessions (IDOR Enforced on Others)', () => {
+    const { verifySessionOwnership } = require('../lib/security');
+    const execUser = { id: 'u-sup', username: 'Ayeshika', role: 'EXECUTIVE' };
+    const ownSession = { id: 'ses-exec-1', created_by: 'u-sup' };
+    const adminSession = { id: 'ses-admin-1', created_by: 'u-admin' };
+
+    const ownRes = verifySessionOwnership(execUser, ownSession, 'DELETE');
+    assert.strictEqual(ownRes.allowed, true, 'Executive must be allowed to delete a session they created');
+
+    const foreignRes = verifySessionOwnership(execUser, adminSession, 'DELETE');
+    assert.strictEqual(foreignRes.allowed, false, 'Executive must be blocked from deleting sessions created by others');
+    assert.strictEqual(foreignRes.statusCode, 403);
+  });
+
+  // TST-18: Locked Session Counter Visibility, Year/Month Filters & Input Reset Controls
+  test('TST-18: Locked Sessions Hidden From Counters, Year/Month Filters & Count Input Reset', async () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+
+    // UI Date Filters
+    assert.match(html, /id="dashSessionYearFilter"/);
+    assert.match(html, /id="dashSessionMonthFilter"/);
+    assert.match(html, /id="bannerSessionYearFilter"/);
+    assert.match(html, /id="bannerSessionMonthFilter"/);
+    assert.match(html, /id="sessionsTableYearFilter"/);
+    assert.match(html, /id="sessionsTableMonthFilter"/);
+
+    // Count input reset & autocomplete off
+    assert.match(html, /id="manualCountQtyInput"[\s\S]*?autocomplete="off"/);
+    assert.match(html, /function displayScannedItem[\s\S]*?manualInput\.value\s*=\s*''/);
+    assert.match(html, /function setCountEntryMode[\s\S]*?input\.value\s*=\s*''/);
+
+    // Executive delete ownership & Counter locked session visibility helpers
+    assert.match(html, /function canUserDeleteSession\(/);
+    assert.match(html, /function getVisibleSessionsForUser\(/);
+
+    // Live /api/stock/db check for COUNTER: must never include CLOSED or LOCKED sessions
+    const counterLogin = await httpRequest('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' }
+    }, { username: 'Navod', password: 'NavodS00' });
+    assert.strictEqual(counterLogin.statusCode, 200);
+    const dbRes = await httpRequest('/api/stock/db', {
+      method: 'GET',
+      headers: { 'Authorization': `Bearer ${counterLogin.json.token}` }
+    });
+    assert.strictEqual(dbRes.statusCode, 200);
+    const lockedReturned = (dbRes.json.sessions || []).filter(s => s.status === 'CLOSED' || s.status === 'LOCKED');
+    assert.strictEqual(lockedReturned.length, 0, 'COUNTER /api/stock/db response must never expose CLOSED or LOCKED sessions');
+  });
+
 });

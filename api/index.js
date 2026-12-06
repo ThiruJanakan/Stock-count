@@ -685,6 +685,15 @@ module.exports = async function handler(req, res) {
 
     let items = itemsRes && itemsRes.data ? itemsRes.data : [];
     const sessionsList = sesRes && sesRes.data ? sesRes.data : [];
+    const isLockedStatus = (st) => st === 'CLOSED' || st === 'LOCKED';
+
+    // Hide locked/closed sessions & their items/logs from Counter operators
+    let visibleSessions = sessionsList;
+    if (authUser.role === 'COUNTER') {
+      visibleSessions = sessionsList.filter(s => !isLockedStatus(s.status));
+      const allowedIds = new Set(visibleSessions.map(s => s.id));
+      items = items.filter(item => allowedIds.has(item.session_id));
+    }
 
     // Server-Side Blind Count Enforcement
     if (authUser.role === 'COUNTER') {
@@ -696,7 +705,7 @@ module.exports = async function handler(req, res) {
       });
     } else if (authUser.role === 'SUPERVISOR' || authUser.role === 'EXECUTIVE') {
       const strictBlindSessionIds = new Set(
-        sessionsList.filter(s => s.count_type === 'BLIND_ALL' || s.count_type === 'DOUBLE_BLIND').map(s => s.id)
+        visibleSessions.filter(s => s.count_type === 'BLIND_ALL' || s.count_type === 'DOUBLE_BLIND').map(s => s.id)
       );
       if (strictBlindSessionIds.size > 0) {
         items = items.map(item => {
@@ -713,13 +722,18 @@ module.exports = async function handler(req, res) {
 
     // Ensure all user objects have sensitive hashes and salts stripped
     const safeUsers = (usersRes && usersRes.data ? usersRes.data : []).map(u => sanitizeUser(u));
+    const allowedSessionIds = new Set(visibleSessions.map(s => s.id));
+    const rawLogs = logsRes && logsRes.data ? logsRes.data : [];
+    const visibleLogs = authUser.role === 'COUNTER'
+      ? rawLogs.filter(l => allowedSessionIds.has(l.session_id))
+      : rawLogs;
 
     return sendJson(200, {
       source: 'SUPABASE_CLOUD',
       users: safeUsers,
-      sessions: sessionsList.map(s => ({ ...s, count_type: fromDbCountType(s.count_type) })),
+      sessions: visibleSessions.map(s => ({ ...s, count_type: fromDbCountType(s.count_type) })),
       items: items,
-      logs: logsRes && logsRes.data ? logsRes.data : [],
+      logs: visibleLogs,
       audit_trails: authUser.role === 'COUNTER' ? [] : (auditRes && auditRes.data ? auditRes.data : [])
     });
   }
