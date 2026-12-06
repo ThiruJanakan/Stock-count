@@ -9939,6 +9939,369 @@
       return true;
     }
 
+    // ==========================================
+    // OOXML EXCEL VISUAL STYLING, DATA BARS & NATIVE CHART ENGINE
+    // ==========================================
+    function ooxmlXmlEsc(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&apos;');
+    }
+
+    function buildExcelVisualBar(ratio, width = 10) {
+      const clamped = Math.max(0, Math.min(1, Number(ratio) || 0));
+      const filled = Math.round(clamped * width);
+      return '█'.repeat(filled) + '░'.repeat(width - filled) + ` ${(clamped * 100).toFixed(0)}%`;
+    }
+
+    function setWsCellStyle(ws, r, c, style, fmt = null) {
+      if (!ws['!cellStyles']) ws['!cellStyles'] = {};
+      const ref = XLSX.utils.encode_cell({ r, c });
+      ws['!cellStyles'][ref] = fmt ? { style, fmt } : { style };
+    }
+
+    function styleWsRowSpan(ws, r, cStart, cEnd, style, fmt = null) {
+      for (let c = cStart; c <= cEnd; c++) {
+        setWsCellStyle(ws, r, c, style, fmt);
+      }
+    }
+
+    function getStatusPillStyle(val) {
+      const s = String(val || '').toUpperCase();
+      if (s.includes('MATCHED') || s.includes('HEALTHY') || s === 'APPROVED' || s === 'ACTIVE' || s === 'ACTIVE VERIFICATION' || s === 'COMPLETE' || s === 'HIGH ACCURACY' || s === 'VERIFIED' || s === 'ENFORCED' || s === 'ALL CLEAR' || s === 'COUNT_LOGGED') {
+        return 'pillGood';
+      }
+      if (s.includes('SHORTAGE') || s.includes('EXPIRED') || s.includes('MISSING') || s.includes('HIGH') || s.includes('VARIANCE ALERT') || s.includes('CLOSED') || s.includes('QUARANTINE')) {
+        return 'pillBad';
+      }
+      if (s.includes('SURPLUS') || s.includes('CRITICAL') || s.includes('WARNING') || s.includes('MEDIUM') || s.includes('ADMIN ONLY') || s.includes('REVIEW') || s.includes('IN PROGRESS')) {
+        return 'pillWarn';
+      }
+      if (s.includes('UNLISTED') || s.includes('BLIND') || s.includes('MASTER')) {
+        return 'pillInfo';
+      }
+      return 'pillMuted';
+    }
+
+    function createOoxmlStyleRegistry() {
+      const numFmts = {
+        general: { id: 0, code: null },
+        num: { id: 164, code: '#,##0.##' },
+        signed: { id: 165, code: '+#,##0.##;-#,##0.##;0' },
+        pct: { id: 166, code: '0.0%' },
+        pct2: { id: 167, code: '0.00%' },
+        int: { id: 168, code: '#,##0' }
+      };
+
+      const fonts = [
+        /* 0 */ { name: 'Calibri', sz: 10, color: 'FF0F172A' },
+        /* 1 */ { name: 'Calibri', sz: 15, bold: true, color: 'FFFFFFFF' },
+        /* 2 */ { name: 'Calibri', sz: 10, italic: true, color: 'FFDBEAFE' },
+        /* 3 */ { name: 'Calibri', sz: 11, bold: true, color: 'FFFFFFFF' },
+        /* 4 */ { name: 'Calibri', sz: 10, bold: true, color: 'FFFFFFFF' },
+        /* 5 */ { name: 'Calibri', sz: 10, bold: true, color: 'FF0F172A' },
+        /* 6 */ { name: 'Calibri', sz: 9, bold: true, color: 'FF1E3A8A' },
+        /* 7 */ { name: 'Calibri', sz: 16, bold: true, color: 'FF0F2744' },
+        /* 8 */ { name: 'Calibri', sz: 16, bold: true, color: 'FF166534' },
+        /* 9 */ { name: 'Calibri', sz: 16, bold: true, color: 'FF92400E' },
+        /* 10 */ { name: 'Calibri', sz: 16, bold: true, color: 'FF991B1B' },
+        /* 11 */ { name: 'Calibri', sz: 9, color: 'FF475569' },
+        /* 12 */ { name: 'Calibri', sz: 10, bold: true, color: 'FF166534' },
+        /* 13 */ { name: 'Calibri', sz: 10, bold: true, color: 'FF991B1B' },
+        /* 14 */ { name: 'Calibri', sz: 10, bold: true, color: 'FF92400E' },
+        /* 15 */ { name: 'Calibri', sz: 10, bold: true, color: 'FF1E40AF' },
+        /* 16 */ { name: 'Calibri', sz: 10, bold: true, color: 'FF475569' },
+        /* 17 */ { name: 'Calibri', sz: 9, bold: true, color: 'FF0F766E' },
+        /* 18 */ { name: 'Calibri', sz: 10, bold: true, color: 'FF1E293B' }
+      ];
+
+      const fills = [
+        /* 0 */ { type: 'none' },
+        /* 1 */ { type: 'gray125' },
+        /* 2 */ { rgb: 'FF0F2744' },
+        /* 3 */ { rgb: 'FF1E3A5F' },
+        /* 4 */ { rgb: 'FF0369A1' },
+        /* 5 */ { rgb: 'FF1E293B' },
+        /* 6 */ { rgb: 'FFFFFFFF' },
+        /* 7 */ { rgb: 'FFF8FAFC' },
+        /* 8 */ { rgb: 'FFEFF6FF' },
+        /* 9 */ { rgb: 'FFE2E8F0' },
+        /* 10 */ { rgb: 'FFDCFCE7' },
+        /* 11 */ { rgb: 'FFFEE2E2' },
+        /* 12 */ { rgb: 'FFFEF3C7' },
+        /* 13 */ { rgb: 'FFDBEAFE' },
+        /* 14 */ { rgb: 'FFF1F5F9' },
+        /* 15 */ { rgb: 'FF7F1D1D' },
+        /* 16 */ { rgb: 'FF92400E' },
+        /* 17 */ { rgb: 'FF312E81' },
+        /* 18 */ { rgb: 'FF0F766E' }
+      ];
+
+      const borders = [
+        /* 0 */ null,
+        /* 1 */ { all: { style: 'thin', rgb: 'FFCBD5E1' } },
+        /* 2 */ { all: { style: 'thin', rgb: 'FF93C5FD' } },
+        /* 3 */ { top: { style: 'thin', rgb: 'FF1E293B' }, bottom: { style: 'double', rgb: 'FF0F2744' }, left: { style: 'thin', rgb: 'FFCBD5E1' }, right: { style: 'thin', rgb: 'FFCBD5E1' } },
+        /* 4 */ { all: { style: 'thin', rgb: 'FF334155' } },
+        /* 5 */ { all: { style: 'thin', rgb: 'FFE2E8F0' } }
+      ];
+
+      const baseStyles = {
+        default: { font: 0, fill: 0, border: 0, h: 'left', v: 'center', wrap: false },
+        heroNavy: { font: 1, fill: 2, border: 0, h: 'left', v: 'center', wrap: false },
+        heroCrimson: { font: 1, fill: 15, border: 0, h: 'left', v: 'center', wrap: false },
+        heroAmber: { font: 1, fill: 16, border: 0, h: 'left', v: 'center', wrap: false },
+        heroIndigo: { font: 1, fill: 17, border: 0, h: 'left', v: 'center', wrap: false },
+        heroTeal: { font: 1, fill: 18, border: 0, h: 'left', v: 'center', wrap: false },
+        subBanner: { font: 2, fill: 3, border: 0, h: 'left', v: 'center', wrap: false },
+        sectionBar: { font: 3, fill: 4, border: 4, h: 'left', v: 'center', wrap: false },
+        tblHeader: { font: 4, fill: 5, border: 4, h: 'center', v: 'center', wrap: true },
+        tblHeaderLeft: { font: 4, fill: 5, border: 4, h: 'left', v: 'center', wrap: true },
+        kpiLabel: { font: 6, fill: 8, border: 2, h: 'center', v: 'center', wrap: false },
+        kpiVal: { font: 7, fill: 6, border: 2, h: 'center', v: 'center', wrap: false },
+        kpiValGood: { font: 8, fill: 10, border: 2, h: 'center', v: 'center', wrap: false },
+        kpiValWarn: { font: 9, fill: 12, border: 2, h: 'center', v: 'center', wrap: false },
+        kpiValBad: { font: 10, fill: 11, border: 2, h: 'center', v: 'center', wrap: false },
+        kpiSub: { font: 11, fill: 7, border: 2, h: 'center', v: 'center', wrap: true },
+        kpiBar: { font: 17, fill: 6, border: 2, h: 'center', v: 'center', wrap: false },
+        profLabel: { font: 18, fill: 8, border: 1, h: 'left', v: 'center', wrap: true },
+        rowEven: { font: 0, fill: 6, border: 1, h: 'left', v: 'center', wrap: true },
+        rowOdd: { font: 0, fill: 7, border: 1, h: 'left', v: 'center', wrap: true },
+        rowEvenRight: { font: 0, fill: 6, border: 1, h: 'right', v: 'center', wrap: false },
+        rowOddRight: { font: 0, fill: 7, border: 1, h: 'right', v: 'center', wrap: false },
+        rowEvenCenter: { font: 0, fill: 6, border: 1, h: 'center', v: 'center', wrap: false },
+        rowOddCenter: { font: 0, fill: 7, border: 1, h: 'center', v: 'center', wrap: false },
+        rowEvenBold: { font: 5, fill: 6, border: 1, h: 'left', v: 'center', wrap: true },
+        rowOddBold: { font: 5, fill: 7, border: 1, h: 'left', v: 'center', wrap: true },
+        barEven: { font: 17, fill: 6, border: 1, h: 'left', v: 'center', wrap: false },
+        barOdd: { font: 17, fill: 7, border: 1, h: 'left', v: 'center', wrap: false },
+        totalText: { font: 5, fill: 9, border: 3, h: 'left', v: 'center', wrap: false },
+        totalNum: { font: 5, fill: 9, border: 3, h: 'right', v: 'center', wrap: false },
+        totalCenter: { font: 5, fill: 9, border: 3, h: 'center', v: 'center', wrap: false },
+        pillGood: { font: 12, fill: 10, border: 1, h: 'center', v: 'center', wrap: true },
+        pillBad: { font: 13, fill: 11, border: 1, h: 'center', v: 'center', wrap: true },
+        pillWarn: { font: 14, fill: 12, border: 1, h: 'center', v: 'center', wrap: true },
+        pillInfo: { font: 15, fill: 13, border: 1, h: 'center', v: 'center', wrap: true },
+        pillMuted: { font: 16, fill: 14, border: 1, h: 'center', v: 'center', wrap: true },
+        varPosEven: { font: 14, fill: 6, border: 1, h: 'right', v: 'center', wrap: false },
+        varPosOdd: { font: 14, fill: 7, border: 1, h: 'right', v: 'center', wrap: false },
+        varNegEven: { font: 13, fill: 6, border: 1, h: 'right', v: 'center', wrap: false },
+        varNegOdd: { font: 13, fill: 7, border: 1, h: 'right', v: 'center', wrap: false },
+        varZeroEven: { font: 12, fill: 6, border: 1, h: 'right', v: 'center', wrap: false },
+        varZeroOdd: { font: 12, fill: 7, border: 1, h: 'right', v: 'center', wrap: false }
+      };
+
+      const xfList = [{ font: 0, fill: 0, border: 0, numFmtId: 0, h: 'left', v: 'center', wrap: false }];
+      const xfCache = new Map([['default|general', 0]]);
+
+      function getXf(styleName = 'default', numFmtName = 'general') {
+        const sKey = baseStyles[styleName] ? styleName : 'default';
+        const nKey = numFmts[numFmtName] ? numFmtName : 'general';
+        const key = `${sKey}|${nKey}`;
+        if (xfCache.has(key)) return xfCache.get(key);
+        const idx = xfList.length;
+        xfList.push({ ...baseStyles[sKey], numFmtId: numFmts[nKey].id });
+        xfCache.set(key, idx);
+        return idx;
+      }
+
+      function toStylesXml() {
+        const customFmts = Object.values(numFmts).filter(n => n.id >= 164);
+        const numFmtsXml = `<numFmts count="${customFmts.length}">${customFmts.map(n => `<numFmt numFmtId="${n.id}" formatCode="${ooxmlXmlEsc(n.code)}"/>`).join('')}</numFmts>`;
+        const fontsXml = `<fonts count="${fonts.length}">${fonts.map(f => `<font>${f.bold ? '<b/>' : ''}${f.italic ? '<i/>' : ''}<sz val="${f.sz}"/><color rgb="${f.color}"/><name val="${f.name}"/><family val="2"/></font>`).join('')}</fonts>`;
+        const fillsXml = `<fills count="${fills.length}">${fills.map(fl => fl.rgb ? `<fill><patternFill patternType="solid"><fgColor rgb="${fl.rgb}"/><bgColor indexed="64"/></patternFill></fill>` : `<fill><patternFill patternType="${fl.type}"/></fill>`).join('')}</fills>`;
+        const sideXml = (tag, side) => side ? `<${tag} style="${side.style}"><color rgb="${side.rgb}"/></${tag}>` : `<${tag}/>`;
+        const bordersXml = `<borders count="${borders.length}">${borders.map(b => {
+          if (!b) return `<border><left/><right/><top/><bottom/><diagonal/></border>`;
+          const l = b.left || b.all, r = b.right || b.all, t = b.top || b.all, bt = b.bottom || b.all;
+          return `<border>${sideXml('left', l)}${sideXml('right', r)}${sideXml('top', t)}${sideXml('bottom', bt)}<diagonal/></border>`;
+        }).join('')}</borders>`;
+        const xfsXml = `<cellXfs count="${xfList.length}">${xfList.map(x => `<xf numFmtId="${x.numFmtId}" fontId="${x.font}" fillId="${x.fill}" borderId="${x.border}" xfId="0"${x.numFmtId ? ' applyNumberFormat="1"' : ''}${x.font ? ' applyFont="1"' : ''}${x.fill ? ' applyFill="1"' : ''}${x.border ? ' applyBorder="1"' : ''} applyAlignment="1"><alignment horizontal="${x.h}" vertical="${x.v}"${x.wrap ? ' wrapText="1"' : ''}/></xf>`).join('')}</cellXfs>`;
+        return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${numFmtsXml}${fontsXml}${fillsXml}${bordersXml}<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>${xfsXml}<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+      }
+
+      return { getXf, toStylesXml };
+    }
+
+    function buildOoxmlChartXml({ type = 'doughnut', title = '', categoriesRef = '', series = [], catVals = [] }) {
+      const palette = ['10B981', 'F59E0B', 'EF4444', '3B82F6', '94A3B8', '0EA5E9', '8B5CF6'];
+      const header = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><c:roundedCorners val="1"/><c:chart><c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="1150" b="1"><a:solidFill><a:srgbClr val="0F2744"/></a:solidFill></a:rPr><a:t>${ooxmlXmlEsc(title)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/><c:plotArea><c:layout/>`;
+      const strCacheXml = catVals.length > 0
+        ? `<c:strCache><c:ptCount val="${catVals.length}"/>${catVals.map((v, i) => `<c:pt idx="${i}"><c:v>${ooxmlXmlEsc(v)}</c:v></c:pt>`).join('')}</c:strCache>`
+        : '';
+
+      let plotXml = '';
+      if (type === 'doughnut' || type === 'pie') {
+        const s = series[0] || {};
+        const numCache = (s.vals || []).length > 0
+          ? `<c:numCache><c:formatCode>#,##0</c:formatCode><c:ptCount val="${s.vals.length}"/>${s.vals.map((v, i) => `<c:pt idx="${i}"><c:v>${Number(v) || 0}</c:v></c:pt>`).join('')}</c:numCache>`
+          : '';
+        const dPts = (s.colors || palette).slice(0, Math.max(1, catVals.length)).map((hex, i) =>
+          `<c:dPt><c:idx val="${i}"/><c:spPr><a:solidFill><a:srgbClr val="${hex}"/></a:solidFill><a:ln w="12700"><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></a:ln></c:spPr></c:dPt>`
+        ).join('');
+        const tag = type === 'doughnut' ? 'c:doughnutChart' : 'c:pieChart';
+        plotXml = `<${tag}><c:varyColors val="1"/><c:ser><c:idx val="0"/><c:order val="0"/><c:tx><c:v>${ooxmlXmlEsc(s.name || 'Items')}</c:v></c:tx>${dPts}<c:cat><c:strRef><c:f>${ooxmlXmlEsc(categoriesRef)}</c:f>${strCacheXml}</c:strRef></c:cat><c:val><c:numRef><c:f>${ooxmlXmlEsc(s.ref)}</c:f>${numCache}</c:numRef></c:val></c:ser><c:dLbls><c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="1"/><c:showBubbleSize val="0"/></c:dLbls><c:firstSliceAng val="0"/>${type === 'doughnut' ? '<c:holeSize val="52"/>' : ''}</${tag}>`;
+      } else {
+        const sers = series.map((s, idx) => {
+          const numCache = (s.vals || []).length > 0
+            ? `<c:numCache><c:formatCode>#,##0</c:formatCode><c:ptCount val="${s.vals.length}"/>${s.vals.map((v, i) => `<c:pt idx="${i}"><c:v>${Number(v) || 0}</c:v></c:pt>`).join('')}</c:numCache>`
+            : '';
+          return `<c:ser><c:idx val="${idx}"/><c:order val="${idx}"/><c:tx><c:v>${ooxmlXmlEsc(s.name)}</c:v></c:tx><c:spPr><a:solidFill><a:srgbClr val="${s.color || palette[idx % palette.length]}"/></a:solidFill></c:spPr><c:invertIfNegative val="0"/><c:cat><c:strRef><c:f>${ooxmlXmlEsc(categoriesRef)}</c:f>${strCacheXml}</c:strRef></c:cat><c:val><c:numRef><c:f>${ooxmlXmlEsc(s.ref)}</c:f>${numCache}</c:numRef></c:val></c:ser>`;
+        }).join('');
+        plotXml = `<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:varyColors val="0"/>${sers}<c:gapWidth val="95"/><c:axId val="1001"/><c:axId val="1002"/></c:barChart><c:catAx><c:axId val="1001"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/><c:tickLblPos val="nextTo"/><c:crossAx val="1002"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/></c:catAx><c:valAx><c:axId val="1002"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="l"/><c:majorGridlines><c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="E2E8F0"/></a:solidFill></a:ln></c:spPr></c:majorGridlines><c:numFmt formatCode="#,##0" sourceLinked="0"/><c:tickLblPos val="nextTo"/><c:crossAx val="1001"/><c:crosses val="autoZero"/></c:valAx>`;
+      }
+
+      return `${header}${plotXml}<c:spPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:ln w="9525"><a:solidFill><a:srgbClr val="CBD5E1"/></a:solidFill></a:ln></c:spPr></c:plotArea><c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend><c:plotVisOnly val="1"/></c:chart></c:chartSpace>`;
+    }
+
+    function buildOoxmlDrawingXml(anchors) {
+      const blocks = anchors.map((anc, idx) => `<xdr:twoCellAnchor><xdr:from><xdr:col>${anc.c1}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${anc.r1}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>${anc.c2}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${anc.r2}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${idx + 2}" name="Chart ${idx + 1}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId${idx + 1}"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>`).join('');
+      return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">${blocks}</xdr:wsDr>`;
+    }
+
+    function buildStyledWorksheetXml(ws, reg) {
+      const design = ws['!design'] || {};
+      const range = ws['!ref'] ? XLSX.utils.decode_range(ws['!ref']) : { s: { r: 0, c: 0 }, e: { r: 0, c: 0 } };
+      const cellStyles = ws['!cellStyles'] || {};
+      const rowHeights = ws['!rowHeights'] || {};
+      const maxR = Math.max(range.e.r, design.minMaxRow || 0);
+      const maxC = Math.max(range.e.c, design.minMaxCol || 0);
+      const dimEnd = XLSX.utils.encode_cell({ r: maxR, c: maxC });
+
+      const parts = [
+        `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">`
+      ];
+      if (design.tabColor) {
+        parts.push(`<sheetPr><tabColor rgb="${design.tabColor}"/></sheetPr>`);
+      }
+      parts.push(`<dimension ref="A1:${dimEnd}"/>`);
+
+      if (design.freezeRow > 0) {
+        const topLeft = `A${design.freezeRow + 1}`;
+        parts.push(`<sheetViews><sheetView workbookViewId="0"${design.showGridLines === false ? ' showGridLines="0"' : ''}><pane ySplit="${design.freezeRow}" topLeftCell="${topLeft}" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="${topLeft}" sqref="${topLeft}"/></sheetView></sheetViews>`);
+      } else {
+        parts.push(`<sheetViews><sheetView workbookViewId="0"${design.showGridLines === false ? ' showGridLines="0"' : ''}/></sheetViews>`);
+      }
+
+      parts.push(`<sheetFormatPr defaultRowHeight="19"/>`);
+      if (Array.isArray(ws['!cols']) && ws['!cols'].length > 0) {
+        parts.push(`<cols>${ws['!cols'].map((col, idx) => `<col min="${idx + 1}" max="${idx + 1}" width="${col.wch || 14}" customWidth="1"/>`).join('')}</cols>`);
+      }
+
+      parts.push(`<sheetData>`);
+      for (let r = 0; r <= maxR; r++) {
+        const rowChunks = [];
+        for (let c = 0; c <= maxC; c++) {
+          const ref = XLSX.utils.encode_cell({ r, c });
+          const cell = ws[ref];
+          const spec = cellStyles[ref];
+          if (!cell && !spec) continue;
+          const fmtKey = spec && spec.fmt ? spec.fmt : (cell && cell.z === '0.0%' ? 'pct' : (cell && cell.z === '0.00%' ? 'pct2' : (cell && cell.z === '#,##0.##' ? 'num' : 'general')));
+          const xfIdx = reg.getXf(spec && spec.style ? spec.style : 'default', fmtKey);
+          const sAttr = xfIdx ? ` s="${xfIdx}"` : '';
+          if (!cell || cell.v === undefined || cell.v === null || cell.v === '') {
+            rowChunks.push(`<c r="${ref}"${sAttr}/>`);
+          } else if (typeof cell.v === 'number' && Number.isFinite(cell.v)) {
+            rowChunks.push(`<c r="${ref}"${sAttr}><v>${cell.v}</v></c>`);
+          } else if (typeof cell.v === 'boolean') {
+            rowChunks.push(`<c r="${ref}"${sAttr} t="b"><v>${cell.v ? 1 : 0}</v></c>`);
+          } else {
+            rowChunks.push(`<c r="${ref}"${sAttr} t="str"><v>${ooxmlXmlEsc(String(cell.v))}</v></c>`);
+          }
+        }
+        if (rowChunks.length > 0 || rowHeights[r]) {
+          const htAttr = rowHeights[r] ? ` ht="${rowHeights[r]}" customHeight="1"` : '';
+          parts.push(`<row r="${r + 1}"${htAttr}>${rowChunks.join('')}</row>`);
+        }
+      }
+      parts.push(`</sheetData>`);
+
+      if (ws['!autofilter'] && ws['!autofilter'].ref) {
+        parts.push(`<autoFilter ref="${ws['!autofilter'].ref}"/>`);
+      }
+      if (Array.isArray(ws['!merges']) && ws['!merges'].length > 0) {
+        parts.push(`<mergeCells count="${ws['!merges'].length}">${ws['!merges'].map(m => `<mergeCell ref="${XLSX.utils.encode_range(m)}"/>`).join('')}</mergeCells>`);
+      }
+      if (Array.isArray(design.dataBars) && design.dataBars.length > 0) {
+        design.dataBars.forEach((db, idx) => {
+          const cfvoXml = db.pct ? `<cfvo type="num" val="0"/><cfvo type="num" val="1"/>` : `<cfvo type="min"/><cfvo type="max"/>`;
+          parts.push(`<conditionalFormatting sqref="${db.sqref}"><cfRule type="dataBar" priority="${idx + 1}"><dataBar>${cfvoXml}<color rgb="${db.color || 'FF10B981'}"/></dataBar></cfRule></conditionalFormatting>`);
+        });
+      }
+      parts.push(`<pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/>`);
+      if (design.hasDrawing) {
+        parts.push(`<drawing r:id="rId1"/>`);
+      }
+      parts.push(`<ignoredErrors><ignoredError numberStoredAsText="1" sqref="A1:${dimEnd}"/></ignoredErrors></worksheet>`);
+      return parts.join('');
+    }
+
+    function enhanceStyledWorkbookBytes(workbook) {
+      const hasCustomDesign = workbook.SheetNames.some(name => {
+        const ws = workbook.Sheets[name];
+        return ws && (ws['!cellStyles'] || ws['!design']);
+      });
+      if (!hasCustomDesign || !XLSX.CFB) {
+        return new Uint8Array(XLSX.write(workbook, { bookType: 'xlsx', type: 'array', compression: true }));
+      }
+
+      const base64 = XLSX.write(workbook, { bookType: 'xlsx', type: 'base64', compression: true });
+      const pkg = XLSX.CFB.read(base64, { type: 'base64' });
+      const reg = createOoxmlStyleRegistry();
+      const enc = new TextEncoder();
+
+      function setPkgFile(pkgPath, strOrBytes) {
+        const bytes = typeof strOrBytes === 'string' ? enc.encode(strOrBytes) : strOrBytes;
+        const existing = XLSX.CFB.find(pkg, pkgPath);
+        if (existing) {
+          existing.content = bytes;
+          existing.size = bytes.length;
+        } else {
+          XLSX.CFB.utils.cfb_add(pkg, pkgPath, bytes);
+        }
+      }
+
+      const ctEntry = XLSX.CFB.find(pkg, '/[Content_Types].xml');
+      let ctXml = new TextDecoder('utf-8').decode(ctEntry.content);
+      let chartSeq = 0;
+      let drawingSeq = 0;
+
+      workbook.SheetNames.forEach((name, sIdx) => {
+        const ws = workbook.Sheets[name];
+        const design = ws['!design'] || {};
+        const charts = Array.isArray(design.charts) ? design.charts : [];
+        if (charts.length > 0) {
+          drawingSeq++;
+          design.hasDrawing = true;
+          const drawFile = `/xl/drawings/drawing${drawingSeq}.xml`;
+          const drawRelsFile = `/xl/drawings/_rels/drawing${drawingSeq}.xml.rels`;
+          const sheetRelsFile = `/xl/worksheets/_rels/sheet${sIdx + 1}.xml.rels`;
+          const anchors = [];
+          const rels = [];
+          charts.forEach((ch, cIdx) => {
+            chartSeq++;
+            const chartFile = `/xl/charts/chart${chartSeq}.xml`;
+            setPkgFile(chartFile, buildOoxmlChartXml(ch));
+            ctXml = ctXml.replace('</Types>', `<Override PartName="${chartFile}" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/></Types>`);
+            anchors.push(ch.anchor);
+            rels.push(`<Relationship Id="rId${cIdx + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart${chartSeq}.xml"/>`);
+          });
+          setPkgFile(drawFile, buildOoxmlDrawingXml(anchors));
+          setPkgFile(drawRelsFile, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels.join('')}</Relationships>`);
+          setPkgFile(sheetRelsFile, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing${drawingSeq}.xml"/></Relationships>`);
+          ctXml = ctXml.replace('</Types>', `<Override PartName="${drawFile}" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/></Types>`);
+        }
+        setPkgFile(`/xl/worksheets/sheet${sIdx + 1}.xml`, buildStyledWorksheetXml(ws, reg));
+      });
+
+      setPkgFile('/xl/styles.xml', reg.toStylesXml());
+      setPkgFile('/[Content_Types].xml', ctXml);
+      return new Uint8Array(XLSX.CFB.write(pkg, { fileType: 'zip', type: 'array', compression: true }));
+    }
+
     function saveWorkbookCrossPlatform(workbook, filename, format = 'xlsx') {
       const isCsv = String(format).toLowerCase() === 'csv' || String(filename).toLowerCase().endsWith('.csv');
       if (isCsv) {
@@ -9946,28 +10309,88 @@
         const csvText = '\uFEFF' + XLSX.utils.sheet_to_csv(workbook.Sheets[firstSheetName]);
         return saveFileCrossPlatform(csvText, filename, 'text/csv;charset=utf-8');
       }
-      const out = XLSX.write(workbook, { bookType: 'xlsx', type: 'array', compression: true });
-      return saveFileCrossPlatform(new Uint8Array(out), filename, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      const outBytes = enhanceStyledWorkbookBytes(workbook);
+      return saveFileCrossPlatform(outBytes, filename, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     }
 
-    function applySheetLayoutAndFormats(ws, { colWidths = [], freezeRow = 1, autofilterRef = null, numCols = [], pctCols = [], headerRowIdx = 0 } = {}) {
+    function styleStandardDataTable(ws, { colWidths = [], colCount = 1, bannerStyle = 'heroNavy', tabColor = 'FF0F2744', headerRowIdx = 3, firstDataRowIdx = 4, lastDataRowIdx = null, totalRowIdx = null, numCols = [], signedCols = [], pctCols = [], pct2Cols = [], centerCols = [], pillCols = [], barCols = [], dataBars = [], charts = [], autofilterRef = null, freezeRow = 4, rowHeights = {} } = {}) {
       if (!ws || !ws['!ref']) return ws;
+      const range = XLSX.utils.decode_range(ws['!ref']);
+      const maxCol = Math.max(colCount - 1, range.e.c);
+      const endRow = lastDataRowIdx !== null ? lastDataRowIdx : range.e.r;
+
       if (colWidths.length > 0) ws['!cols'] = colWidths.map(w => ({ wch: w }));
       if (autofilterRef) ws['!autofilter'] = { ref: autofilterRef };
-      if (freezeRow > 0) {
-        ws['!views'] = [{ state: 'frozen', ySplit: freezeRow }];
+
+      styleWsRowSpan(ws, 0, 0, maxCol, bannerStyle);
+      styleWsRowSpan(ws, 1, 0, maxCol, 'subBanner');
+      for (let c = 0; c <= maxCol; c++) {
+        setWsCellStyle(ws, headerRowIdx, c, 'tblHeader');
       }
-      const range = XLSX.utils.decode_range(ws['!ref']);
-      for (let r = headerRowIdx + 1; r <= range.e.r; r++) {
-        numCols.forEach(c => {
+
+      const numSet = new Set(numCols);
+      const signedSet = new Set(signedCols);
+      const pctSet = new Set(pctCols);
+      const pct2Set = new Set(pct2Cols);
+      const centerSet = new Set(centerCols);
+      const pillSet = new Set(pillCols);
+      const barSet = new Set(barCols);
+
+      for (let r = firstDataRowIdx; r <= endRow; r++) {
+        const isEven = (r - firstDataRowIdx) % 2 === 0;
+        for (let c = 0; c <= maxCol; c++) {
           const ref = XLSX.utils.encode_cell({ r, c });
-          if (ws[ref] && typeof ws[ref].v === 'number') ws[ref].z = '#,##0.##';
-        });
-        pctCols.forEach(c => {
-          const ref = XLSX.utils.encode_cell({ r, c });
-          if (ws[ref] && typeof ws[ref].v === 'number') ws[ref].z = '0.0%';
-        });
+          const cell = ws[ref];
+          const val = cell ? cell.v : null;
+          let fmt = 'general';
+          let st = isEven ? 'rowEven' : 'rowOdd';
+
+          if (pillSet.has(c)) {
+            st = getStatusPillStyle(val);
+          } else if (barSet.has(c)) {
+            st = isEven ? 'barEven' : 'barOdd';
+          } else if (signedSet.has(c)) {
+            fmt = 'signed';
+            const n = Number(val) || 0;
+            if (n < 0) st = isEven ? 'varNegEven' : 'varNegOdd';
+            else if (n > 0) st = isEven ? 'varPosEven' : 'varPosOdd';
+            else st = isEven ? 'varZeroEven' : 'varZeroOdd';
+          } else if (pct2Set.has(c)) {
+            fmt = 'pct2';
+            st = isEven ? 'rowEvenRight' : 'rowOddRight';
+          } else if (pctSet.has(c)) {
+            fmt = 'pct';
+            st = isEven ? 'rowEvenRight' : 'rowOddRight';
+          } else if (numSet.has(c)) {
+            fmt = 'num';
+            st = isEven ? 'rowEvenRight' : 'rowOddRight';
+          } else if (centerSet.has(c)) {
+            st = isEven ? 'rowEvenCenter' : 'rowOddCenter';
+          }
+          setWsCellStyle(ws, r, c, st, fmt);
+        }
       }
+
+      if (totalRowIdx !== null && totalRowIdx >= 0) {
+        for (let c = 0; c <= maxCol; c++) {
+          let fmt = 'general';
+          let st = 'totalText';
+          if (signedSet.has(c)) { fmt = 'signed'; st = 'totalNum'; }
+          else if (pct2Set.has(c)) { fmt = 'pct2'; st = 'totalNum'; }
+          else if (pctSet.has(c)) { fmt = 'pct'; st = 'totalNum'; }
+          else if (numSet.has(c)) { fmt = 'num'; st = 'totalNum'; }
+          else if (centerSet.has(c) || pillSet.has(c)) { st = 'totalCenter'; }
+          setWsCellStyle(ws, totalRowIdx, c, st, fmt);
+        }
+      }
+
+      const rh = { 0: 32, 1: 21, 2: 10, [headerRowIdx]: 26, ...rowHeights };
+      if (totalRowIdx !== null && totalRowIdx >= 0) rh[totalRowIdx] = 24;
+      for (let r = firstDataRowIdx; r <= endRow; r++) {
+        if (!rh[r]) rh[r] = 20;
+      }
+      ws['!rowHeights'] = rh;
+      ws['!design'] = { tabColor, freezeRow, dataBars, charts, showGridLines: true };
       return ws;
     }
 
@@ -10006,7 +10429,6 @@
         return;
       }
 
-      // Build latest operator fallback lookup by item_id / sku from scan logs
       const latestLogByItem = new Map();
       sessionLogs.forEach(log => {
         const op = log.operator_name || log.counted_by || '';
@@ -10019,7 +10441,7 @@
         }
       });
 
-      // 1. Comprehensive Audit Metrics & Zone Analytics
+      // 1. Audit Metrics & Zone Analytics
       const totalMaster = sessionItems.length;
       let totalBookQty = 0;
       let totalPhysicalQty = 0;
@@ -10094,219 +10516,7 @@
         }
       });
 
-      // Sheet 1: Executive Summary (Structured AOA with Metadata, KPIs & Operator Table)
-      const exportedStamp = new Date().toLocaleString();
-      const summaryAoa = [
-        ['LINA MANUFACTURING — EXECUTIVE STOCK VERIFICATION & AUDIT REPORT'],
-        [`Session: ${session.session_code} | ${session.title || 'Stock Count'} | Generated: ${exportedStamp}`],
-        [],
-        ['SESSION METADATA', 'Details', 'Governance Context'],
-        ['Organization', 'Lina Manufacturing · Stock Verification Cloud', 'Internal Stock Verification Ledger'],
-        ['Session Code', escapeCsvFormula(session.session_code), 'Unique Audit Identifier'],
-        ['Session Title', escapeCsvFormula(session.title || ''), escapeCsvFormula(session.description || 'Warehouse Stock Verification')],
-        ['Audit Status', session.status === 'CLOSED' ? 'CLOSED & LOCKED' : 'ACTIVE VERIFICATION', session.status === 'CLOSED' ? `Locked at ${session.closed_at || 'N/A'} by ${session.closed_by || 'Admin'}` : 'Floor verification open'],
-        ['Count Methodology', (session.count_type || 'BLIND_COUNT').replace(/_/g, ' '), session.count_type === 'BLIND_ALL' ? 'Strict Blind (Hidden from Counters & Executives)' : (session.count_type === 'BLIND_COUNT' ? 'Blind Count (Hidden from Counters)' : 'Open Count')],
-        ['Executive Export Status', session.executive_report_approved ? 'APPROVED' : 'ADMIN ONLY', 'Central Admin governance control'],
-        ['Exported By', `${currentUser.full_name || currentUser.username} (${currentUser.role})`, exportedStamp],
-        [],
-        ['INVENTORY AUDIT KPI SUMMARY', 'Value', 'Rate / Analysis Notes'],
-        ['Total Registered SKUs / Batches', totalMaster, 'Master inventory lines in session'],
-        ['Verified & Counted Items', countedTotal, `${(completionRatio * 100).toFixed(1)}% completion rate`],
-        ['Pending Uncounted Items', uncountedCount, uncountedCount === 0 ? 'All items verified' : 'Requires floor follow-up'],
-        ['Exact Matches (Phys = Book)', matchedCount, `${(accuracyRatio * 100).toFixed(1)}% accuracy among counted SKUs`],
-        ['Total Discrepant Items', discrepancyCount, `${surplusCount} Surplus · ${shortageCount} Shortage · ${unlistedCount} Unlisted`],
-        ['Total Book Stock Units', totalBookQty, 'Expected ERP register quantity'],
-        ['Total Physical Counted Units', totalPhysicalQty, 'Verified floor quantity'],
-        ['Net Inventory Variance Units', netVariance, `${netVariance === 0 ? 'Balanced' : (netVariance > 0 ? 'Net Surplus' : 'Net Shortage')} (${(netVariancePct * 100).toFixed(2)}%)`],
-        ['Absolute Discrepancy Volume', absVarianceUnits, 'Sum of |Physical - Book| across all SKUs'],
-        [],
-        ['OPERATOR ACTIVITY PRODUCTIVITY', 'Scan Entries / Distinct SKUs', 'Units Logged & Last Activity']
-      ];
-      const opEntries = Object.values(operatorMap);
-      if (opEntries.length === 0) {
-        summaryAoa.push(['No Floor Scans Logged', '0 scans', 'No scan log records available for this session']);
-      } else {
-        opEntries.sort((a, b) => b.scans - a.scans).forEach(op => {
-          summaryAoa.push([
-            escapeCsvFormula(op.name),
-            `${op.scans} scans (${op.skus.size} SKUs)`,
-            `${op.totalQty.toLocaleString()} units | Last: ${op.lastEntry ? new Date(op.lastEntry).toLocaleString() : 'N/A'}`
-          ]);
-        });
-      }
-      const wsSummary = XLSX.utils.aoa_to_sheet(summaryAoa);
-      wsSummary['!merges'] = [
-        { s: { r: 0, c: 0 }, e: { r: 0, c: 2 } },
-        { s: { r: 1, c: 0 }, e: { r: 1, c: 2 } }
-      ];
-      applySheetLayoutAndFormats(wsSummary, { colWidths: [36, 32, 48], freezeRow: 0, headerRowIdx: 12, numCols: [1] });
-
-      // Sheet 2: Zone Performance & Accuracy Analysis
-      const zoneRowsAoa = [
-        ['ZONE PERFORMANCE & ACCURACY BREAKDOWN', '', '', '', '', '', '', '', '', '', ''],
-        ['Location / Zone', 'Total SKUs', 'Counted SKUs', 'Pending SKUs', 'Completion %', 'Exact Matches', 'Discrepancies', 'Accuracy %', 'Book Stock Qty', 'Physical Qty', 'Net Variance']
-      ];
-      Array.from(zoneStats.values())
-        .sort((a, b) => b.total - a.total)
-        .forEach(z => {
-          const zPending = z.total - z.counted;
-          const zComp = z.total > 0 ? z.counted / z.total : 0;
-          const zAcc = z.counted > 0 ? z.matched / z.counted : 0;
-          zoneRowsAoa.push([
-            escapeCsvFormula(z.zone),
-            z.total,
-            z.counted,
-            zPending,
-            zComp,
-            z.matched,
-            z.discrepancies,
-            zAcc,
-            z.bookQty,
-            z.physQty,
-            z.physQty - z.bookQty
-          ]);
-        });
-      zoneRowsAoa.push([
-        'TOTAL / OVERALL',
-        totalMaster,
-        countedTotal,
-        uncountedCount,
-        completionRatio,
-        matchedCount,
-        discrepancyCount,
-        accuracyRatio,
-        totalBookQty,
-        totalPhysicalQty,
-        netVariance
-      ]);
-      const wsZones = XLSX.utils.aoa_to_sheet(zoneRowsAoa);
-      wsZones['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 10 } }];
-      applySheetLayoutAndFormats(wsZones, {
-        colWidths: [28, 12, 14, 13, 14, 14, 14, 13, 16, 16, 16],
-        freezeRow: 2,
-        headerRowIdx: 1,
-        autofilterRef: `A2:K${Math.max(2, zoneRowsAoa.length - 1)}`,
-        numCols: [1, 2, 3, 5, 6, 8, 9, 10],
-        pctCols: [4, 7]
-      });
-
-      // Sheet 3: Complete Master Audit
-      const masterAoa = [
-        [`COMPLETE MASTER INVENTORY AUDIT — ${session.session_code} (${totalMaster} items)`],
-        ['Session Code', 'SKU / Item Code', 'Barcode / QR', 'Item Description', 'Zone / Location', 'UOM', 'Batch / Lot No', 'Expiry Date', 'Book Stock', 'Physical Counted', 'Variance Qty', 'Variance %', 'Count Status', 'Last Counted By', 'Entered Timestamp', 'Classification', 'Audit Notes']
-      ];
-      sessionItems.forEach(item => {
-        const sys = parseFloat(item.system_qty) || 0;
-        const count = parseFloat(item.total_counted_qty) || 0;
-        const variance = count - sys;
-        const varPct = sys > 0 ? (variance / sys) : (count > 0 ? 1 : 0);
-        const isCounted = Boolean(item.is_verified || item.last_counted_at || item.last_counted_by || count > 0 || item.is_unlisted);
-        let status = 'UNCOUNTED';
-        if (item.is_unlisted) status = 'UNLISTED FOUND';
-        else if (isCounted) status = variance === 0 ? 'MATCHED' : (variance > 0 ? 'SURPLUS' : 'SHORTAGE');
-        const logInfo = latestLogByItem.get(item.id) || latestLogByItem.get(item.sku);
-        const lastOp = item.last_counted_by || (logInfo && logInfo.op) || (isCounted ? 'Floor Counter' : '—');
-        const lastTsRaw = item.last_counted_at || (logInfo && logInfo.ts) || '';
-        const lastTs = lastTsRaw ? new Date(lastTsRaw).toLocaleString() : (isCounted ? 'Logged' : '—');
-
-        masterAoa.push([
-          escapeCsvFormula(session.session_code),
-          escapeCsvFormula(item.sku),
-          escapeCsvFormula(item.barcode || ''),
-          escapeCsvFormula(item.item_name),
-          escapeCsvFormula(item.zone_location || 'General'),
-          escapeCsvFormula(item.uom || 'PCS'),
-          escapeCsvFormula(item.batch_no || 'N/A'),
-          escapeCsvFormula(item.expiry_date || 'N/A'),
-          sys,
-          count,
-          variance,
-          varPct,
-          status,
-          escapeCsvFormula(lastOp),
-          escapeCsvFormula(lastTs),
-          item.is_unlisted ? 'UNLISTED FLOOR' : 'MASTER SHEET',
-          escapeCsvFormula(item.notes || '')
-        ]);
-      });
-      masterAoa.push([
-        'TOTAL', '', '', `${totalMaster} items`, '', '', '', '',
-        totalBookQty, totalPhysicalQty, netVariance, netVariancePct,
-        `${matchedCount} Matched / ${discrepancyCount} Var`, '', '', '', ''
-      ]);
-      const wsMaster = XLSX.utils.aoa_to_sheet(masterAoa);
-      wsMaster['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 16 } }];
-      applySheetLayoutAndFormats(wsMaster, {
-        colWidths: [18, 20, 18, 36, 22, 9, 16, 14, 15, 16, 15, 12, 16, 22, 22, 16, 28],
-        freezeRow: 2,
-        headerRowIdx: 1,
-        autofilterRef: `A2:Q${Math.max(2, masterAoa.length - 1)}`,
-        numCols: [8, 9, 10],
-        pctCols: [11]
-      });
-
-      // Sheet 4: Discrepancies & Variances (Sorted by highest |Variance|)
-      const varianceItems = sessionItems
-        .filter(item => {
-          const sys = parseFloat(item.system_qty) || 0;
-          const count = parseFloat(item.total_counted_qty) || 0;
-          return item.is_unlisted || (count !== sys && (count > 0 || sys > 0));
-        })
-        .sort((a, b) => {
-          const va = Math.abs((parseFloat(a.total_counted_qty) || 0) - (parseFloat(a.system_qty) || 0));
-          const vb = Math.abs((parseFloat(b.total_counted_qty) || 0) - (parseFloat(b.system_qty) || 0));
-          return vb - va;
-        });
-
-      const varAoa = [
-        [`DISCREPANCIES & VARIANCE ACTION SHEET — ${session.session_code} (${varianceItems.length} items)`],
-        ['SKU / Item Code', 'Item Description', 'Zone / Location', 'Batch / Lot No', 'Expiry Date', 'UOM', 'Book Stock', 'Physical Counted', 'Variance Qty', 'Abs Variance', 'Variance %', 'Category', 'Last Counted By', 'Recommended Action']
-      ];
-      let varBookSum = 0, varPhysSum = 0, varDiffSum = 0, varAbsSum = 0;
-      varianceItems.forEach(item => {
-        const sys = parseFloat(item.system_qty) || 0;
-        const count = parseFloat(item.total_counted_qty) || 0;
-        const variance = count - sys;
-        const absVar = Math.abs(variance);
-        varBookSum += sys; varPhysSum += count; varDiffSum += variance; varAbsSum += absVar;
-        const pct = item.is_unlisted ? 1 : (count === 0 ? -1 : (sys > 0 ? variance / sys : 1));
-        let cat = 'PHYSICAL SHORTAGE';
-        let rem = 'Investigate shortage & recount bin';
-        if (item.is_unlisted) { cat = 'UNLISTED DISCOVERY'; rem = 'Verify SKU & register in ERP'; }
-        else if (count === 0) { cat = 'UNCOUNTED / MISSING'; rem = 'Complete floor physical search'; }
-        else if (variance > 0) { cat = 'PHYSICAL SURPLUS'; rem = 'Verify surplus & reconcile receipts'; }
-        const logInfo = latestLogByItem.get(item.id) || latestLogByItem.get(item.sku);
-        const lastOp = item.last_counted_by || (logInfo && logInfo.op) || (count > 0 ? 'Floor Counter' : '—');
-        varAoa.push([
-          escapeCsvFormula(item.sku),
-          escapeCsvFormula(item.item_name),
-          escapeCsvFormula(item.zone_location || 'General'),
-          escapeCsvFormula(item.batch_no || 'N/A'),
-          escapeCsvFormula(item.expiry_date || 'N/A'),
-          escapeCsvFormula(item.uom || 'PCS'),
-          sys, count, variance, absVar, pct,
-          cat,
-          escapeCsvFormula(lastOp),
-          rem
-        ]);
-      });
-      if (varianceItems.length === 0) {
-        varAoa.push(['ALL MATCHED', 'No discrepancies found in this session', '', '', '', '', 0, 0, 0, 0, 0, 'MATCHED', '—', 'None required']);
-      } else {
-        varAoa.push(['TOTAL', `${varianceItems.length} discrepant lines`, '', '', '', '', varBookSum, varPhysSum, varDiffSum, varAbsSum, '', '', '', '']);
-      }
-      const wsVar = XLSX.utils.aoa_to_sheet(varAoa);
-      wsVar['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 13 } }];
-      applySheetLayoutAndFormats(wsVar, {
-        colWidths: [20, 36, 22, 16, 14, 9, 15, 16, 15, 14, 12, 22, 22, 34],
-        freezeRow: 2,
-        headerRowIdx: 1,
-        autofilterRef: `A2:N${Math.max(2, varAoa.length - 1)}`,
-        numCols: [6, 7, 8, 9],
-        pctCols: [10]
-      });
-
-      // Sheet 5: Pharmaceutical Batch & Shelf-Life Expiry Watch (FEFO Sorted)
+      // Expiry / FEFO Watch buckets precomputed so Executive Summary displays them too
       const today = new Date();
       today.setHours(0, 0, 0, 0);
       const expBuckets = { EXPIRED: 0, CRITICAL: 0, WARNING: 0, HEALTHY: 0, NA: 0 };
@@ -10335,9 +10545,400 @@
         return a.diffDays !== null ? -1 : 1;
       });
 
+      const exportedStamp = new Date().toLocaleString();
+      const sortedZones = Array.from(zoneStats.values()).sort((a, b) => b.total - a.total);
+      const opEntries = Object.values(operatorMap).sort((a, b) => b.scans - a.scans);
+
+      // Sheet 2 First (to reference Top Zones in Sheet 1's Column Chart safely)
+      // Zone Performance Sheet Layout:
+      // Row 0: Hero Banner | Row 1: Sub Banner | Row 2: Spacer | Row 3: Header | Row 4..end: Data | Total row
+      const zoneRowsAoa = [
+        [`ZONE PERFORMANCE, COMPLETION & ACCURACY — ${session.session_code}`, '', '', '', '', '', '', '', '', '', '', '', ''],
+        [`Location-by-location reconciliation (${sortedZones.length} Zones · ${totalMaster} SKUs) | Generated: ${exportedStamp}`, '', '', '', '', '', '', '', '', '', '', '', ''],
+        [],
+        ['Location / Zone', 'Total SKUs', 'Counted SKUs', 'Pending SKUs', 'Completion %', 'Visual Completion', 'Exact Matches', 'Discrepancies', 'Accuracy %', 'Book Stock Qty', 'Physical Qty', 'Net Variance', 'Zone Health']
+      ];
+      sortedZones.forEach(z => {
+        const zPending = z.total - z.counted;
+        const zComp = z.total > 0 ? z.counted / z.total : 0;
+        const zAcc = z.counted > 0 ? z.matched / z.counted : 0;
+        const zVar = z.physQty - z.bookQty;
+        let zHealth = 'IN PROGRESS';
+        if (zPending === 0 && z.discrepancies === 0) zHealth = 'COMPLETE';
+        else if (z.discrepancies > 0 && zAcc < 0.85) zHealth = 'VARIANCE ALERT';
+        else if (zAcc >= 0.95 && z.counted > 0) zHealth = 'HIGH ACCURACY';
+        zoneRowsAoa.push([
+          escapeCsvFormula(z.zone),
+          z.total, z.counted, zPending, zComp,
+          buildExcelVisualBar(zComp, 10),
+          z.matched, z.discrepancies, zAcc,
+          z.bookQty, z.physQty, zVar, zHealth
+        ]);
+      });
+      const zTotalRowIdx = zoneRowsAoa.length;
+      zoneRowsAoa.push([
+        'TOTAL / OVERALL',
+        totalMaster, countedTotal, uncountedCount, completionRatio,
+        buildExcelVisualBar(completionRatio, 10),
+        matchedCount, discrepancyCount, accuracyRatio,
+        totalBookQty, totalPhysicalQty, netVariance,
+        discrepancyCount === 0 ? 'ALL CLEAR' : 'REVIEW NEEDED'
+      ]);
+
+      const wsZones = XLSX.utils.aoa_to_sheet(zoneRowsAoa);
+      wsZones['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 12 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 12 } }];
+      const zoneChartLimit = Math.min(10, sortedZones.length);
+      const zoneChartEndExcelRow = 4 + zoneChartLimit;
+      const zoneCharts = sortedZones.length > 0 ? [{
+        anchor: { c1: 0, r1: zTotalRowIdx + 2, c2: 13, r2: zTotalRowIdx + 19 },
+        type: 'bar',
+        title: `Zone Stock Comparison — Book vs Physical (${session.session_code})`,
+        categoriesRef: `'Zone Performance'!$A$5:$A$${zoneChartEndExcelRow}`,
+        catVals: sortedZones.slice(0, zoneChartLimit).map(z => z.zone),
+        series: [
+          { name: 'Book Stock Qty', ref: `'Zone Performance'!$J$5:$J$${zoneChartEndExcelRow}`, vals: sortedZones.slice(0, zoneChartLimit).map(z => z.bookQty), color: '1D4ED8' },
+          { name: 'Physical Counted', ref: `'Zone Performance'!$K$5:$K$${zoneChartEndExcelRow}`, vals: sortedZones.slice(0, zoneChartLimit).map(z => z.physQty), color: '10B981' }
+        ]
+      }] : [];
+      styleStandardDataTable(wsZones, {
+        colWidths: [28, 12, 13, 12, 13, 19, 13, 13, 12, 15, 15, 14, 17],
+        colCount: 13,
+        bannerStyle: 'heroNavy',
+        tabColor: 'FF1D4ED8',
+        headerRowIdx: 3,
+        firstDataRowIdx: 4,
+        lastDataRowIdx: Math.max(3, zTotalRowIdx - 1),
+        totalRowIdx: zTotalRowIdx,
+        numCols: [1, 2, 3, 6, 7, 9, 10],
+        signedCols: [11],
+        pctCols: [4, 8],
+        barCols: [5],
+        pillCols: [12],
+        autofilterRef: `A4:M${Math.max(4, zTotalRowIdx)}`,
+        freezeRow: 4,
+        dataBars: sortedZones.length > 0 ? [
+          { sqref: `E5:E${zTotalRowIdx}`, pct: true, color: 'FF0EA5E9' },
+          { sqref: `I5:I${zTotalRowIdx}`, pct: true, color: 'FF10B981' }
+        ] : [],
+        charts: zoneCharts
+      });
+
+      // Sheet 1: Executive Summary Dashboard (KPI Cards + Tables + 2 Embedded Native Charts)
+      const countModeLabel = (session.count_type || 'BLIND_COUNT').replace(/_/g, ' ');
+      const statusBadge = session.status === 'CLOSED' ? 'CLOSED & LOCKED' : 'ACTIVE VERIFICATION';
+      const statusBreakRows = [
+        ['Matched Exact', matchedCount, totalMaster > 0 ? matchedCount / totalMaster : 0, buildExcelVisualBar(totalMaster > 0 ? matchedCount / totalMaster : 0, 10)],
+        ['Physical Surplus', surplusCount, totalMaster > 0 ? surplusCount / totalMaster : 0, buildExcelVisualBar(totalMaster > 0 ? surplusCount / totalMaster : 0, 10)],
+        ['Physical Shortage', shortageCount, totalMaster > 0 ? shortageCount / totalMaster : 0, buildExcelVisualBar(totalMaster > 0 ? shortageCount / totalMaster : 0, 10)],
+        ['Unlisted Found', unlistedCount, totalMaster > 0 ? unlistedCount / totalMaster : 0, buildExcelVisualBar(totalMaster > 0 ? unlistedCount / totalMaster : 0, 10)],
+        ['Pending Uncounted', uncountedCount, totalMaster > 0 ? uncountedCount / totalMaster : 0, buildExcelVisualBar(totalMaster > 0 ? uncountedCount / totalMaster : 0, 10)]
+      ];
+      const summaryAoa = [
+        [`LINA MANUFACTURING — EXECUTIVE STOCK VERIFICATION & AUDIT REPORT`, '', '', '', '', '', '', ''],
+        [`Session: ${session.session_code}  |  ${session.title || 'Stock Count'}  |  Prepared by: ${currentUser.full_name || currentUser.username} (${currentUser.role})  |  ${exportedStamp}`, '', '', '', '', '', '', ''],
+        [],
+        ['COMPLETION RATE', '', 'MATCH ACCURACY RATE', '', 'DISCREPANCIES DETECTED', '', 'NET INVENTORY VARIANCE', ''],
+        [completionRatio, '', accuracyRatio, '', discrepancyCount, '', netVariance, ''],
+        [`${countedTotal} of ${totalMaster} SKUs verified`, '', `${matchedCount} exact matches · ${uncountedCount} pending`, '', `${surplusCount} Surplus · ${shortageCount} Short · ${unlistedCount} Unlisted`, '', `Book: ${totalBookQty.toLocaleString()} | Phys: ${totalPhysicalQty.toLocaleString()}`, ''],
+        [buildExcelVisualBar(completionRatio, 10), '', buildExcelVisualBar(accuracyRatio, 10), '', discrepancyCount === 0 ? 'ALL CLEAR' : 'AUDIT REVIEW NEEDED', '', `${netVariance >= 0 ? '+' : ''}${(netVariancePct * 100).toFixed(2)}% Net Drift (|Var| ${absVarianceUnits.toLocaleString()})`, ''],
+        [],
+        ['SESSION & GOVERNANCE PROFILE', '', '', '', 'VERIFICATION STATUS BREAKDOWN', '', '', ''],
+        ['Parameter', 'Value / Identifier', 'Governance Context', 'Control Status', 'Status Category', 'SKU Count', 'Share %', 'Visual Mix'],
+        ['Session Code', escapeCsvFormula(session.session_code), 'Unique Stocktake Ledger ID', statusBadge, ...statusBreakRows[0]],
+        ['Session Title', escapeCsvFormula(session.title || 'Stock Verification'), escapeCsvFormula(session.description || 'Central Warehouse Count'), 'MASTER SHEET', ...statusBreakRows[1]],
+        ['Count Mode', countModeLabel, session.count_type === 'BLIND_ALL' ? 'Hidden from Counters & Execs' : 'Blind Count Protocol', 'BLIND', ...statusBreakRows[2]],
+        ['Executive Export', session.executive_report_approved ? 'APPROVED FOR EXEC' : 'ADMIN ONLY ACCESS', 'Central Admin Governance Gate', session.executive_report_approved ? 'APPROVED' : 'ADMIN ONLY', ...statusBreakRows[3]],
+        ['Book Stock Total', totalBookQty, 'Expected ERP Register Balance', 'VERIFIED', ...statusBreakRows[4]],
+        ['Physical Total', totalPhysicalQty, 'Verified Warehouse Floor Balance', 'ACTIVE', 'TOTAL REGISTERED SKUs', totalMaster, totalMaster > 0 ? 1 : 0, buildExcelVisualBar(completionRatio, 10)],
+        [],
+        ['OPERATOR ACTIVITY PRODUCTIVITY (Top Scanners)', '', '', '', 'SHELF-LIFE & BATCH FEFO COMPLIANCE', '', '', '']
+      ];
+      // Rows 18..34 reserved cleanly for the 2 side-by-side Native Charts! First place Operator & FEFO tables starting Row 36!
+      while (summaryAoa.length < 35) summaryAoa.push([]);
+      // Wait — place Operator & FEFO Section Header right above Row 36 cleanly instead of row 17!
+      summaryAoa[17] = []; // Clean chart canvas spacing Row 18..34
+      summaryAoa[34] = [];
+      summaryAoa[35] = ['OPERATOR ACTIVITY PRODUCTIVITY', '', '', '', 'SHELF-LIFE / FEFO EXPIRY SUMMARY', '', '', ''];
+      summaryAoa[36] = ['Operator Name', 'Scan Entries', 'Units Logged', 'Last Activity', 'FEFO Risk Bucket', 'Batch Count', 'Share %', 'Compliance Status'];
+
+      const fefoSummaryRows = [
+        ['EXPIRED (QUARANTINE)', expBuckets.EXPIRED, totalMaster > 0 ? expBuckets.EXPIRED / totalMaster : 0, expBuckets.EXPIRED > 0 ? 'QUARANTINE HOLD' : 'CLEAR'],
+        ['CRITICAL (<=30d EXPEDITE)', expBuckets.CRITICAL, totalMaster > 0 ? expBuckets.CRITICAL / totalMaster : 0, expBuckets.CRITICAL > 0 ? 'EXPEDITE DISPATCH' : 'CLEAR'],
+        ['WARNING (31-90d MONITOR)', expBuckets.WARNING, totalMaster > 0 ? expBuckets.WARNING / totalMaster : 0, expBuckets.WARNING > 0 ? 'MONITOR STOCK' : 'CLEAR'],
+        ['HEALTHY (>90d)', expBuckets.HEALTHY, totalMaster > 0 ? expBuckets.HEALTHY / totalMaster : 0, 'HEALTHY'],
+        ['NO EXPIRY / N/A', expBuckets.NA, totalMaster > 0 ? expBuckets.NA / totalMaster : 0, 'NON-EXPIRING']
+      ];
+
+      const opDisplayRows = opEntries.length > 0 ? opEntries.slice(0, 12) : [{ name: 'No Floor Scans Logged', scans: 0, totalQty: 0, lastEntry: '' }];
+      const bottomRowsCount = Math.max(opDisplayRows.length, fefoSummaryRows.length);
+      for (let idx = 0; idx < bottomRowsCount; idx++) {
+        const op = opDisplayRows[idx];
+        const fefo = fefoSummaryRows[idx];
+        summaryAoa.push([
+          op ? escapeCsvFormula(op.name) : '',
+          op ? `${op.scans} scans${op.skus ? ` (${op.skus.size} SKUs)` : ''}` : '',
+          op ? op.totalQty : '',
+          op ? (op.lastEntry ? new Date(op.lastEntry).toLocaleString() : 'N/A') : '',
+          fefo ? fefo[0] : '',
+          fefo ? fefo[1] : '',
+          fefo ? fefo[2] : '',
+          fefo ? fefo[3] : ''
+        ]);
+      }
+
+      const wsSummary = XLSX.utils.aoa_to_sheet(summaryAoa);
+      wsSummary['!cols'] = [{ wch: 24 }, { wch: 24 }, { wch: 28 }, { wch: 22 }, { wch: 26 }, { wch: 15 }, { wch: 13 }, { wch: 22 }];
+      wsSummary['!merges'] = [
+        { s: { r: 0, c: 0 }, e: { r: 0, c: 7 } },
+        { s: { r: 1, c: 0 }, e: { r: 1, c: 7 } },
+        // 4 KPI Cards
+        { s: { r: 3, c: 0 }, e: { r: 3, c: 1 } }, { s: { r: 4, c: 0 }, e: { r: 4, c: 1 } }, { s: { r: 5, c: 0 }, e: { r: 5, c: 1 } }, { s: { r: 6, c: 0 }, e: { r: 6, c: 1 } },
+        { s: { r: 3, c: 2 }, e: { r: 3, c: 3 } }, { s: { r: 4, c: 2 }, e: { r: 4, c: 3 } }, { s: { r: 5, c: 2 }, e: { r: 5, c: 3 } }, { s: { r: 6, c: 2 }, e: { r: 6, c: 3 } },
+        { s: { r: 3, c: 4 }, e: { r: 3, c: 5 } }, { s: { r: 4, c: 4 }, e: { r: 4, c: 5 } }, { s: { r: 5, c: 4 }, e: { r: 5, c: 5 } }, { s: { r: 6, c: 4 }, e: { r: 6, c: 5 } },
+        { s: { r: 3, c: 6 }, e: { r: 3, c: 7 } }, { s: { r: 4, c: 6 }, e: { r: 4, c: 7 } }, { s: { r: 5, c: 6 }, e: { r: 5, c: 7 } }, { s: { r: 6, c: 6 }, e: { r: 6, c: 7 } },
+        // Section Bars
+        { s: { r: 8, c: 0 }, e: { r: 8, c: 3 } }, { s: { r: 8, c: 4 }, e: { r: 8, c: 7 } },
+        { s: { r: 35, c: 0 }, e: { r: 35, c: 3 } }, { s: { r: 35, c: 4 }, e: { r: 35, c: 7 } }
+      ];
+
+      styleWsRowSpan(wsSummary, 0, 0, 7, 'heroNavy');
+      styleWsRowSpan(wsSummary, 1, 0, 7, 'subBanner');
+      const kpiStyles = [
+        { valStyle: completionRatio >= 0.9 ? 'kpiValGood' : (completionRatio >= 0.5 ? 'kpiVal' : 'kpiValWarn'), fmt: 'pct' },
+        { valStyle: accuracyRatio >= 0.95 ? 'kpiValGood' : (accuracyRatio >= 0.8 ? 'kpiValWarn' : 'kpiValBad'), fmt: 'pct' },
+        { valStyle: discrepancyCount === 0 ? 'kpiValGood' : 'kpiValWarn', fmt: 'int' },
+        { valStyle: netVariance === 0 ? 'kpiValGood' : (netVariance < 0 ? 'kpiValBad' : 'kpiValWarn'), fmt: 'signed' }
+      ];
+      kpiStyles.forEach((ks, idx) => {
+        styleWsRowSpan(wsSummary, 3, idx * 2, idx * 2 + 1, 'kpiLabel');
+        styleWsRowSpan(wsSummary, 4, idx * 2, idx * 2 + 1, ks.valStyle, ks.fmt);
+        styleWsRowSpan(wsSummary, 5, idx * 2, idx * 2 + 1, 'kpiSub');
+        styleWsRowSpan(wsSummary, 6, idx * 2, idx * 2 + 1, 'kpiBar');
+      });
+
+      styleWsRowSpan(wsSummary, 8, 0, 7, 'sectionBar');
+      styleWsRowSpan(wsSummary, 9, 0, 7, 'tblHeader');
+      for (let r = 10; r <= 15; r++) {
+        const isEven = r % 2 === 0;
+        const z = isEven ? 'rowEven' : 'rowOdd';
+        const zr = isEven ? 'rowEvenRight' : 'rowOddRight';
+        setWsCellStyle(wsSummary, r, 0, 'profLabel');
+        setWsCellStyle(wsSummary, r, 1, r >= 14 ? zr : z, r >= 14 ? 'num' : 'general');
+        setWsCellStyle(wsSummary, r, 2, z);
+        setWsCellStyle(wsSummary, r, 3, getStatusPillStyle(summaryAoa[r][3]));
+
+        if (r === 15) {
+          setWsCellStyle(wsSummary, r, 4, 'totalText');
+          setWsCellStyle(wsSummary, r, 5, 'totalNum', 'int');
+          setWsCellStyle(wsSummary, r, 6, 'totalNum', 'pct');
+          setWsCellStyle(wsSummary, r, 7, 'totalCenter');
+        } else {
+          setWsCellStyle(wsSummary, r, 4, getStatusPillStyle(summaryAoa[r][4]));
+          setWsCellStyle(wsSummary, r, 5, zr, 'int');
+          setWsCellStyle(wsSummary, r, 6, zr, 'pct');
+          setWsCellStyle(wsSummary, r, 7, isEven ? 'barEven' : 'barOdd');
+        }
+      }
+
+      styleWsRowSpan(wsSummary, 35, 0, 7, 'sectionBar');
+      styleWsRowSpan(wsSummary, 36, 0, 7, 'tblHeader');
+      for (let idx = 0; idx < bottomRowsCount; idx++) {
+        const r = 37 + idx;
+        const isEven = r % 2 === 0;
+        const z = isEven ? 'rowEven' : 'rowOdd';
+        const zr = isEven ? 'rowEvenRight' : 'rowOddRight';
+        const zc = isEven ? 'rowEvenCenter' : 'rowOddCenter';
+        setWsCellStyle(wsSummary, r, 0, z);
+        setWsCellStyle(wsSummary, r, 1, zc);
+        setWsCellStyle(wsSummary, r, 2, zr, 'num');
+        setWsCellStyle(wsSummary, r, 3, zc);
+        setWsCellStyle(wsSummary, r, 4, summaryAoa[r][4] ? getStatusPillStyle(summaryAoa[r][4]) : z);
+        setWsCellStyle(wsSummary, r, 5, zr, 'int');
+        setWsCellStyle(wsSummary, r, 6, zr, 'pct');
+        setWsCellStyle(wsSummary, r, 7, summaryAoa[r][7] ? (summaryAoa[r][7] === 'CLEAR' || summaryAoa[r][7] === 'HEALTHY' ? 'pillGood' : getStatusPillStyle(summaryAoa[r][4])) : z);
+      }
+
+      wsSummary['!rowHeights'] = { 0: 34, 1: 22, 2: 10, 3: 20, 4: 30, 5: 19, 6: 20, 7: 10, 8: 24, 9: 24, 10: 21, 11: 21, 12: 21, 13: 21, 14: 21, 15: 23, 35: 24, 36: 24 };
+      const sumCharts = [
+        {
+          anchor: { c1: 0, r1: 17, c2: 4, r2: 34 },
+          type: 'doughnut',
+          title: 'Verification Status Distribution (SKUs)',
+          categoriesRef: "'Executive Summary'!$E$11:$E$15",
+          catVals: statusBreakRows.map(x => x[0]),
+          series: [{ name: 'SKU Count', ref: "'Executive Summary'!$F$11:$F$15", vals: statusBreakRows.map(x => x[1]), colors: ['10B981', 'F59E0B', 'EF4444', '3B82F6', '94A3B8'] }]
+        }
+      ];
+      if (sortedZones.length > 0) {
+        const zLim = Math.min(8, sortedZones.length);
+        sumCharts.push({
+          anchor: { c1: 4, r1: 17, c2: 8, r2: 34 },
+          type: 'bar',
+          title: `Top ${zLim} Zones — Book vs Physical Qty`,
+          categoriesRef: `'Zone Performance'!$A$5:$A$${4 + zLim}`,
+          catVals: sortedZones.slice(0, zLim).map(z => z.zone),
+          series: [
+            { name: 'Book Stock', ref: `'Zone Performance'!$J$5:$J$${4 + zLim}`, vals: sortedZones.slice(0, zLim).map(z => z.bookQty), color: '1D4ED8' },
+            { name: 'Physical Qty', ref: `'Zone Performance'!$K$5:$K$${4 + zLim}`, vals: sortedZones.slice(0, zLim).map(z => z.physQty), color: '10B981' }
+          ]
+        });
+      }
+      wsSummary['!design'] = {
+        tabColor: 'FF0F2744',
+        freezeRow: 2,
+        minMaxRow: Math.max(37 + bottomRowsCount, 35),
+        minMaxCol: 7,
+        dataBars: [
+          { sqref: 'G11:G15', pct: true, color: 'FF0EA5E9' },
+          { sqref: 'G38:G42', pct: true, color: 'FFF59E0B' }
+        ],
+        charts: sumCharts
+      };
+
+      // Sheet 3: Complete Master Audit
+      const masterAoa = [
+        [`COMPLETE MASTER INVENTORY AUDIT LEDGER — ${session.session_code} (${totalMaster} SKUs)`, '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', ''],
+        [`Matched: ${matchedCount} | Surplus: ${surplusCount} | Shortage: ${shortageCount} | Unlisted: ${unlistedCount} | Pending: ${uncountedCount} | Generated: ${exportedStamp}`, '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', ''],
+        [],
+        ['Session Code', 'SKU / Item Code', 'Barcode / QR', 'Item Description', 'Zone / Location', 'UOM', 'Batch / Lot No', 'Expiry Date', 'Book Stock', 'Physical Counted', 'Variance Qty', 'Variance %', 'Count Status', 'Last Counted By', 'Entered Timestamp', 'Classification', 'Audit Notes']
+      ];
+      sessionItems.forEach(item => {
+        const sys = parseFloat(item.system_qty) || 0;
+        const count = parseFloat(item.total_counted_qty) || 0;
+        const variance = count - sys;
+        const varPct = sys > 0 ? (variance / sys) : (count > 0 ? 1 : 0);
+        const isCounted = Boolean(item.is_verified || item.last_counted_at || item.last_counted_by || count > 0 || item.is_unlisted);
+        let status = 'UNCOUNTED';
+        if (item.is_unlisted) status = 'UNLISTED FOUND';
+        else if (isCounted) status = variance === 0 ? 'MATCHED' : (variance > 0 ? 'SURPLUS' : 'SHORTAGE');
+        const logInfo = latestLogByItem.get(item.id) || latestLogByItem.get(item.sku);
+        const lastOp = item.last_counted_by || (logInfo && logInfo.op) || (isCounted ? 'Floor Counter' : '—');
+        const lastTsRaw = item.last_counted_at || (logInfo && logInfo.ts) || '';
+        const lastTs = lastTsRaw ? new Date(lastTsRaw).toLocaleString() : (isCounted ? 'Logged' : '—');
+
+        masterAoa.push([
+          escapeCsvFormula(session.session_code),
+          escapeCsvFormula(item.sku),
+          escapeCsvFormula(item.barcode || ''),
+          escapeCsvFormula(item.item_name),
+          escapeCsvFormula(item.zone_location || 'General'),
+          escapeCsvFormula(item.uom || 'PCS'),
+          escapeCsvFormula(item.batch_no || 'N/A'),
+          escapeCsvFormula(item.expiry_date || 'N/A'),
+          sys, count, variance, varPct, status,
+          escapeCsvFormula(lastOp),
+          escapeCsvFormula(lastTs),
+          item.is_unlisted ? 'UNLISTED FLOOR' : 'MASTER SHEET',
+          escapeCsvFormula(item.notes || '')
+        ]);
+      });
+      const mTotalRowIdx = masterAoa.length;
+      masterAoa.push([
+        'TOTAL', '', '', `${totalMaster} SKUs`, '', '', '', '',
+        totalBookQty, totalPhysicalQty, netVariance, netVariancePct,
+        `${matchedCount} Match / ${discrepancyCount} Var`, '', '', '', ''
+      ]);
+      const wsMaster = XLSX.utils.aoa_to_sheet(masterAoa);
+      wsMaster['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 16 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 16 } }];
+      styleStandardDataTable(wsMaster, {
+        colWidths: [18, 19, 17, 36, 22, 9, 16, 13, 14, 15, 14, 12, 17, 22, 21, 16, 28],
+        colCount: 17,
+        bannerStyle: 'heroTeal',
+        tabColor: 'FF0F766E',
+        headerRowIdx: 3,
+        firstDataRowIdx: 4,
+        lastDataRowIdx: mTotalRowIdx - 1,
+        totalRowIdx: mTotalRowIdx,
+        numCols: [8, 9],
+        signedCols: [10],
+        pct2Cols: [11],
+        centerCols: [5, 7],
+        pillCols: [12, 15],
+        autofilterRef: `A4:Q${mTotalRowIdx}`,
+        freezeRow: 4
+      });
+
+      // Sheet 4: Discrepancies & Variances
+      const varianceItems = sessionItems
+        .filter(item => {
+          const sys = parseFloat(item.system_qty) || 0;
+          const count = parseFloat(item.total_counted_qty) || 0;
+          return item.is_unlisted || (count !== sys && (count > 0 || sys > 0));
+        })
+        .sort((a, b) => {
+          const va = Math.abs((parseFloat(a.total_counted_qty) || 0) - (parseFloat(a.system_qty) || 0));
+          const vb = Math.abs((parseFloat(b.total_counted_qty) || 0) - (parseFloat(b.system_qty) || 0));
+          return vb - va;
+        });
+
+      const varAoa = [
+        [`DISCREPANCIES & VARIANCE ACTION SHEET — ${session.session_code} (${varianceItems.length} Discrepant Lines)`, '', '', '', '', '', '', '', '', '', '', '', '', '', ''],
+        [`Ranked by largest absolute unit discrepancy | Surplus: ${surplusCount} · Shortage: ${shortageCount} · Unlisted: ${unlistedCount} | Generated: ${exportedStamp}`, '', '', '', '', '', '', '', '', '', '', '', '', '', ''],
+        [],
+        ['SKU / Item Code', 'Item Description', 'Zone / Location', 'Batch / Lot No', 'Expiry Date', 'UOM', 'Book Stock', 'Physical Counted', 'Variance Qty', 'Abs Variance', 'Variance %', 'Severity', 'Category', 'Last Counted By', 'Recommended Action']
+      ];
+      let varBookSum = 0, varPhysSum = 0, varDiffSum = 0, varAbsSum = 0;
+      varianceItems.forEach(item => {
+        const sys = parseFloat(item.system_qty) || 0;
+        const count = parseFloat(item.total_counted_qty) || 0;
+        const variance = count - sys;
+        const absVar = Math.abs(variance);
+        varBookSum += sys; varPhysSum += count; varDiffSum += variance; varAbsSum += absVar;
+        const pct = item.is_unlisted ? 1 : (count === 0 ? -1 : (sys > 0 ? variance / sys : 1));
+        const severity = item.is_unlisted ? 'UNLISTED' : (Math.abs(pct) >= 0.25 || absVar >= 50 ? 'HIGH' : (Math.abs(pct) >= 0.05 ? 'MEDIUM' : 'LOW'));
+        let cat = 'PHYSICAL SHORTAGE';
+        let rem = 'Investigate shortage & recount bin';
+        if (item.is_unlisted) { cat = 'UNLISTED DISCOVERY'; rem = 'Verify SKU & register in ERP'; }
+        else if (count === 0) { cat = 'UNCOUNTED / MISSING'; rem = 'Complete floor physical search'; }
+        else if (variance > 0) { cat = 'PHYSICAL SURPLUS'; rem = 'Verify surplus & reconcile receipts'; }
+        const logInfo = latestLogByItem.get(item.id) || latestLogByItem.get(item.sku);
+        const lastOp = item.last_counted_by || (logInfo && logInfo.op) || (count > 0 ? 'Floor Counter' : '—');
+        varAoa.push([
+          escapeCsvFormula(item.sku),
+          escapeCsvFormula(item.item_name),
+          escapeCsvFormula(item.zone_location || 'General'),
+          escapeCsvFormula(item.batch_no || 'N/A'),
+          escapeCsvFormula(item.expiry_date || 'N/A'),
+          escapeCsvFormula(item.uom || 'PCS'),
+          sys, count, variance, absVar, pct, severity, cat,
+          escapeCsvFormula(lastOp),
+          rem
+        ]);
+      });
+      if (varianceItems.length === 0) {
+        varAoa.push(['ALL MATCHED', 'No discrepancies found in this session', '', '', '', '', 0, 0, 0, 0, 0, 'LOW', 'MATCHED', '—', 'None required']);
+      }
+      const vTotalRowIdx = varAoa.length;
+      varAoa.push(['TOTAL', `${varianceItems.length} discrepant lines`, '', '', '', '', varBookSum, varPhysSum, varDiffSum, varAbsSum, varBookSum > 0 ? varDiffSum / varBookSum : 0, '', '', '', '']);
+      const wsVar = XLSX.utils.aoa_to_sheet(varAoa);
+      wsVar['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 14 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 14 } }];
+      styleStandardDataTable(wsVar, {
+        colWidths: [19, 36, 22, 16, 13, 9, 14, 15, 14, 14, 12, 13, 21, 21, 34],
+        colCount: 15,
+        bannerStyle: 'heroCrimson',
+        tabColor: 'FFDC2626',
+        headerRowIdx: 3,
+        firstDataRowIdx: 4,
+        lastDataRowIdx: vTotalRowIdx - 1,
+        totalRowIdx: vTotalRowIdx,
+        numCols: [6, 7, 9],
+        signedCols: [8],
+        pct2Cols: [10],
+        centerCols: [4, 5],
+        pillCols: [11, 12],
+        autofilterRef: `A4:O${vTotalRowIdx}`,
+        freezeRow: 4,
+        dataBars: varianceItems.length > 0 ? [{ sqref: `J5:J${vTotalRowIdx}`, pct: false, color: 'FFEF4444' }] : []
+      });
+
+      // Sheet 5: Batch & Expiry Watch
       const expAoa = [
-        [`BATCH & SHELF-LIFE FEFO WATCH — ${session.session_code} | Expired: ${expBuckets.EXPIRED} · Critical: ${expBuckets.CRITICAL} · Warning: ${expBuckets.WARNING} · Healthy: ${expBuckets.HEALTHY}`],
-        ['SKU / Item Code', 'Item Description', 'Batch / Lot No', 'Expiry Date', 'Days Left', 'Risk Bucket', 'Zone / Location', 'Book Stock', 'Physical Counted', 'Variance Qty']
+        [`PHARMACEUTICAL BATCH & SHELF-LIFE FEFO WATCH — ${session.session_code}`, '', '', '', '', '', '', '', '', ''],
+        [`FEFO Sorted (Earliest Expiry First) | Generated: ${exportedStamp}`, '', '', '', '', '', '', '', '', ''],
+        [],
+        ['EXPIRED (QUARANTINE)', expBuckets.EXPIRED, 'CRITICAL (<=30d)', expBuckets.CRITICAL, 'WARNING (31-90d)', expBuckets.WARNING, 'HEALTHY (>90d)', expBuckets.HEALTHY, 'NO EXPIRY', expBuckets.NA],
+        [],
+        ['SKU / Item Code', 'Item Description', 'Batch / Lot No', 'Expiry Date', 'Days Left', 'FEFO Risk Bucket', 'Zone / Location', 'Book Stock', 'Physical Counted', 'Variance Qty']
       ];
       expItemsMapped.forEach(({ item, sys, count, diffDays, bucket }) => {
         expAoa.push([
@@ -10352,18 +10953,41 @@
         ]);
       });
       const wsExpiry = XLSX.utils.aoa_to_sheet(expAoa);
-      wsExpiry['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 9 } }];
-      applySheetLayoutAndFormats(wsExpiry, {
-        colWidths: [20, 36, 16, 14, 12, 26, 22, 15, 16, 15],
-        freezeRow: 2,
-        headerRowIdx: 1,
-        autofilterRef: `A2:J${Math.max(2, expAoa.length)}`,
-        numCols: [4, 7, 8, 9]
+      wsExpiry['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 9 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 9 } }];
+      styleStandardDataTable(wsExpiry, {
+        colWidths: [20, 36, 17, 14, 12, 26, 22, 14, 15, 14],
+        colCount: 10,
+        bannerStyle: 'heroAmber',
+        tabColor: 'FFD97706',
+        headerRowIdx: 5,
+        firstDataRowIdx: 6,
+        lastDataRowIdx: expAoa.length - 1,
+        totalRowIdx: null,
+        numCols: [4, 7, 8],
+        signedCols: [9],
+        centerCols: [3, 4],
+        pillCols: [5],
+        autofilterRef: `A6:J${Math.max(6, expAoa.length)}`,
+        freezeRow: 6,
+        rowHeights: { 0: 32, 1: 21, 2: 10, 3: 24, 4: 10, 5: 26 }
+      });
+      // Color-code the top expiry status summary pills on row index 3
+      [
+        { cLabel: 0, cVal: 1, st: 'pillBad' },
+        { cLabel: 2, cVal: 3, st: 'pillWarn' },
+        { cLabel: 4, cVal: 5, st: 'pillWarn' },
+        { cLabel: 6, cVal: 7, st: 'pillGood' },
+        { cLabel: 8, cVal: 9, st: 'pillMuted' }
+      ].forEach(p => {
+        setWsCellStyle(wsExpiry, 3, p.cLabel, p.st);
+        setWsCellStyle(wsExpiry, 3, p.cVal, p.st, 'int');
       });
 
       // Sheet 6: Operator Scan Logs
       const logsAoa = [
-        [`OPERATOR SCAN TRANSACTION LOGS — ${session.session_code} (${sessionLogs.length} scans)`],
+        [`OPERATOR SCAN TRANSACTION LOGS — ${session.session_code} (${sessionLogs.length} scans)`, '', '', '', '', '', '', '', '', '', ''],
+        [`Chronological audit trail of floor verification entries | Generated: ${exportedStamp}`, '', '', '', '', '', '', '', '', '', ''],
+        [],
         ['Log ID', 'Timestamp', 'Operator Name', 'Action', 'SKU / Item Code', 'Item Description', 'Batch / Lot', 'Zone / Location', 'Qty Logged', 'New Total', 'Session Code']
       ];
       sessionLogs.forEach((log, idx) => {
@@ -10383,16 +11007,24 @@
         ]);
       });
       if (sessionLogs.length === 0) {
-        logsAoa.push(['—', '—', 'No scan entries logged yet', '', '', '', '', '', 0, '—', session.session_code]);
+        logsAoa.push(['—', '—', 'No scan entries logged yet', 'NO_LOGS', '', '', '', '', 0, '—', session.session_code]);
       }
       const wsLogs = XLSX.utils.aoa_to_sheet(logsAoa);
-      wsLogs['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 10 } }];
-      applySheetLayoutAndFormats(wsLogs, {
-        colWidths: [20, 22, 22, 16, 20, 34, 16, 20, 14, 14, 18],
-        freezeRow: 2,
-        headerRowIdx: 1,
-        autofilterRef: `A2:K${Math.max(2, logsAoa.length)}`,
-        numCols: [8, 9]
+      wsLogs['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 10 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 10 } }];
+      styleStandardDataTable(wsLogs, {
+        colWidths: [20, 22, 22, 17, 19, 34, 16, 20, 14, 14, 18],
+        colCount: 11,
+        bannerStyle: 'heroIndigo',
+        tabColor: 'FF4F46E5',
+        headerRowIdx: 3,
+        firstDataRowIdx: 4,
+        lastDataRowIdx: logsAoa.length - 1,
+        totalRowIdx: null,
+        numCols: [9],
+        signedCols: [8],
+        pillCols: [3],
+        autofilterRef: `A4:K${Math.max(4, logsAoa.length)}`,
+        freezeRow: 4
       });
 
       const workbook = XLSX.utils.book_new();
@@ -10407,8 +11039,8 @@
       const filename = `Lina_Stock_Audit_${session.session_code}_${fileDate}.xlsx`;
       try {
         await saveWorkbookCrossPlatform(workbook, filename, 'xlsx');
-        logAuditEvent('REPORT_DOWNLOADED', `Full 6-Sheet Executive Excel Report downloaded for session ${session.session_code} by ${currentUser.username}`, session.session_code, 'AUDIT');
-        showToast(`Exported 6-sheet analyzed Excel report for "${session.session_code}"!`, 'success');
+        logAuditEvent('REPORT_DOWNLOADED', `Full 6-Sheet Visual Executive Excel Report downloaded for session ${session.session_code} by ${currentUser.username}`, session.session_code, 'AUDIT');
+        showToast(`Exported styled 6-sheet Excel report for "${session.session_code}"!`, 'success');
         playBeep(true);
       } catch (err) {
         showToast(`Excel export failed: ${err.message}`, 'error');
@@ -10455,16 +11087,21 @@
         }
 
         const workbook = XLSX.utils.book_new();
-        const sessionMap = new Map((appDb.sessions || []).map(s => [s.id, s]));
+        const sessionsList = appDb.sessions || [];
+        const sessionMap = new Map(sessionsList.map(s => [s.id, s]));
         const statsMap = getSessionProgressStatsMap(sessionItems);
+        const exportedStamp = new Date().toLocaleString();
 
         // Sheet 1: Consolidated Sessions Summary
         const sesSumAoa = [
-          [`LINA MANUFACTURING — CONSOLIDATED MULTI-SESSION SUMMARY (${(appDb.sessions || []).length} Sessions · ${sessionItems.length} Items)`],
-          ['Session Code', 'Session Title', 'Status', 'Count Mode', 'Total Items', 'Counted Items', 'Completion %', 'Matched Items', 'Discrepancies', 'Book Stock Qty', 'Physical Qty', 'Net Variance', 'Created Date']
+          [`LINA MANUFACTURING — CONSOLIDATED RECONCILIATION SUMMARY (${sessionsList.length} Sessions · ${sessionItems.length} SKUs)`, '', '', '', '', '', '', '', '', '', '', '', '', ''],
+          [`Multi-Session Audit Overview | Exported by: ${currentUser.full_name || currentUser.username} | ${exportedStamp}`, '', '', '', '', '', '', '', '', '', '', '', '', ''],
+          [],
+          ['Session Code', 'Session Title', 'Status', 'Count Mode', 'Total SKUs', 'Counted SKUs', 'Completion %', 'Visual Progress', 'Matched SKUs', 'Discrepancies', 'Book Stock Qty', 'Physical Qty', 'Net Variance', 'Created Date']
         ];
         let gTotal = 0, gCounted = 0, gMatched = 0, gDisc = 0, gBook = 0, gPhys = 0;
-        (appDb.sessions || []).forEach(s => {
+        const chartSesRows = [];
+        sessionsList.forEach(s => {
           const sItems = sessionItems.filter(i => i.session_id === s.id);
           const st = statsMap.get(s.id) || { total: sItems.length, counted: 0, progress: 0 };
           let sBook = 0, sPhys = 0, sMatched = 0, sDisc = 0;
@@ -10476,15 +11113,18 @@
             if (i.is_unlisted || (countedFlag && cnt !== sys)) sDisc++;
             else if (countedFlag && cnt === sys) sMatched++;
           });
+          const comp = st.total > 0 ? st.counted / st.total : 0;
           gTotal += st.total; gCounted += st.counted; gMatched += sMatched; gDisc += sDisc; gBook += sBook; gPhys += sPhys;
+          chartSesRows.push({ code: s.session_code, total: st.total, counted: st.counted });
           sesSumAoa.push([
             escapeCsvFormula(s.session_code),
             escapeCsvFormula(s.title || s.session_name || ''),
-            s.status,
-            s.count_type || 'BLIND_COUNT',
+            s.status === 'CLOSED' ? 'CLOSED & LOCKED' : 'ACTIVE',
+            (s.count_type || 'BLIND_COUNT').replace(/_/g, ' '),
             st.total,
             st.counted,
-            st.total > 0 ? st.counted / st.total : 0,
+            comp,
+            buildExcelVisualBar(comp, 10),
             sMatched,
             sDisc,
             sBook,
@@ -10493,27 +11133,60 @@
             s.created_at ? new Date(s.created_at).toLocaleDateString() : '—'
           ]);
         });
-        sesSumAoa.push(['TOTAL', `${(appDb.sessions || []).length} sessions`, '', '', gTotal, gCounted, gTotal > 0 ? gCounted / gTotal : 0, gMatched, gDisc, gBook, gPhys, gPhys - gBook, '']);
+        const sesTotalRowIdx = sesSumAoa.length;
+        const gComp = gTotal > 0 ? gCounted / gTotal : 0;
+        sesSumAoa.push(['TOTAL', `${sessionsList.length} sessions`, '', '', gTotal, gCounted, gComp, buildExcelVisualBar(gComp, 10), gMatched, gDisc, gBook, gPhys, gPhys - gBook, '']);
         const wsSesSum = XLSX.utils.aoa_to_sheet(sesSumAoa);
-        wsSesSum['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 12 } }];
-        applySheetLayoutAndFormats(wsSesSum, {
-          colWidths: [18, 34, 14, 16, 12, 14, 14, 14, 14, 16, 16, 15, 14],
-          freezeRow: 2,
-          headerRowIdx: 1,
-          autofilterRef: `A2:M${Math.max(2, sesSumAoa.length - 1)}`,
-          numCols: [4, 5, 7, 8, 9, 10, 11],
-          pctCols: [6]
+        wsSesSum['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 13 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 13 } }];
+        const sesChartLimit = Math.min(12, chartSesRows.length);
+        const sesChartEndRow = 4 + sesChartLimit;
+        const sesCharts = chartSesRows.length > 0 ? [{
+          anchor: { c1: 0, r1: sesTotalRowIdx + 2, c2: 14, r2: sesTotalRowIdx + 19 },
+          type: 'bar',
+          title: 'Sessions Verification Progress — Total SKUs vs Counted SKUs',
+          categoriesRef: `'Sessions Summary'!$A$5:$A$${sesChartEndRow}`,
+          catVals: chartSesRows.slice(0, sesChartLimit).map(r => r.code),
+          series: [
+            { name: 'Total SKUs', ref: `'Sessions Summary'!$E$5:$E$${sesChartEndRow}`, vals: chartSesRows.slice(0, sesChartLimit).map(r => r.total), color: '1D4ED8' },
+            { name: 'Counted SKUs', ref: `'Sessions Summary'!$F$5:$F$${sesChartEndRow}`, vals: chartSesRows.slice(0, sesChartLimit).map(r => r.counted), color: '10B981' }
+          ]
+        }] : [];
+
+        styleStandardDataTable(wsSesSum, {
+          colWidths: [19, 34, 17, 15, 12, 13, 13, 19, 13, 13, 15, 15, 15, 14],
+          colCount: 14,
+          bannerStyle: 'heroNavy',
+          tabColor: 'FF0F2744',
+          headerRowIdx: 3,
+          firstDataRowIdx: 4,
+          lastDataRowIdx: Math.max(3, sesTotalRowIdx - 1),
+          totalRowIdx: sesTotalRowIdx,
+          numCols: [4, 5, 8, 9, 10, 11],
+          signedCols: [12],
+          pctCols: [6],
+          barCols: [7],
+          centerCols: [13],
+          pillCols: [2, 3],
+          autofilterRef: `A4:N${sesTotalRowIdx}`,
+          freezeRow: 4,
+          dataBars: chartSesRows.length > 0 ? [{ sqref: `G5:G${sesTotalRowIdx}`, pct: true, color: 'FF10B981' }] : [],
+          charts: sesCharts
         });
 
-        // Sheet 2: Consolidated All Items Reconciliation
+        // Sheet 2 & Sheet 3: All Sessions Recon + Discrepancies Only
         const reconAoa = [
-          [`ALL SESSIONS RECONCILIATION LEDGER (${sessionItems.length} rows)`],
+          [`ALL SESSIONS RECONCILIATION LEDGER (${sessionItems.length} Items across ${sessionsList.length} Sessions)`, '', '', '', '', '', '', '', '', '', '', '', '', '', ''],
+          [`Consolidated Book vs. Floor Physical Inventory | Generated: ${exportedStamp}`, '', '', '', '', '', '', '', '', '', '', '', '', '', ''],
+          [],
           ['Session Code', 'Session Title', 'SKU / Item Code', 'Barcode', 'Description', 'Batch Code', 'Zone / Location', 'UOM', 'Book Stock', 'Physical Counted', 'Variance Qty', 'Variance Status', 'Last Counter', 'Entered Time', 'Notes']
         ];
         const discAoa = [
-          [`CONSOLIDATED DISCREPANCIES ONLY (All Sessions)`],
-          ['Session Code', 'SKU / Item Code', 'Description', 'Batch Code', 'Zone / Location', 'UOM', 'Book Stock', 'Physical Counted', 'Variance Qty', 'Abs Variance', 'Variance Status', 'Last Counter']
+          [`CONSOLIDATED DISCREPANCIES ACTION SHEET (All Sessions)`, '', '', '', '', '', '', '', '', '', '', '', ''],
+          [`All Surplus, Shortage & Unlisted Items Ranked by Input Order | Generated: ${exportedStamp}`, '', '', '', '', '', '', '', '', '', '', '', ''],
+          [],
+          ['Session Code', 'SKU / Item Code', 'Description', 'Batch Code', 'Zone / Location', 'UOM', 'Book Stock', 'Physical Counted', 'Variance Qty', 'Abs Variance', 'Severity', 'Variance Status', 'Last Counter']
         ];
+        let discBookSum = 0, discPhysSum = 0, discDiffSum = 0, discAbsSum = 0;
         sessionItems.forEach(item => {
           const itemSes = sessionMap.get(item.session_id);
           const sCode = itemSes ? itemSes.session_code : (item.session_id || 'DEFAULT');
@@ -10521,7 +11194,9 @@
           const counted = parseFloat(item.total_counted_qty) || 0;
           const system = parseFloat(item.system_qty) || 0;
           const variance = counted - system;
-          const status = item.is_unlisted ? 'UNLISTED FOUND' : (counted === 0 ? 'UNCOUNTED' : (variance === 0 ? 'MATCHED' : (variance > 0 ? 'SURPLUS' : 'SHORTAGE')));
+          const absVar = Math.abs(variance);
+          const isCounted = Boolean(item.is_verified || item.last_counted_at || item.last_counted_by || counted > 0 || item.is_unlisted);
+          const status = item.is_unlisted ? 'UNLISTED FOUND' : (!isCounted ? 'UNCOUNTED' : (variance === 0 ? 'MATCHED' : (variance > 0 ? 'SURPLUS' : 'SHORTAGE')));
 
           reconAoa.push([
             escapeCsvFormula(sCode),
@@ -10532,16 +11207,16 @@
             escapeCsvFormula(item.batch_no || ''),
             escapeCsvFormula(item.zone_location || ''),
             escapeCsvFormula(item.uom || 'PCS'),
-            system,
-            counted,
-            variance,
-            status,
+            system, counted, variance, status,
             escapeCsvFormula(item.last_counted_by || '—'),
             escapeCsvFormula(item.last_counted_at ? new Date(item.last_counted_at).toLocaleString() : '—'),
             escapeCsvFormula(item.notes || '')
           ]);
 
           if (item.is_unlisted || (counted !== system && (counted > 0 || system > 0))) {
+            discBookSum += system; discPhysSum += counted; discDiffSum += variance; discAbsSum += absVar;
+            const relPct = system > 0 ? absVar / system : 1;
+            const sev = item.is_unlisted ? 'UNLISTED' : (relPct >= 0.25 || absVar >= 50 ? 'HIGH' : (relPct >= 0.05 ? 'MEDIUM' : 'LOW'));
             discAoa.push([
               escapeCsvFormula(sCode),
               escapeCsvFormula(item.sku),
@@ -10549,30 +11224,55 @@
               escapeCsvFormula(item.batch_no || ''),
               escapeCsvFormula(item.zone_location || ''),
               escapeCsvFormula(item.uom || 'PCS'),
-              system, counted, variance, Math.abs(variance), status,
+              system, counted, variance, absVar, sev, status,
               escapeCsvFormula(item.last_counted_by || '—')
             ]);
           }
         });
 
         const wsRecon = XLSX.utils.aoa_to_sheet(reconAoa);
-        wsRecon['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 14 } }];
-        applySheetLayoutAndFormats(wsRecon, {
-          colWidths: [18, 28, 20, 16, 36, 16, 20, 9, 15, 16, 15, 16, 22, 22, 28],
-          freezeRow: 2,
-          headerRowIdx: 1,
-          autofilterRef: `A2:O${Math.max(2, reconAoa.length)}`,
-          numCols: [8, 9, 10]
+        wsRecon['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 14 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 14 } }];
+        styleStandardDataTable(wsRecon, {
+          colWidths: [18, 28, 20, 16, 36, 16, 20, 9, 14, 15, 14, 17, 21, 21, 28],
+          colCount: 15,
+          bannerStyle: 'heroTeal',
+          tabColor: 'FF0F766E',
+          headerRowIdx: 3,
+          firstDataRowIdx: 4,
+          lastDataRowIdx: reconAoa.length - 1,
+          totalRowIdx: null,
+          numCols: [8, 9],
+          signedCols: [10],
+          centerCols: [7],
+          pillCols: [11],
+          autofilterRef: `A4:O${Math.max(4, reconAoa.length)}`,
+          freezeRow: 4
         });
 
+        const discCount = discAoa.length - 4;
+        if (discCount === 0) {
+          discAoa.push(['ALL MATCHED', '—', 'No discrepancies found across sessions', '', '', '', 0, 0, 0, 0, 'LOW', 'MATCHED', '—']);
+        }
+        const discTotalRowIdx = discAoa.length;
+        discAoa.push(['TOTAL', `${discCount} items`, '', '', '', '', discBookSum, discPhysSum, discDiffSum, discAbsSum, '', '', '']);
         const wsDisc = XLSX.utils.aoa_to_sheet(discAoa);
-        wsDisc['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 11 } }];
-        applySheetLayoutAndFormats(wsDisc, {
-          colWidths: [18, 20, 36, 16, 20, 9, 15, 16, 15, 14, 16, 22],
-          freezeRow: 2,
-          headerRowIdx: 1,
-          autofilterRef: `A2:L${Math.max(2, discAoa.length)}`,
-          numCols: [6, 7, 8, 9]
+        wsDisc['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 12 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 12 } }];
+        styleStandardDataTable(wsDisc, {
+          colWidths: [18, 20, 36, 16, 20, 9, 14, 15, 14, 14, 13, 17, 21],
+          colCount: 13,
+          bannerStyle: 'heroCrimson',
+          tabColor: 'FFDC2626',
+          headerRowIdx: 3,
+          firstDataRowIdx: 4,
+          lastDataRowIdx: discTotalRowIdx - 1,
+          totalRowIdx: discTotalRowIdx,
+          numCols: [6, 7, 9],
+          signedCols: [8],
+          centerCols: [5],
+          pillCols: [10, 11],
+          autofilterRef: `A4:M${discTotalRowIdx}`,
+          freezeRow: 4,
+          dataBars: discCount > 0 ? [{ sqref: `J5:J${discTotalRowIdx}`, pct: false, color: 'FFEF4444' }] : []
         });
 
         XLSX.utils.book_append_sheet(workbook, wsSesSum, 'Sessions Summary');
@@ -10581,8 +11281,8 @@
 
         const filename = `Lina_Stock_Reconciliation_ALL_SESSIONS_${fileDate}.xlsx`;
         await saveWorkbookCrossPlatform(workbook, filename, 'xlsx');
-        logAuditEvent('REPORT_DOWNLOADED', `Consolidated All-Sessions Excel Report downloaded (${sessionItems.length} items) by ${currentUser.username}`, 'ALL_SESSIONS', 'AUDIT');
-        showToast(`Exported analyzed all-sessions Excel (${sessionItems.length} items)!`, 'success');
+        logAuditEvent('REPORT_DOWNLOADED', `Styled Consolidated All-Sessions Excel Report downloaded (${sessionItems.length} items) by ${currentUser.username}`, 'ALL_SESSIONS', 'AUDIT');
+        showToast(`Exported styled all-sessions Excel (${sessionItems.length} items)!`, 'success');
         playBeep(true);
         return;
       }
@@ -10911,6 +11611,15 @@
         { wch: 10 },
         { wch: 14 }
       ];
+      for (let c = 0; c <= 7; c++) setWsCellStyle(ws, 0, c, 'tblHeader');
+      for (let r = 1; r <= 4; r++) {
+        const isEven = (r - 1) % 2 === 0;
+        for (let c = 0; c <= 7; c++) {
+          setWsCellStyle(ws, r, c, c === 5 ? (isEven ? 'rowEvenRight' : 'rowOddRight') : (c === 6 || c === 7 ? (isEven ? 'rowEvenCenter' : 'rowOddCenter') : (isEven ? 'rowEven' : 'rowOdd')), c === 5 ? 'num' : 'general');
+        }
+      }
+      ws['!rowHeights'] = { 0: 26, 1: 20, 2: 20, 3: 20, 4: 20 };
+      ws['!design'] = { tabColor: 'FF0369A1', freezeRow: 1, showGridLines: true };
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, "Master_Inventory");
       saveWorkbookCrossPlatform(wb, "Lina_Standard_Inventory_Template.xlsx", 'xlsx');
@@ -11318,7 +12027,7 @@
       updatePreviewSelectionUI();
       if (typeof updateUploadViewModeUI === 'function') updateUploadViewModeUI();
       card.scrollIntoView({ behavior: 'smooth' });
-      lucide.createIcons();
+      refreshLucideIcons(card);
     }
 
     let smartReconcileAnalysis = null;
@@ -11438,7 +12147,7 @@
           replaceBtn.style.color = 'var(--text-dim)';
         }
       }
-      if (window.lucide) lucide.createIcons();
+      refreshLucideIcons(document.getElementById('view-upload'));
     }
     window.updateUploadViewModeUI = updateUploadViewModeUI;
 
@@ -11651,7 +12360,7 @@
       if (removeMissingCheck) removeMissingCheck.checked = false; // Safe default: never lose floor counts
 
       if (modal) modal.style.display = 'flex';
-      if (window.lucide) lucide.createIcons();
+      refreshLucideIcons(modal);
     }
 
     function closeSmartSheetReconcileModal() {
