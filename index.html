@@ -9989,11 +9989,13 @@
     function createOoxmlStyleRegistry() {
       const numFmts = {
         general: { id: 0, code: null },
-        num: { id: 164, code: '#,##0.##' },
-        signed: { id: 165, code: '+#,##0.##;-#,##0.##;0' },
-        pct: { id: 166, code: '0.0%' },
-        pct2: { id: 167, code: '0.00%' },
-        int: { id: 168, code: '#,##0' }
+        num: { id: 164, code: '#,##0' },
+        dec2: { id: 165, code: '#,##0.00' },
+        signed: { id: 166, code: '+#,##0;-#,##0;0' },
+        signedDec: { id: 167, code: '+#,##0.00;-#,##0.00;0' },
+        pct: { id: 168, code: '0.0%' },
+        pct2: { id: 169, code: '0.00%' },
+        int: { id: 170, code: '#,##0' }
       };
 
       const fonts = [
@@ -10174,9 +10176,7 @@
       const parts = [
         `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">`
       ];
-      if (design.tabColor) {
-        parts.push(`<sheetPr><tabColor rgb="${design.tabColor}"/></sheetPr>`);
-      }
+      parts.push(`<sheetPr>${design.tabColor ? `<tabColor rgb="${design.tabColor}"/>` : ''}<pageSetUpPr fitToPage="1"/></sheetPr>`);
       parts.push(`<dimension ref="A1:${dimEnd}"/>`);
 
       if (design.freezeRow > 0) {
@@ -10199,7 +10199,14 @@
           const cell = ws[ref];
           const spec = cellStyles[ref];
           if (!cell && !spec) continue;
-          const fmtKey = spec && spec.fmt ? spec.fmt : (cell && cell.z === '0.0%' ? 'pct' : (cell && cell.z === '0.00%' ? 'pct2' : (cell && cell.z === '#,##0.##' ? 'num' : 'general')));
+          const fmtKey = (() => {
+            const base = spec && spec.fmt ? spec.fmt : (cell && cell.z === '0.0%' ? 'pct' : (cell && cell.z === '0.00%' ? 'pct2' : (cell && cell.z === '#,##0.##' ? 'num' : 'general')));
+            const v = cell && typeof cell.v === 'number' ? cell.v : 0;
+            if ((base === 'num' || base === 'signed') && !Number.isInteger(v)) {
+              return base === 'signed' ? 'signedDec' : 'dec2';
+            }
+            return base;
+          })();
           const xfIdx = reg.getXf(spec && spec.style ? spec.style : 'default', fmtKey);
           const sAttr = xfIdx ? ` s="${xfIdx}"` : '';
           if (!cell || cell.v === undefined || cell.v === null || cell.v === '') {
@@ -10231,11 +10238,13 @@
           parts.push(`<conditionalFormatting sqref="${db.sqref}"><cfRule type="dataBar" priority="${idx + 1}"><dataBar>${cfvoXml}<color rgb="${db.color || 'FF10B981'}"/></dataBar></cfRule></conditionalFormatting>`);
         });
       }
+      parts.push(`<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/>`);
       parts.push(`<pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/>`);
+      parts.push(`<ignoredErrors><ignoredError numberStoredAsText="1" sqref="A1:${dimEnd}"/></ignoredErrors>`);
       if (design.hasDrawing) {
         parts.push(`<drawing r:id="rId1"/>`);
       }
-      parts.push(`<ignoredErrors><ignoredError numberStoredAsText="1" sqref="A1:${dimEnd}"/></ignoredErrors></worksheet>`);
+      parts.push(`</worksheet>`);
       return parts.join('');
     }
 
