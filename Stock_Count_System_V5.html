@@ -9668,8 +9668,10 @@
         exportActionsEl.style.display = canExportRecon ? 'flex' : 'none';
       }
 
+      const reconSessionMap = new Map((appDb.sessions || []).map(s => [s.id, s]));
       const visibleReconSlice = filtered.slice(0, _reconRenderLimit);
       let reconRowsHtml = visibleReconSlice.map(item => {
+        const itemSession = reconSessionMap.get(item.session_id) || activeSession;
         const hideReconValues = !canUserViewSystemQtyAndVariances(currentUser, itemSession);
         const sessionCode = itemSession ? itemSession.session_code : (item.session_id || 'DEFAULT');
         const sessionTitle = itemSession ? (itemSession.title || itemSession.session_name || itemSession.session_code) : sessionCode;
