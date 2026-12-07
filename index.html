@@ -6997,24 +6997,52 @@
         }
       }
 
-      // Preserve recent local item counts submitted in last 15s (prevents overwriting in-flight POST /api/stock/count)
-      if (localDb.items && localDb.items.length > 0 && Array.isArray(serverDb.items) && serverDb.items.length > 0) {
+      // Preserve local un-synced/pending counts and recently submitted counts (60s window) so Dashboard/View-switch sync NEVER overwrites local counts
+      const pendingQueueList = getPendingCountQueue();
+      const pendingItemIds = new Set(pendingQueueList.map(p => p.item_id).filter(Boolean));
+      const pendingItemSkus = new Set(pendingQueueList.map(p => `${p.session_id || ''}::${p.sku || ''}`));
+
+      if (localDb.items && localDb.items.length > 0 && Array.isArray(serverDb.items)) {
         const nowMs = Date.now();
-        const recentLocalMap = new Map();
+        const protectedLocalMap = new Map();
+        const serverItemIds = new Set(serverDb.items.map(si => si.id));
+        const missingPendingUnlisted = [];
+
         localDb.items.forEach(li => {
           const ts = li.updated_at ? new Date(li.updated_at).getTime() : 0;
-          if (ts > 0 && (nowMs - ts) < 15000) {
-            recentLocalMap.set(li.id, li);
+          const isRecent = ts > 0 && (nowMs - ts) < 60000;
+          const isQueued = Boolean(li._pendingSync) || pendingItemIds.has(li.id) || pendingItemSkus.has(`${li.session_id || ''}::${li.sku || ''}`);
+          if (isQueued || isRecent) {
+            protectedLocalMap.set(li.id, li);
+            if (!serverItemIds.has(li.id) && li.is_unlisted) {
+              missingPendingUnlisted.push(li);
+            }
           }
         });
-        if (recentLocalMap.size > 0) {
+        if (protectedLocalMap.size > 0) {
           serverDb.items = serverDb.items.map(si => {
-            const localMatch = recentLocalMap.get(si.id);
+            const localMatch = protectedLocalMap.get(si.id);
             if (!localMatch) return si;
-            const lt = new Date(localMatch.updated_at).getTime();
+            const isQueued = Boolean(localMatch._pendingSync) || pendingItemIds.has(si.id) || pendingItemSkus.has(`${si.session_id || ''}::${si.sku || ''}`);
+            const lt = localMatch.updated_at ? new Date(localMatch.updated_at).getTime() : 0;
             const st = si.updated_at ? new Date(si.updated_at).getTime() : 0;
-            return lt > st ? { ...si, total_counted_qty: localMatch.total_counted_qty, variance_qty: localMatch.variance_qty, is_verified: localMatch.is_verified, last_counted_by: localMatch.last_counted_by, last_counted_at: localMatch.last_counted_at, updated_at: localMatch.updated_at } : si;
+            if (isQueued || lt > st) {
+              return {
+                ...si,
+                total_counted_qty: localMatch.total_counted_qty,
+                variance_qty: localMatch.variance_qty,
+                is_verified: localMatch.is_verified,
+                last_counted_by: localMatch.last_counted_by,
+                last_counted_at: localMatch.last_counted_at,
+                updated_at: localMatch.updated_at,
+                _pendingSync: Boolean(localMatch._pendingSync)
+              };
+            }
+            return si;
           });
+        }
+        if (missingPendingUnlisted.length > 0) {
+          serverDb.items = serverDb.items.concat(missingPendingUnlisted);
         }
       }
 
@@ -7026,6 +7054,131 @@
       markViewsDirtyAndRenderActive(['dashboard', 'counting', 'reconciliation', 'sessions', 'audit']);
     }
 
+    const PENDING_COUNT_QUEUE_KEY = 'LINA_PENDING_COUNT_QUEUE';
+    let _flushingPendingCounts = null;
+
+    function getPendingCountQueue() {
+      try {
+        const raw = localStorage.getItem(PENDING_COUNT_QUEUE_KEY);
+        const arr = raw ? JSON.parse(raw) : [];
+        return Array.isArray(arr) ? arr : [];
+      } catch (_) {
+        return [];
+      }
+    }
+
+    function savePendingCountQueue(list) {
+      try {
+        if (!list || list.length === 0) localStorage.removeItem(PENDING_COUNT_QUEUE_KEY);
+        else localStorage.setItem(PENDING_COUNT_QUEUE_KEY, JSON.stringify(list));
+      } catch (_) { }
+    }
+
+    function enqueuePendingCountSync(payload) {
+      if (!payload || !payload.sku) return;
+      const list = getPendingCountQueue();
+      const idx = list.findIndex(p =>
+        (payload.item_id && p.item_id === payload.item_id) ||
+        (p.session_id === payload.session_id && p.sku === payload.sku && (p.batch_no || '') === (payload.batch_no || ''))
+      );
+      const entry = { ...payload, _queuedAt: Date.now() };
+      if (payload.mode === 'ADD' && idx !== -1 && list[idx].mode === 'ADD') {
+        entry.counted_qty = (Number(list[idx].counted_qty) || 0) + (Number(payload.counted_qty) || 0);
+      }
+      if (idx !== -1) list[idx] = entry;
+      else list.push(entry);
+      savePendingCountQueue(list);
+    }
+
+    function removePendingCountSync(payload) {
+      const list = getPendingCountQueue();
+      if (list.length === 0) return;
+      const remaining = list.filter(p => !(
+        (payload.item_id && p.item_id === payload.item_id) ||
+        (p.session_id === payload.session_id && p.sku === payload.sku && (p.batch_no || '') === (payload.batch_no || ''))
+      ));
+      savePendingCountQueue(remaining);
+    }
+
+    async function postSingleCountToCloud(payload) {
+      const token = getAuthToken();
+      if (!token) return { ok: false, status: 401, error: 'Missing auth token' };
+      try {
+        const res = await fetch('/api/stock/count', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+          credentials: 'same-origin',
+          body: JSON.stringify(payload)
+        });
+        let data = null;
+        try { data = await res.json(); } catch (_) { }
+        return { ok: res.ok, status: res.status, data, error: (data && data.error) || `HTTP ${res.status}` };
+      } catch (err) {
+        return { ok: false, status: 0, error: err.message || 'Network error' };
+      }
+    }
+
+    async function syncCountPayloadToCloud(payload) {
+      enqueuePendingCountSync(payload);
+      const result = await postSingleCountToCloud(payload);
+      if (result.ok) {
+        removePendingCountSync(payload);
+        try {
+          const curDb = loadDatabase();
+          const idx = (curDb.items || []).findIndex(i => i.id === payload.item_id || (i.session_id === payload.session_id && i.sku === payload.sku && (i.batch_no || '') === (payload.batch_no || '')));
+          if (idx !== -1) {
+            curDb.items[idx]._pendingSync = false;
+            if (result.data && result.data.item) {
+              curDb.items[idx].total_counted_qty = result.data.item.total_counted_qty;
+              curDb.items[idx].variance_qty = result.data.item.variance_qty;
+              curDb.items[idx].is_verified = true;
+              curDb.items[idx].updated_at = result.data.item.updated_at || curDb.items[idx].updated_at;
+            }
+            saveDatabase(curDb, true);
+          }
+          _lastCloudSyncAt = Date.now();
+        } catch (_) { }
+        return true;
+      }
+
+      if (result.status === 401) {
+        showToast('Session expired on cloud server — your count was kept locally. Please log out & sign in again so counts sync.', 'warning', 6000);
+      } else if (result.status >= 400 && result.status < 500) {
+        showToast(`Cloud sync error (${result.status}): ${result.error}. Entry kept locally.`, 'warning', 5000);
+      }
+      return false;
+    }
+
+    async function flushPendingCountQueue() {
+      const queue = getPendingCountQueue();
+      if (queue.length === 0) return true;
+      if (_flushingPendingCounts) return _flushingPendingCounts;
+      const token = getAuthToken();
+      if (!token) return false;
+
+      _flushingPendingCounts = (async () => {
+        for (const payload of queue) {
+          const { _queuedAt, ...cleanPayload } = payload;
+          const res = await postSingleCountToCloud(cleanPayload);
+          if (res.ok) {
+            removePendingCountSync(payload);
+            const curDb = loadDatabase();
+            const idx = (curDb.items || []).findIndex(i => i.id === payload.item_id);
+            if (idx !== -1) {
+              curDb.items[idx]._pendingSync = false;
+              saveDatabase(curDb, true);
+            }
+          } else if (res.status === 0 || res.status >= 500 || res.status === 401) {
+            break;
+          }
+        }
+        return getPendingCountQueue().length === 0;
+      })().finally(() => {
+        _flushingPendingCounts = null;
+      });
+      return _flushingPendingCounts;
+    }
+
     async function backgroundSyncCloudDb(maxAgeMs = 15000) {
       if (!currentUser) return null;
       const now = Date.now();
@@ -7033,15 +7186,20 @@
       if (_cloudSyncPromise) return _cloudSyncPromise;
       const token = getAuthToken();
       if (!token) return null;
-      _cloudSyncPromise = fetch('/api/stock/db', {
-        headers: { 'Authorization': `Bearer ${token}` },
-        credentials: 'same-origin'
-      }).then(r => r.ok ? r.json() : null).then(serverDb => {
+      _cloudSyncPromise = (async () => {
+        try {
+          await flushPendingCountQueue();
+        } catch (_) { }
+        const res = await fetch('/api/stock/db', {
+          headers: { 'Authorization': `Bearer ${token}` },
+          credentials: 'same-origin'
+        });
+        const serverDb = res.ok ? await res.json() : null;
         if (serverDb && Array.isArray(serverDb.sessions)) {
           safeMergeServerDatabase(serverDb);
         }
         return serverDb;
-      }).catch(() => null).finally(() => {
+      })().catch(() => null).finally(() => {
         _cloudSyncPromise = null;
       });
       return _cloudSyncPromise;
@@ -9000,25 +9158,20 @@
         appDb.items[itmIdx].last_counted_by = currentOpName;
         appDb.items[itmIdx].last_counted_at = new Date().toISOString();
         appDb.items[itmIdx].updated_at = new Date().toISOString();
+        appDb.items[itmIdx]._pendingSync = true;
 
-        // Also asynchronously notify backend
-        try {
-          const token = getAuthToken();
-          fetch('/api/stock/count', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', ...(token ? { 'Authorization': 'Bearer ' + token } : {}) },
-            credentials: 'same-origin',
-            body: JSON.stringify({
-              session_id: activeSession.id,
-              item_id: activeScannedItem.id,
-              sku: activeScannedItem.sku,
-              batch_no: activeScannedItem.batch_no || '',
-              counted_qty: inputVal,
-              mode: activeCountEntryMode,
-              location: activeScannedItem.zone_location || ''
-            })
-          }).catch(() => { });
-        } catch (_) { }
+        // Reliably persist count to cloud database (with persistent retry queue on offline / failure)
+        const countPayload = {
+          session_id: activeSession.id,
+          item_id: activeScannedItem.id,
+          sku: activeScannedItem.sku,
+          item_name: activeScannedItem.item_name || '',
+          batch_no: activeScannedItem.batch_no || '',
+          uom: activeScannedItem.uom || 'PCS',
+          counted_qty: inputVal,
+          mode: activeCountEntryMode,
+          location: activeScannedItem.zone_location || ''
+        };
 
         // 2. Add log entry with latest operator name, mode and timestamp
         const logEntry = {
@@ -9036,7 +9189,8 @@
         };
         appDb.logs = appDb.logs || [];
         appDb.logs.push(logEntry);
-        saveDatabase(appDb);
+        saveDatabase(appDb, true);
+        syncCountPayloadToCloud(countPayload);
 
         const auditAction = activeCountEntryMode === 'REPLACE' ? 'STOCK_COUNT_MODIFIED' : 'STOCK_COUNTED';
         const auditMsg = activeCountEntryMode === 'REPLACE'
@@ -10120,9 +10274,11 @@
         if (batchVal) appDb.items[itmIdx].batch_no = batchVal;
         appDb.items[itmIdx].zone_location = zone || appDb.items[itmIdx].zone_location;
         appDb.items[itmIdx].notes = notes;
+        appDb.items[itmIdx].is_verified = true;
         appDb.items[itmIdx].last_counted_by = `${currentUser.full_name || currentUser.username} (Admin Adj)`;
         appDb.items[itmIdx].last_counted_at = new Date().toISOString();
         appDb.items[itmIdx].updated_at = new Date().toISOString();
+        appDb.items[itmIdx]._pendingSync = true;
 
         // Add audit log
         appDb.logs.push({
@@ -10137,7 +10293,18 @@
           recorded_at: new Date().toISOString()
         });
 
-        saveDatabase(appDb);
+        saveDatabase(appDb, true);
+        syncCountPayloadToCloud({
+          session_id: appDb.items[itmIdx].session_id || activeSession.id,
+          item_id: itemId,
+          sku: appDb.items[itmIdx].sku,
+          item_name: appDb.items[itmIdx].item_name || '',
+          batch_no: appDb.items[itmIdx].batch_no || '',
+          uom: appDb.items[itmIdx].uom || 'PCS',
+          counted_qty: countQty,
+          mode: 'REPLACE',
+          location: appDb.items[itmIdx].zone_location || ''
+        });
         logAuditEvent('VARIANCE_ADJUSTED', `Executive/Admin adjusted count for SKU ${appDb.items[itmIdx].sku}: sysQty ${finalSysQty}, countedQty ${countQty} by ${currentUser.username}`, appDb.items[itmIdx].sku, 'AUDIT');
         showToast(`Record updated for ${appDb.items[itmIdx].sku}!`, 'success');
         closeEditRecordDrawer();
@@ -10917,97 +11084,6 @@
         [],
         ['COMPLETION RATE', '', 'MATCH ACCURACY RATE', '', 'DISCREPANCIES DETECTED', '', 'NET INVENTORY VARIANCE', ''],
         [completionRatio, '', accuracyRatio, '', discrepancyCount, '', netVariance, ''],
-        [`${countedTotal} of ${totalMaster} SKUs verified`, '', `${matchedCount} exact matches · ${uncountedCount} pending`, '', `${surplusCount} Surplus · ${shortageCount} Short · ${unlistedCount} Unlisted`, '', `Book: ${totalBookQty.toLocaleString()} | Phys: ${totalPhysicalQty.toLocaleString()}`, ''],
-        [buildExcelVisualBar(completionRatio, 10), '', buildExcelVisualBar(accuracyRatio, 10), '', discrepancyCount === 0 ? 'ALL CLEAR' : 'AUDIT REVIEW NEEDED', '', `${netVariance >= 0 ? '+' : ''}${(netVariancePct * 100).toFixed(2)}% Net Drift (|Var| ${absVarianceUnits.toLocaleString()})`, ''],
-        [],
-        ['SESSION & GOVERNANCE PROFILE', '', '', '', 'VERIFICATION STATUS BREAKDOWN', '', '', ''],
-        ['Parameter', 'Value / Identifier', 'Governance Context', 'Control Status', 'Status Category', 'SKU Count', 'Share %', 'Visual Mix'],
-        ['Session Code', escapeCsvFormula(session.session_code), 'Unique Stocktake Ledger ID', statusBadge, ...statusBreakRows[0]],
-        ['Session Title', escapeCsvFormula(session.title || 'Stock Verification'), escapeCsvFormula(session.description || 'Central Warehouse Count'), 'MASTER SHEET', ...statusBreakRows[1]],
-        ['Count Mode', countModeLabel, session.count_type === 'BLIND_ALL' ? 'Hidden from Counters & Execs' : 'Blind Count Protocol', 'BLIND', ...statusBreakRows[2]],
-        ['Executive Export', session.executive_report_approved ? 'APPROVED FOR EXEC' : 'ADMIN ONLY ACCESS', 'Central Admin Governance Gate', session.executive_report_approved ? 'APPROVED' : 'ADMIN ONLY', ...statusBreakRows[3]],
-        ['Book Stock Total', totalBookQty, 'Expected ERP Register Balance', 'VERIFIED', ...statusBreakRows[4]],
-        ['Physical Total', totalPhysicalQty, 'Verified Warehouse Floor Balance', 'ACTIVE', 'TOTAL REGISTERED SKUs', totalMaster, totalMaster > 0 ? 1 : 0, buildExcelVisualBar(completionRatio, 10)],
-        [],
-        ['OPERATOR ACTIVITY PRODUCTIVITY (Top Scanners)', '', '', '', 'SHELF-LIFE & BATCH FEFO COMPLIANCE', '', '', '']
-      ];
-      // Rows 18..34 reserved cleanly for the 2 side-by-side Native Charts! First place Operator & FEFO tables starting Row 36!
-      while (summaryAoa.length < 35) summaryAoa.push([]);
-      // Wait — place Operator & FEFO Section Header right above Row 36 cleanly instead of row 17!
-      summaryAoa[17] = []; // Clean chart canvas spacing Row 18..34
-      summaryAoa[34] = [];
-      summaryAoa[35] = ['OPERATOR ACTIVITY PRODUCTIVITY', '', '', '', 'SHELF-LIFE / FEFO EXPIRY SUMMARY', '', '', ''];
-      summaryAoa[36] = ['Operator Name', 'Scan Entries', 'Units Logged', 'Last Activity', 'FEFO Risk Bucket', 'Batch Count', 'Share %', 'Compliance Status'];
-
-      const fefoSummaryRows = [
-        ['EXPIRED (QUARANTINE)', expBuckets.EXPIRED, totalMaster > 0 ? expBuckets.EXPIRED / totalMaster : 0, expBuckets.EXPIRED > 0 ? 'QUARANTINE HOLD' : 'CLEAR'],
-        ['CRITICAL (<=30d EXPEDITE)', expBuckets.CRITICAL, totalMaster > 0 ? expBuckets.CRITICAL / totalMaster : 0, expBuckets.CRITICAL > 0 ? 'EXPEDITE DISPATCH' : 'CLEAR'],
-        ['WARNING (31-90d MONITOR)', expBuckets.WARNING, totalMaster > 0 ? expBuckets.WARNING / totalMaster : 0, expBuckets.WARNING > 0 ? 'MONITOR STOCK' : 'CLEAR'],
-        ['HEALTHY (>90d)', expBuckets.HEALTHY, totalMaster > 0 ? expBuckets.HEALTHY / totalMaster : 0, 'HEALTHY'],
-        ['NO EXPIRY / N/A', expBuckets.NA, totalMaster > 0 ? expBuckets.NA / totalMaster : 0, 'NON-EXPIRING']
-      ];
-
-      const opDisplayRows = opEntries.length > 0 ? opEntries.slice(0, 12) : [{ name: 'No Floor Scans Logged', scans: 0, totalQty: 0, lastEntry: '' }];
-      const bottomRowsCount = Math.max(opDisplayRows.length, fefoSummaryRows.length);
-      for (let idx = 0; idx < bottomRowsCount; idx++) {
-        const op = opDisplayRows[idx];
-        const fefo = fefoSummaryRows[idx];
-        summaryAoa.push([
-          op ? escapeCsvFormula(op.name) : '',
-          op ? `${op.scans} scans${op.skus ? ` (${op.skus.size} SKUs)` : ''}` : '',
-          op ? op.totalQty : '',
-          op ? (op.lastEntry ? new Date(op.lastEntry).toLocaleString() : 'N/A') : '',
-          fefo ? fefo[0] : '',
-          fefo ? fefo[1] : '',
-          fefo ? fefo[2] : '',
-          fefo ? fefo[3] : ''
-        ]);
-      }
-
-      const wsSummary = XLSX.utils.aoa_to_sheet(summaryAoa);
-      wsSummary['!cols'] = [{ wch: 24 }, { wch: 24 }, { wch: 28 }, { wch: 22 }, { wch: 26 }, { wch: 15 }, { wch: 13 }, { wch: 22 }];
-      wsSummary['!merges'] = [
-        { s: { r: 0, c: 0 }, e: { r: 0, c: 7 } },
-        { s: { r: 1, c: 0 }, e: { r: 1, c: 7 } },
-        // 4 KPI Cards
-        { s: { r: 3, c: 0 }, e: { r: 3, c: 1 } }, { s: { r: 4, c: 0 }, e: { r: 4, c: 1 } }, { s: { r: 5, c: 0 }, e: { r: 5, c: 1 } }, { s: { r: 6, c: 0 }, e: { r: 6, c: 1 } },
-        { s: { r: 3, c: 2 }, e: { r: 3, c: 3 } }, { s: { r: 4, c: 2 }, e: { r: 4, c: 3 } }, { s: { r: 5, c: 2 }, e: { r: 5, c: 3 } }, { s: { r: 6, c: 2 }, e: { r: 6, c: 3 } },
-        { s: { r: 3, c: 4 }, e: { r: 3, c: 5 } }, { s: { r: 4, c: 4 }, e: { r: 4, c: 5 } }, { s: { r: 5, c: 4 }, e: { r: 5, c: 5 } }, { s: { r: 6, c: 4 }, e: { r: 6, c: 5 } },
-        { s: { r: 3, c: 6 }, e: { r: 3, c: 7 } }, { s: { r: 4, c: 6 }, e: { r: 4, c: 7 } }, { s: { r: 5, c: 6 }, e: { r: 5, c: 7 } }, { s: { r: 6, c: 6 }, e: { r: 6, c: 7 } },
-        // Section Bars
-        { s: { r: 8, c: 0 }, e: { r: 8, c: 3 } }, { s: { r: 8, c: 4 }, e: { r: 8, c: 7 } },
-        { s: { r: 35, c: 0 }, e: { r: 35, c: 3 } }, { s: { r: 35, c: 4 }, e: { r: 35, c: 7 } }
-      ];
-
-      styleWsRowSpan(wsSummary, 0, 0, 7, 'heroNavy');
-      styleWsRowSpan(wsSummary, 1, 0, 7, 'subBanner');
-      const kpiStyles = [
-        { valStyle: completionRatio >= 0.9 ? 'kpiValGood' : (completionRatio >= 0.5 ? 'kpiVal' : 'kpiValWarn'), fmt: 'pct' },
-        { valStyle: accuracyRatio >= 0.95 ? 'kpiValGood' : (accuracyRatio >= 0.8 ? 'kpiValWarn' : 'kpiValBad'), fmt: 'pct' },
-        { valStyle: discrepancyCount === 0 ? 'kpiValGood' : 'kpiValWarn', fmt: 'int' },
-        { valStyle: netVariance === 0 ? 'kpiValGood' : (netVariance < 0 ? 'kpiValBad' : 'kpiValWarn'), fmt: 'signed' }
-      ];
-      kpiStyles.forEach((ks, idx) => {
-        styleWsRowSpan(wsSummary, 3, idx * 2, idx * 2 + 1, 'kpiLabel');
-        styleWsRowSpan(wsSummary, 4, idx * 2, idx * 2 + 1, ks.valStyle, ks.fmt);
-        styleWsRowSpan(wsSummary, 5, idx * 2, idx * 2 + 1, 'kpiSub');
-        styleWsRowSpan(wsSummary, 6, idx * 2, idx * 2 + 1, 'kpiBar');
-      });
-
-      styleWsRowSpan(wsSummary, 8, 0, 7, 'sectionBar');
-      styleWsRowSpan(wsSummary, 9, 0, 7, 'tblHeader');
-      for (let r = 10; r <= 15; r++) {
-        const isEven = r % 2 === 0;
-        const z = isEven ? 'rowEven' : 'rowOdd';
-        const zr = isEven ? 'rowEvenRight' : 'rowOddRight';
-        setWsCellStyle(wsSummary, r, 0, 'profLabel');
-        setWsCellStyle(wsSummary, r, 1, r >= 14 ? zr : z, r >= 14 ? 'num' : 'general');
-        setWsCellStyle(wsSummary, r, 2, z);
-        setWsCellStyle(wsSummary, r, 3, getStatusPillStyle(summaryAoa[r][3]));
-
-        if (r === 15) {
-          setWsCellStyle(wsSummary, r, 4, 'totalText');
-          setWsCellStyle(wsSummary, r, 5, 'totalNum', 'int');
           setWsCellStyle(wsSummary, r, 6, 'totalNum', 'pct');
           setWsCellStyle(wsSummary, r, 7, 'totalCenter');
         } else {
@@ -11677,7 +11753,7 @@
       appDb = loadDatabase();
 
       const newItem = {
-        id: "item-" + Date.now(),
+        id: "item-unlisted-" + Date.now(),
         session_id: activeSession.id,
         sku,
         item_name: name,
@@ -11689,9 +11765,12 @@
         variance_qty: qty,
         uom,
         is_unlisted: true,
+        is_verified: true,
         last_counted_by: currentUser.full_name || currentUser.username,
         last_counted_at: new Date().toISOString(),
-        created_at: new Date().toISOString()
+        updated_at: new Date().toISOString(),
+        created_at: new Date().toISOString(),
+        _pendingSync: true
       };
 
       appDb.items.push(newItem);
@@ -11709,7 +11788,19 @@
         recorded_at: new Date().toISOString()
       });
 
-      saveDatabase(appDb);
+      saveDatabase(appDb, true);
+      syncCountPayloadToCloud({
+        session_id: activeSession.id,
+        item_id: newItem.id,
+        sku,
+        item_name: name,
+        barcode,
+        batch_no: batch_no || '',
+        uom,
+        counted_qty: qty,
+        mode: 'REPLACE',
+        location: zone || 'FLOOR'
+      });
       logAuditEvent('UNLISTED_ITEM_ADDED', `Unlisted floor item registered: ${sku} - "${name}" (Qty: ${qty}, Location: "${zone}") by ${currentUser.username}`, sku, 'COUNTING');
       playBeep(true);
       showToast(`Unlisted item "${sku}" added & broadcast to all users!`, 'success');

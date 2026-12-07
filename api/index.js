@@ -9,6 +9,25 @@ const https = require('https');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+
+// Load local .env fallback BEFORE requiring security kernel so SESSION_SECRET / SUPABASE_SECRET_KEY are visible
+try {
+  const envPath = path.join(__dirname, '..', '.env');
+  if (fs.existsSync(envPath)) {
+    const envContent = fs.readFileSync(envPath, 'utf8');
+    envContent.split(/\r?\n/).forEach(line => {
+      line = line.trim();
+      if (!line || line.startsWith('#')) return;
+      const idx = line.indexOf('=');
+      if (idx !== -1) {
+        const key = line.slice(0, idx).trim();
+        const val = line.slice(idx + 1).trim().replace(/^['"]|['"]$/g, '');
+        if (!process.env[key]) process.env[key] = val;
+      }
+    });
+  }
+} catch (_) {}
+
 const {
   hashPasswordPbkdf2,
   verifyPasswordPbkdf2,
@@ -47,24 +66,6 @@ const {
   logSecurityEvent,
   getSecurityHeaders
 } = require('../lib/security');
-
-// Load local .env fallback if present
-try {
-  const envPath = path.join(__dirname, '..', '.env');
-  if (fs.existsSync(envPath)) {
-    const envContent = fs.readFileSync(envPath, 'utf8');
-    envContent.split(/\r?\n/).forEach(line => {
-      line = line.trim();
-      if (!line || line.startsWith('#')) return;
-      const idx = line.indexOf('=');
-      if (idx !== -1) {
-        const key = line.slice(0, idx).trim();
-        const val = line.slice(idx + 1).trim().replace(/^['"]|['"]$/g, '');
-        if (!process.env[key]) process.env[key] = val;
-      }
-    });
-  }
-} catch (_) {}
 
 const SUPABASE_URL = process.env.SUPABASE_URL || '';
 const SUPABASE_SECRET_KEY = process.env.SUPABASE_SECRET_KEY || '';
@@ -777,20 +778,37 @@ module.exports = async function handler(req, res) {
       recorded_at: l.recorded_at || l.timestamp || new Date().toISOString()
     }));
 
+    // Index latest count log per item so zero-qty verified counts & operator attribution always survive reloads
+    const latestLogByItemId = new Map();
+    for (const l of visibleLogs) {
+      const k = l.item_id || (l.session_id && l.sku ? `${l.session_id}::${l.sku}` : null);
+      if (!k || latestLogByItemId.has(k)) continue;
+      latestLogByItemId.set(k, l);
+    }
+
     // Compute accurate live progress per session from all fetched stock_items (single O(N) pass)
     const sessionStatsMap = new Map();
-    for (const it of items) {
-      let st = sessionStatsMap.get(it.session_id);
+    items = items.map(it => {
+      const qty = parseFloat(it.total_counted_qty) || 0;
+      const logMatch = latestLogByItemId.get(it.id) || latestLogByItemId.get(`${it.session_id}::${it.sku}`);
+      const hasLog = Boolean(logMatch);
+      const isCounted = Boolean(it.is_verified || it.last_counted_at || it.last_counted_by || qty > 0 || it.is_unlisted || hasLog);
+      const enriched = isCounted ? {
+        ...it,
+        is_verified: true,
+        last_counted_by: it.last_counted_by || (logMatch && logMatch.operator_name) || '',
+        last_counted_at: it.last_counted_at || (logMatch && logMatch.recorded_at) || it.updated_at || ''
+      } : it;
+
+      let st = sessionStatsMap.get(enriched.session_id);
       if (!st) {
         st = { total: 0, counted: 0 };
-        sessionStatsMap.set(it.session_id, st);
+        sessionStatsMap.set(enriched.session_id, st);
       }
       st.total++;
-      const qty = parseFloat(it.total_counted_qty) || 0;
-      if (it.is_verified || it.last_counted_at || it.last_counted_by || qty > 0 || it.is_unlisted) {
-        st.counted++;
-      }
-    }
+      if (isCounted) st.counted++;
+      return enriched;
+    });
 
     const enrichedSessions = visibleSessions.map(s => {
       const st = sessionStatsMap.get(s.id);
@@ -1223,7 +1241,8 @@ module.exports = async function handler(req, res) {
 
     const sesCheck = body.session_id ? validateIdentifier(body.session_id, 1, 64, 'Session ID') : { valid: true };
     if (!sesCheck.valid) return sendJson(400, { error: sesCheck.error });
-    let targetSessionId = body.session_id;
+    let targetSessionId = body.session_id || '';
+    let targetSession = null;
 
     if (SUPABASE_HOST && SUPABASE_SECRET_KEY) {
       if (targetSessionId) {
@@ -1269,8 +1288,8 @@ module.exports = async function handler(req, res) {
     if (sbItemRes && sbItemRes.status === 200 && Array.isArray(sbItemRes.data) && sbItemRes.data.length > 0) {
       item = sbItemRes.data[0];
       const isReplace = body.mode === 'REPLACE';
-      const newCounted = isReplace ? qty : (Number(item.total_counted_qty) + qty);
-      const newVariance = newCounted - Number(item.system_qty);
+      const newCounted = isReplace ? qty : (Number(item.total_counted_qty || 0) + qty);
+      const newVariance = newCounted - Number(item.system_qty || 0);
 
       writePromise = supabaseRequest(`stock_items?id=eq.${encodeURIComponent(item.id)}`, 'PATCH', {
         total_counted_qty: newCounted,
@@ -1279,31 +1298,41 @@ module.exports = async function handler(req, res) {
       });
       item.total_counted_qty = newCounted;
       item.variance_qty = newVariance;
+      item.is_verified = true;
+      item.last_counted_by = authUser.full_name || authUser.username;
+      item.last_counted_at = now;
+      item.updated_at = now;
     } else {
+      const generatedId = (rawItemId && /^item-/.test(rawItemId)) ? rawItemId : ('item-unlisted-' + Date.now());
       const newItem = {
-        id: 'item-unlisted-' + Date.now(),
+        id: generatedId,
         session_id: targetSessionId || 'ses-default',
         sku: sku,
-        item_name: body.item_name || `Unlisted Item (${sku})`,
-        barcode: sku,
-        batch_no: body.batch_no || 'UNLISTED',
+        item_name: sanitizeString(body.item_name || `Unlisted Item (${sku})`, 128),
+        barcode: sanitizeString(body.barcode || sku, 64),
+        batch_no: reqBatchNo || 'UNLISTED',
         expiry_date: null,
-        zone_location: body.location || 'FLOOR',
+        zone_location: location || 'FLOOR',
         system_qty: 0.0,
         total_counted_qty: qty,
         variance_qty: qty,
-        uom: body.uom || 'PCS',
+        uom: sanitizeString(body.uom || 'PCS', 16).toUpperCase(),
         is_unlisted: true,
         created_at: now,
         updated_at: now
       };
       writePromise = supabaseRequest('stock_items', 'POST', newItem);
-      item = newItem;
+      item = {
+        ...newItem,
+        is_verified: true,
+        last_counted_by: authUser.full_name || authUser.username,
+        last_counted_at: now
+      };
     }
 
     // Insert count transaction log in parallel with stock_items update (50% lower route latency)
-    const logId = 'log-' + Date.now();
-    await Promise.all([
+    const logId = 'log-' + Date.now() + '-' + Math.floor(Math.random() * 1000);
+    const [writeRes, logRes] = await Promise.all([
       writePromise,
       supabaseRequest('count_logs', 'POST', {
         id: logId,
@@ -1314,9 +1343,14 @@ module.exports = async function handler(req, res) {
         batch_no: item.batch_no || '',
         location: item.zone_location || '',
         qty_counted: qty,
-        counted_by: authUser.username
+        counted_by: authUser.full_name || authUser.username
       })
     ]);
+
+    if (SUPABASE_HOST && SUPABASE_SECRET_KEY && (!writeRes || writeRes.status < 200 || writeRes.status >= 300)) {
+      logSecurityEvent('COUNT_DB_WRITE_FAILED', `Failed saving stock count for ${item.sku}: HTTP ${writeRes ? writeRes.status : 'NO_RESPONSE'}`, req);
+      return sendJson(502, { error: 'Cloud database rejected or failed to save count entry. Queued for retry.' });
+    }
 
     // Automatically release any soft hold on this item
     if (item && item.id) activeItemHolds.delete(item.id);

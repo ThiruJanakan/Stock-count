@@ -338,19 +338,34 @@ async function dbGetFullDatabase(authUser) {
       recorded_at: l.recorded_at || l.timestamp || new Date().toISOString()
     }));
 
+    const latestLogByItemId = new Map();
+    for (const l of visibleLogs) {
+      const k = l.item_id || (l.session_id && l.sku ? `${l.session_id}::${l.sku}` : null);
+      if (!k || latestLogByItemId.has(k)) continue;
+      latestLogByItemId.set(k, l);
+    }
+
     const sessionStatsMap = new Map();
-    for (const it of items) {
-      let st = sessionStatsMap.get(it.session_id);
+    items = items.map(it => {
+      const qty = parseFloat(it.total_counted_qty) || 0;
+      const logMatch = latestLogByItemId.get(it.id) || latestLogByItemId.get(`${it.session_id}::${it.sku}`);
+      const isCounted = Boolean(it.is_verified || it.last_counted_at || it.last_counted_by || qty > 0 || it.is_unlisted || logMatch);
+      const enriched = isCounted ? {
+        ...it,
+        is_verified: true,
+        last_counted_by: it.last_counted_by || (logMatch && logMatch.operator_name) || '',
+        last_counted_at: it.last_counted_at || (logMatch && logMatch.recorded_at) || it.updated_at || ''
+      } : it;
+
+      let st = sessionStatsMap.get(enriched.session_id);
       if (!st) {
         st = { total: 0, counted: 0 };
-        sessionStatsMap.set(it.session_id, st);
+        sessionStatsMap.set(enriched.session_id, st);
       }
       st.total++;
-      const qty = parseFloat(it.total_counted_qty) || 0;
-      if (it.is_verified || it.last_counted_at || it.last_counted_by || qty > 0 || it.is_unlisted) {
-        st.counted++;
-      }
-    }
+      if (isCounted) st.counted++;
+      return enriched;
+    });
 
     return {
       source: 'SUPABASE_CLOUD',
