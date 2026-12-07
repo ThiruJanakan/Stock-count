@@ -1778,27 +1778,30 @@
       }
 
       .session-banner {
-        padding: 0.85rem !important;
-        gap: 0.65rem !important;
+        padding: 0.72rem 0.75rem !important;
+        margin-bottom: 0.85rem !important;
+        gap: 0.5rem !important;
       }
 
       .session-banner-info {
         width: 100% !important;
-        flex: 1 1 100% !important;
+        flex: 0 0 auto !important;
+        gap: 0.65rem !important;
       }
 
       .session-banner-actions {
         width: 100% !important;
-        flex: 1 1 100% !important;
+        flex: 0 0 auto !important;
         display: flex !important;
         flex-direction: column !important;
+        align-items: stretch !important;
         gap: 0.45rem !important;
       }
 
       .session-banner-actions-row {
         display: flex !important;
         flex-wrap: wrap !important;
-        gap: 0.45rem !important;
+        gap: 0.4rem !important;
         width: 100% !important;
         box-sizing: border-box !important;
       }
@@ -1811,7 +1814,7 @@
         align-items: center !important;
         justify-content: center !important;
         gap: 0.35rem !important;
-        padding: 0.52rem 0.5rem !important;
+        padding: 0.44rem 0.5rem !important;
         font-size: 0.74rem !important;
         overflow: hidden !important;
         text-overflow: ellipsis !important;
@@ -1826,14 +1829,24 @@
       }
 
       .session-banner-actions #sessionSelector,
+      #sessionSelector,
       #dashSessionSelect {
+        flex: 0 0 auto !important;
         width: 100% !important;
         min-width: 0 !important;
         max-width: 100% !important;
+        height: 38px !important;
+        min-height: 38px !important;
+        max-height: 40px !important;
+        padding-top: 0.35rem !important;
+        padding-bottom: 0.35rem !important;
         font-size: 0.82rem !important;
+        line-height: 1.25 !important;
+        box-sizing: border-box !important;
       }
 
       .session-date-filter-group {
+        flex: 0 0 auto !important;
         width: 100% !important;
         display: flex !important;
         gap: 0.4rem !important;
@@ -1842,12 +1855,17 @@
       .session-date-filter-group .form-select {
         flex: 1 1 50% !important;
         min-width: 0 !important;
+        height: 36px !important;
+        min-height: 36px !important;
+        padding-top: 0.3rem !important;
+        padding-bottom: 0.3rem !important;
       }
 
       .dash-session-controls-row {
-        flex: 1 1 100% !important;
+        flex: 0 0 auto !important;
         width: 100% !important;
         justify-content: flex-start !important;
+        gap: 0.4rem !important;
       }
 
       .recon-filter-bar,
