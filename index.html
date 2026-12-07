@@ -3535,10 +3535,10 @@
             <span>Add Unlisted</span>
           </button>
 
-          <!-- Admin-exclusive Blind Mode Control -->
-          <button class="btn btn-secondary btn-sm admin-exclusive" id="bannerToggleBlindBtn"
+          <!-- Admin & Executive Visibility Control -->
+          <button class="btn btn-secondary btn-sm admin-only" id="bannerToggleBlindBtn"
             onclick="toggleActiveSessionBlindMode()"
-            title="Admin Control: Toggle whether system quantities are hidden from floor counters">
+            title="Configure session visibility rules">
             <i data-lucide="eye-off" style="width: 14px; height: 14px; color: #f59e0b;" id="bannerBlindIcon"></i>
             <span id="bannerBlindBtnText">Blind Mode</span>
           </button>
@@ -4010,7 +4010,7 @@
               placeholder="Enter qty" min="0" step="any" value="" autocomplete="off" />
           </div>
 
-          <!-- Direct Action Buttons: Add or Set/Replace -->
+          <!-- Direct Action Buttons: Add, Set/Replace, or No Stock (0) -->
           <div style="display: flex; gap: 0.75rem; align-items: center; justify-content: center; flex-wrap: wrap;">
             <button type="button" class="btn btn-success btn-lg" id="submitAddCountBtn"
               onclick="submitCountDirect('ADD')" title="Add entered quantity to existing total count">
@@ -4022,10 +4022,14 @@
               <i data-lucide="edit-3" style="width: 18px; height: 18px;"></i>
               <span id="submitReplaceBtnText">Set as Total Count</span>
             </button>
+            <button type="button" class="btn btn-secondary btn-lg" id="submitZeroCountBtn"
+              onclick="submitZeroCount()" title="Save physical count as 0 (Zero / No Stock) instead of uncounted">
+              <i data-lucide="circle-slash" style="width: 18px; height: 18px; color: #f59e0b;"></i>
+              <span>No Stock (Save 0)</span>
+            </button>
           </div>
           <div style="font-size: 0.78rem; color: var(--text-dim); text-align: center;">
-            Type count and click <strong>Add Quantity</strong> to add, or <strong>Set as Total Count</strong> to
-            replace.
+            Type count (including <strong>0</strong> if no stock) and click <strong>Add Quantity</strong> or <strong>Set as Total Count</strong>, or tap <strong>No Stock (Save 0)</strong>.
           </div>
         </div>
       </div>
@@ -4978,7 +4982,7 @@
 
           <div class="form-group">
             <label class="form-label">Initial Counted Qty *</label>
-            <input type="number" id="unlistedQty" class="form-input" value="1" min="1" required />
+            <input type="number" id="unlistedQty" class="form-input" value="1" min="0" step="any" required />
           </div>
           <div class="form-group">
             <label class="form-label">UOM (Unit of Measure) *</label>
@@ -5052,7 +5056,7 @@
           </div>
           <div class="form-group">
             <label class="form-label">Physical Counted Qty</label>
-            <input type="number" id="editItemCountedQty" class="form-input" step="any" required />
+            <input type="number" id="editItemCountedQty" class="form-input" min="0" step="any" required />
           </div>
         </div>
 
@@ -6327,6 +6331,12 @@
       scheduleDebouncedTask('audit', filterAuditLogs, 120);
     }
 
+    function isItemCounted(item) {
+      if (!item) return false;
+      const qty = parseFloat(item.total_counted_qty) || 0;
+      return Boolean(item.is_verified || item.last_counted_at || item.last_counted_by || qty > 0 || item.is_unlisted);
+    }
+
     function getSessionProgressStatsMap(itemsList) {
       const statsMap = new Map();
       const arr = Array.isArray(itemsList) ? itemsList : [];
@@ -6339,8 +6349,7 @@
           statsMap.set(item.session_id, st);
         }
         st.total++;
-        const qty = parseFloat(item.total_counted_qty) || 0;
-        if (item.is_verified || item.last_counted_at || item.last_counted_by || qty > 0 || item.is_unlisted) {
+        if (isItemCounted(item)) {
           st.counted++;
         }
       }
@@ -6716,9 +6725,19 @@
     let pendingSessionControlSessionId = null;
     let pendingSessionControlMode = 'BLIND_COUNT';
 
+    function canUserChangeSessionVisibility(user = currentUser, session = null) {
+      if (!user || user.role === 'COUNTER') return false;
+      if (isManagerOrAdmin(user)) return true;
+      if (isExecutive(user)) {
+        const mode = session ? (session.count_type || 'BLIND_COUNT') : 'BLIND_COUNT';
+        return mode !== 'BLIND_ALL' && mode !== 'DOUBLE_BLIND';
+      }
+      return false;
+    }
+
     function openSessionControlModal(sessionId = null) {
-      if (!isManagerOrAdmin(currentUser)) {
-        showToast('Only Manager or Central Admin has authority to configure System Qty visibility rules.', 'error');
+      if (!isManagerOrAdmin(currentUser) && !isExecutive(currentUser)) {
+        showToast('Only Administrators, Managers, or Executives can configure visibility rules.', 'error');
         return;
       }
       appDb = loadDatabase();
@@ -6730,8 +6749,21 @@
       const s = appDb.sessions.find(x => x.id === targetSessionId);
       if (!s) return;
 
+      const isAdminOrMgr = isManagerOrAdmin(currentUser);
+      const currentMode = s.count_type || 'BLIND_COUNT';
+      if (!isAdminOrMgr && (currentMode === 'BLIND_ALL' || currentMode === 'DOUBLE_BLIND')) {
+        showToast('Visibility locked by Administrator (Hidden from Executives). Only Admin can change this setting.', 'error');
+        playBeep(false);
+        return;
+      }
+
       pendingSessionControlSessionId = s.id;
-      pendingSessionControlMode = s.count_type || 'BLIND_COUNT';
+      pendingSessionControlMode = currentMode;
+
+      const blindAllCard = document.getElementById('modeCardBlindAll');
+      if (blindAllCard) {
+        blindAllCard.style.display = isAdminOrMgr ? '' : 'none';
+      }
 
       const codeLabel = document.getElementById('sessionControlCodeLabel');
       if (codeLabel) {
@@ -6752,6 +6784,11 @@
     }
 
     function selectSessionControlMode(mode) {
+      const isAdminOrMgr = isManagerOrAdmin(currentUser);
+      if (!isAdminOrMgr && (mode === 'BLIND_ALL' || mode === 'DOUBLE_BLIND')) {
+        showToast('Only Administrators or Managers can hide visibility from Executives.', 'error');
+        return;
+      }
       pendingSessionControlMode = mode;
       const blindCountersCard = document.getElementById('modeCardBlindCounters');
       const blindAllCard = document.getElementById('modeCardBlindAll');
@@ -6763,8 +6800,9 @@
     }
 
     async function saveSessionControlMode() {
-      if (!isManagerOrAdmin(currentUser)) {
-        showToast('Unauthorized: Only Central Administrators or Managers can change visibility rules.', 'error');
+      const isAdminOrMgr = isManagerOrAdmin(currentUser);
+      if (!isAdminOrMgr && !isExecutive(currentUser)) {
+        showToast('Unauthorized: Only Administrators, Managers, or Executives can change visibility rules.', 'error');
         return;
       }
       if (!pendingSessionControlSessionId) {
@@ -6779,6 +6817,16 @@
       }
 
       const newMode = pendingSessionControlMode || 'BLIND_COUNT';
+      if (!isAdminOrMgr && (session.count_type === 'BLIND_ALL' || session.count_type === 'DOUBLE_BLIND')) {
+        showToast('Visibility locked by Administrator (Hidden from Executives). Only Admin can change this setting.', 'error');
+        closeSessionControlModal();
+        return;
+      }
+      if (!isAdminOrMgr && (newMode === 'BLIND_ALL' || newMode === 'DOUBLE_BLIND')) {
+        showToast('Only Administrators or Managers can hide visibility from Executives.', 'error');
+        return;
+      }
+
       session.count_type = newMode;
       saveDatabase(appDb);
       syncSessionUpdateToServer(session.id, { count_type: newMode });
@@ -6792,7 +6840,7 @@
       } else if (newMode === 'BLIND_COUNT') {
         showToast(`Applied: Session "${session.session_code}" set to BLIND COUNT (System Qty hidden from Counters).`, 'info');
       } else {
-        showToast(`Applied: Session "${session.session_code}" set to OPEN COUNT (System Qty visible to all).`, 'info');
+        showToast(`Applied: Session "${session.session_code}" set to OPEN COUNT (System Qty visible to Executives & Admins).`, 'info');
       }
 
       refreshActiveSession();
@@ -7334,6 +7382,20 @@
           document.body.classList.add('role-is-counter');
         }
 
+        // Restrict BLIND_ALL (Strict Blind - Hidden from Executives) option to Admin/Manager only
+        ['newSessionCountType', 'uploadSessionCountTypeSelect'].forEach(selId => {
+          const sel = document.getElementById(selId);
+          if (!sel) return;
+          const strictOpt = sel.querySelector('option[value="BLIND_ALL"]');
+          if (strictOpt) {
+            strictOpt.disabled = !isManager;
+            strictOpt.hidden = !isManager;
+          }
+          if (!isManager && sel.value === 'BLIND_ALL') {
+            sel.value = 'BLIND_COUNT';
+          }
+        });
+
         // Update Chatbot visibility & load user-isolated chat history
         try {
           loadUserChatHistory();
@@ -7838,12 +7900,7 @@
 
     function canUserDeleteSession(user, session) {
       if (!user || !session) return false;
-      if (isManagerOrAdmin(user)) return true;
-      if (isExecutive(user)) {
-        const creator = session.created_by;
-        return Boolean(creator && (creator === user.id || creator === user.username));
-      }
-      return false;
+      return isManagerOrAdmin(user) || isExecutive(user);
     }
 
     function getSessionYearMonth(session) {
@@ -8034,15 +8091,21 @@
         // Blind Mode banner button
         const blindBtn = document.getElementById('bannerToggleBlindBtn');
         if (blindBtn) {
+          const isVisLockedForExec = isExecutive(currentUser) && !isManagerOrAdmin(currentUser) && mode === 'BLIND_ALL';
+          blindBtn.style.opacity = isVisLockedForExec ? '0.65' : '1';
           if (mode === 'BLIND_ALL') {
-            blindBtn.innerHTML = '<i data-lucide="shield-alert" style="width: 14px; height: 14px; color: #f87171; flex-shrink: 0;"></i><span id="bannerBlindBtnText">Blind: Strict</span>';
-            blindBtn.title = 'Strict Blind Mode: System Qty is hidden from Counters & Executives';
+            blindBtn.innerHTML = isVisLockedForExec
+              ? '<i data-lucide="lock" style="width: 14px; height: 14px; color: #f87171; flex-shrink: 0;"></i><span id="bannerBlindBtnText">Visibility: Admin Locked</span>'
+              : '<i data-lucide="shield-alert" style="width: 14px; height: 14px; color: #f87171; flex-shrink: 0;"></i><span id="bannerBlindBtnText">Blind: Strict</span>';
+            blindBtn.title = isVisLockedForExec
+              ? 'Visibility locked by Administrator (Hidden from Executives). Only Admin can change this rule.'
+              : 'Strict Blind Mode: System Qty is hidden from Counters & Executives';
           } else if (mode === 'BLIND_COUNT') {
             blindBtn.innerHTML = '<i data-lucide="eye-off" style="width: 14px; height: 14px; color: #f59e0b; flex-shrink: 0;"></i><span id="bannerBlindBtnText">Blind: Counters</span>';
             blindBtn.title = 'Blind Count: System Qty is hidden from Counters (Visible to Executives & Admins)';
           } else {
             blindBtn.innerHTML = '<i data-lucide="eye" style="width: 14px; height: 14px; color: #38bdf8; flex-shrink: 0;"></i><span id="bannerBlindBtnText">Blind: Off (Open)</span>';
-            blindBtn.title = 'Open Count: System Qty is visible to all users';
+            blindBtn.title = 'Open Count: System Qty is visible to Executives & Admins';
           }
         }
 
@@ -8132,8 +8195,8 @@
     window.selectSessionAndStartCount = selectSessionAndStartCount;
 
     function toggleSessionBlindMode(sessionId) {
-      if (!isManagerOrAdmin(currentUser)) {
-        showToast('Only Manager or Central Admin has authority to configure System Qty visibility rules.', 'error');
+      if (!isManagerOrAdmin(currentUser) && !isExecutive(currentUser)) {
+        showToast('Only Administrator, Manager, or Executive can configure System Qty visibility rules.', 'error');
         return;
       }
       openSessionControlModal(sessionId);
@@ -9065,6 +9128,9 @@
           const timeStr = item.last_counted_at ? new Date(item.last_counted_at).toLocaleTimeString() : '';
           subtext.textContent = `Last counted by: ${item.last_counted_by}${timeStr ? ' at ' + timeStr : ''}`;
           subtext.style.color = 'var(--accent)';
+        } else if (isItemCounted(item)) {
+          subtext.textContent = `Verified (Counted: ${parseFloat(item.total_counted_qty) || 0})`;
+          subtext.style.color = 'var(--accent)';
         } else {
           subtext.textContent = 'Not Counted Yet';
           subtext.style.color = 'var(--text-dim)';
@@ -9078,6 +9144,7 @@
       const submitBtn = document.getElementById('submitCountBtn');
       const addCountBtn = document.getElementById('submitAddCountBtn');
       const replaceCountBtn = document.getElementById('submitReplaceCountBtn');
+      const zeroCountBtn = document.getElementById('submitZeroCountBtn');
       const quickBtns = document.querySelectorAll('.quick-qty-btn');
 
       if (manualInput) {
@@ -9094,6 +9161,7 @@
 
       if (addCountBtn) addCountBtn.disabled = isLocked;
       if (replaceCountBtn) replaceCountBtn.disabled = isLocked;
+      if (zeroCountBtn) zeroCountBtn.disabled = isLocked;
 
       if (submitBtn) {
         submitBtn.disabled = isLocked;
@@ -9200,7 +9268,10 @@
         logAuditEvent(auditAction, auditMsg, activeScannedItem.sku, 'COUNTING');
 
         playBeep(true);
-        showToast(activeCountEntryMode === 'REPLACE' ? `Count updated to ${newTotal} for ${activeScannedItem.sku}!` : `+${inputVal} recorded for ${activeScannedItem.sku}!`, 'success');
+        const toastMsg = activeCountEntryMode === 'REPLACE'
+          ? `Count saved as ${newTotal} for ${activeScannedItem.sku}!`
+          : (inputVal === 0 ? `Verified 0 stock recorded for ${activeScannedItem.sku} (Total: ${newTotal})!` : `+${inputVal} recorded for ${activeScannedItem.sku}!`);
+        showToast(toastMsg, 'success');
 
         myScansCount++;
         const topBadge = document.getElementById('myScanCountBadge');
@@ -9235,7 +9306,7 @@
           <td style="font-family: var(--font-mono); font-size: 0.78rem;">${timeStr}</td>
           <td style="font-family: var(--font-mono); font-weight: 700; color: var(--accent);">${item.sku}</td>
           <td>${item.item_name}</td>
-          <td style="font-family: var(--font-mono); font-weight: 800; color: #34d399;">+${qty}</td>
+          <td style="font-family: var(--font-mono); font-weight: 800; color: ${Number(qty) === 0 ? '#f59e0b' : '#34d399'};">${Number(qty) === 0 ? '0 (No Stock)' : ('+' + qty)}</td>
           <td><span class="badge badge-matched">FIRST_COUNT</span></td>
         </tr>
       `;
@@ -9279,6 +9350,14 @@
       submitCountEntry();
     }
     window.submitCountDirect = submitCountDirect;
+
+    function submitZeroCount() {
+      const input = document.getElementById('manualCountQtyInput');
+      if (input) input.value = '0';
+      activeCountEntryMode = 'REPLACE';
+      submitCountEntry();
+    }
+    window.submitZeroCount = submitZeroCount;
 
     // Quick Camera Scanner (Direct camera interface without search bar)
     function openQuickCameraScanner() {
@@ -9737,9 +9816,10 @@
         // Status Filter
         const counted = parseFloat(item.total_counted_qty) || 0;
         const system = parseFloat(item.system_qty) || 0;
-        if (statusFilter === 'COUNTED' && counted === 0) return false;
-        if (statusFilter === 'UNCOUNTED' && counted > 0) return false;
-        if (canViewSysFloor && statusFilter === 'DISCREPANCY' && (counted === 0 || (counted === system && !item.is_unlisted))) return false;
+        const isVer = isItemCounted(item);
+        if (statusFilter === 'COUNTED' && !isVer) return false;
+        if (statusFilter === 'UNCOUNTED' && isVer) return false;
+        if (canViewSysFloor && statusFilter === 'DISCREPANCY' && (!isVer || (counted === system && !item.is_unlisted))) return false;
         if (statusFilter === 'UNLISTED' && !item.is_unlisted) return false;
 
         // Omni Search Filter (item name, item code / SKU, batch code, location, qty, barcode, uom)
@@ -9793,12 +9873,13 @@
         const isSelected = selectedFloorItemIds.has(item.id);
         const counted = parseFloat(item.total_counted_qty) || 0;
         const system = parseFloat(item.system_qty) || 0;
+        const isVer = isItemCounted(item);
         const variance = counted - system;
 
         let statusBadge = `<span class="badge badge-uncounted">UNCOUNTED</span>`;
         if (item.is_unlisted) {
           statusBadge = `<span class="badge badge-unlisted" title="Unlisted floor item is an inventory variance"><i data-lucide="package-plus" style="width: 11px; height: 11px; margin-right: 2px; vertical-align: middle;"></i>UNLISTED (+${counted})</span>`;
-        } else if (counted > 0) {
+        } else if (isVer) {
           if (hideSystemQty) {
             // Strictly hide variance / matched indicators so counters cannot discover system qty
             statusBadge = `<span class="badge badge-matched"><i data-lucide="check" style="width: 12px; height: 12px; margin-right: 2px; vertical-align: middle;"></i>COUNTED (${counted})</span>`;
@@ -9850,7 +9931,7 @@
               <span>Counting (${escapeHtml(activeHold.operatorName)})</span>
             </button>
           `;
-        } else if (counted > 0) {
+        } else if (isVer) {
           actionBtn = `
             <button class="btn btn-primary btn-sm" onclick="selectItemToCount('${item.id}')" title="Edit or add count for this item">
               <i data-lucide="edit-3" style="width: 14px; height: 14px;"></i>
@@ -9901,7 +9982,7 @@
             <td style="font-family: var(--font-mono); font-weight: 600; white-space: nowrap;">
               ${systemQtyDisplay}
             </td>
-            <td style="font-family: var(--font-mono); font-weight: 800; font-size: 0.95rem; color: ${counted > 0 ? '#38bdf8' : 'var(--text-dim)'}; white-space: nowrap;">
+            <td style="font-family: var(--font-mono); font-weight: 800; font-size: 0.95rem; color: ${isVer ? '#38bdf8' : 'var(--text-dim)'}; white-space: nowrap;">
               ${counted}
             </td>
             <td style="font-size: 0.78rem; color: var(--text-muted); font-weight: 600;">
@@ -9950,7 +10031,7 @@
       }
 
       activeScannedItem = item;
-      const isAlreadyCounted = (parseFloat(item.total_counted_qty) || 0) > 0;
+      const isAlreadyCounted = isItemCounted(item);
       displayScannedItem(item, isAlreadyCounted ? 'REPLACE' : 'ADD');
       const scanInput = document.getElementById('barcodeScanInput');
       if (scanInput) scanInput.value = item.sku;
@@ -10045,10 +10126,11 @@
 
         const counted = parseFloat(item.total_counted_qty) || 0;
         const system = parseFloat(item.system_qty) || 0;
+        const isVer = isItemCounted(item);
 
-        if (statusFilter === 'MATCHED') return counted > 0 && counted === system && !item.is_unlisted;
-        if (statusFilter === 'DISCREPANCY') return item.is_unlisted || (counted > 0 && counted !== system);
-        if (statusFilter === 'UNCOUNTED') return counted === 0 && !item.is_unlisted;
+        if (statusFilter === 'MATCHED') return isVer && counted === system && !item.is_unlisted;
+        if (statusFilter === 'DISCREPANCY') return item.is_unlisted || (isVer && counted !== system);
+        if (statusFilter === 'UNCOUNTED') return !isVer && !item.is_unlisted;
         if (statusFilter === 'UNLISTED') return item.is_unlisted === true;
 
         return true;
@@ -10099,13 +10181,14 @@
 
         const counted = parseFloat(item.total_counted_qty) || 0;
         const system = parseFloat(item.system_qty) || 0;
+        const isVer = isItemCounted(item);
         const variance = counted - system;
 
         let statusBadge = `<span class="badge badge-uncounted">UNCOUNTED</span>`;
         if (item.is_unlisted) {
           const varAmt = counted > 0 ? `+${counted}` : '0';
           statusBadge = `<span class="badge badge-discrepancy" style="background: rgba(239, 68, 68, 0.12); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.25);" title="Unlisted floor item is an inventory variance"><i data-lucide="package-plus" style="width: 12px; height: 12px; margin-right: 3px; vertical-align: middle;"></i>UNLISTED (VARIANCE ${varAmt})</span>`;
-        } else if (counted > 0) {
+        } else if (isVer) {
           if (hideReconValues) {
             statusBadge = `<span class="badge badge-matched"><i data-lucide="check" style="width: 12px; height: 12px; margin-right: 2px; vertical-align: middle;"></i>COUNTED (${counted})</span>`;
           } else {
@@ -10256,7 +10339,12 @@
       }
       const itemId = document.getElementById('editItemId').value;
       const inputSysQty = parseFloat(document.getElementById('editItemSystemQty').value) || 0;
-      const countQty = parseFloat(document.getElementById('editItemCountedQty').value) || 0;
+      const rawEditCount = (document.getElementById('editItemCountedQty').value || '').trim();
+      const countQty = parseFloat(rawEditCount);
+      if (rawEditCount === '' || !Number.isFinite(countQty) || countQty < 0 || countQty > 10000000) {
+        showToast('Please enter a valid counted quantity between 0 and 10,000,000.', 'error');
+        return;
+      }
       const zone = document.getElementById('editItemZone').value.trim();
       const batchVal = (document.getElementById('editItemBatch')?.value || '').trim();
       const notes = document.getElementById('editItemNotes').value.trim();
@@ -11084,6 +11172,97 @@
         [],
         ['COMPLETION RATE', '', 'MATCH ACCURACY RATE', '', 'DISCREPANCIES DETECTED', '', 'NET INVENTORY VARIANCE', ''],
         [completionRatio, '', accuracyRatio, '', discrepancyCount, '', netVariance, ''],
+        [`${countedTotal} of ${totalMaster} SKUs verified`, '', `${matchedCount} exact matches · ${uncountedCount} pending`, '', `${surplusCount} Surplus · ${shortageCount} Short · ${unlistedCount} Unlisted`, '', `Book: ${totalBookQty.toLocaleString()} | Phys: ${totalPhysicalQty.toLocaleString()}`, ''],
+        [buildExcelVisualBar(completionRatio, 10), '', buildExcelVisualBar(accuracyRatio, 10), '', discrepancyCount === 0 ? 'ALL CLEAR' : 'AUDIT REVIEW NEEDED', '', `${netVariance >= 0 ? '+' : ''}${(netVariancePct * 100).toFixed(2)}% Net Drift (|Var| ${absVarianceUnits.toLocaleString()})`, ''],
+        [],
+        ['SESSION & GOVERNANCE PROFILE', '', '', '', 'VERIFICATION STATUS BREAKDOWN', '', '', ''],
+        ['Parameter', 'Value / Identifier', 'Governance Context', 'Control Status', 'Status Category', 'SKU Count', 'Share %', 'Visual Mix'],
+        ['Session Code', escapeCsvFormula(session.session_code), 'Unique Stocktake Ledger ID', statusBadge, ...statusBreakRows[0]],
+        ['Session Title', escapeCsvFormula(session.title || 'Stock Verification'), escapeCsvFormula(session.description || 'Central Warehouse Count'), 'MASTER SHEET', ...statusBreakRows[1]],
+        ['Count Mode', countModeLabel, session.count_type === 'BLIND_ALL' ? 'Hidden from Counters & Execs' : 'Blind Count Protocol', 'BLIND', ...statusBreakRows[2]],
+        ['Executive Export', session.executive_report_approved ? 'APPROVED FOR EXEC' : 'ADMIN ONLY ACCESS', 'Central Admin Governance Gate', session.executive_report_approved ? 'APPROVED' : 'ADMIN ONLY', ...statusBreakRows[3]],
+        ['Book Stock Total', totalBookQty, 'Expected ERP Register Balance', 'VERIFIED', ...statusBreakRows[4]],
+        ['Physical Total', totalPhysicalQty, 'Verified Warehouse Floor Balance', 'ACTIVE', 'TOTAL REGISTERED SKUs', totalMaster, totalMaster > 0 ? 1 : 0, buildExcelVisualBar(completionRatio, 10)],
+        [],
+        ['OPERATOR ACTIVITY PRODUCTIVITY (Top Scanners)', '', '', '', 'SHELF-LIFE & BATCH FEFO COMPLIANCE', '', '', '']
+      ];
+      // Rows 18..34 reserved cleanly for the 2 side-by-side Native Charts! First place Operator & FEFO tables starting Row 36!
+      while (summaryAoa.length < 35) summaryAoa.push([]);
+      // Wait — place Operator & FEFO Section Header right above Row 36 cleanly instead of row 17!
+      summaryAoa[17] = []; // Clean chart canvas spacing Row 18..34
+      summaryAoa[34] = [];
+      summaryAoa[35] = ['OPERATOR ACTIVITY PRODUCTIVITY', '', '', '', 'SHELF-LIFE / FEFO EXPIRY SUMMARY', '', '', ''];
+      summaryAoa[36] = ['Operator Name', 'Scan Entries', 'Units Logged', 'Last Activity', 'FEFO Risk Bucket', 'Batch Count', 'Share %', 'Compliance Status'];
+
+      const fefoSummaryRows = [
+        ['EXPIRED (QUARANTINE)', expBuckets.EXPIRED, totalMaster > 0 ? expBuckets.EXPIRED / totalMaster : 0, expBuckets.EXPIRED > 0 ? 'QUARANTINE HOLD' : 'CLEAR'],
+        ['CRITICAL (<=30d EXPEDITE)', expBuckets.CRITICAL, totalMaster > 0 ? expBuckets.CRITICAL / totalMaster : 0, expBuckets.CRITICAL > 0 ? 'EXPEDITE DISPATCH' : 'CLEAR'],
+        ['WARNING (31-90d MONITOR)', expBuckets.WARNING, totalMaster > 0 ? expBuckets.WARNING / totalMaster : 0, expBuckets.WARNING > 0 ? 'MONITOR STOCK' : 'CLEAR'],
+        ['HEALTHY (>90d)', expBuckets.HEALTHY, totalMaster > 0 ? expBuckets.HEALTHY / totalMaster : 0, 'HEALTHY'],
+        ['NO EXPIRY / N/A', expBuckets.NA, totalMaster > 0 ? expBuckets.NA / totalMaster : 0, 'NON-EXPIRING']
+      ];
+
+      const opDisplayRows = opEntries.length > 0 ? opEntries.slice(0, 12) : [{ name: 'No Floor Scans Logged', scans: 0, totalQty: 0, lastEntry: '' }];
+      const bottomRowsCount = Math.max(opDisplayRows.length, fefoSummaryRows.length);
+      for (let idx = 0; idx < bottomRowsCount; idx++) {
+        const op = opDisplayRows[idx];
+        const fefo = fefoSummaryRows[idx];
+        summaryAoa.push([
+          op ? escapeCsvFormula(op.name) : '',
+          op ? `${op.scans} scans${op.skus ? ` (${op.skus.size} SKUs)` : ''}` : '',
+          op ? op.totalQty : '',
+          op ? (op.lastEntry ? new Date(op.lastEntry).toLocaleString() : 'N/A') : '',
+          fefo ? fefo[0] : '',
+          fefo ? fefo[1] : '',
+          fefo ? fefo[2] : '',
+          fefo ? fefo[3] : ''
+        ]);
+      }
+
+      const wsSummary = XLSX.utils.aoa_to_sheet(summaryAoa);
+      wsSummary['!cols'] = [{ wch: 24 }, { wch: 24 }, { wch: 28 }, { wch: 22 }, { wch: 26 }, { wch: 15 }, { wch: 13 }, { wch: 22 }];
+      wsSummary['!merges'] = [
+        { s: { r: 0, c: 0 }, e: { r: 0, c: 7 } },
+        { s: { r: 1, c: 0 }, e: { r: 1, c: 7 } },
+        // 4 KPI Cards
+        { s: { r: 3, c: 0 }, e: { r: 3, c: 1 } }, { s: { r: 4, c: 0 }, e: { r: 4, c: 1 } }, { s: { r: 5, c: 0 }, e: { r: 5, c: 1 } }, { s: { r: 6, c: 0 }, e: { r: 6, c: 1 } },
+        { s: { r: 3, c: 2 }, e: { r: 3, c: 3 } }, { s: { r: 4, c: 2 }, e: { r: 4, c: 3 } }, { s: { r: 5, c: 2 }, e: { r: 5, c: 3 } }, { s: { r: 6, c: 2 }, e: { r: 6, c: 3 } },
+        { s: { r: 3, c: 4 }, e: { r: 3, c: 5 } }, { s: { r: 4, c: 4 }, e: { r: 4, c: 5 } }, { s: { r: 5, c: 4 }, e: { r: 5, c: 5 } }, { s: { r: 6, c: 4 }, e: { r: 6, c: 5 } },
+        { s: { r: 3, c: 6 }, e: { r: 3, c: 7 } }, { s: { r: 4, c: 6 }, e: { r: 4, c: 7 } }, { s: { r: 5, c: 6 }, e: { r: 5, c: 7 } }, { s: { r: 6, c: 6 }, e: { r: 6, c: 7 } },
+        // Section Bars
+        { s: { r: 8, c: 0 }, e: { r: 8, c: 3 } }, { s: { r: 8, c: 4 }, e: { r: 8, c: 7 } },
+        { s: { r: 35, c: 0 }, e: { r: 35, c: 3 } }, { s: { r: 35, c: 4 }, e: { r: 35, c: 7 } }
+      ];
+
+      styleWsRowSpan(wsSummary, 0, 0, 7, 'heroNavy');
+      styleWsRowSpan(wsSummary, 1, 0, 7, 'subBanner');
+      const kpiStyles = [
+        { valStyle: completionRatio >= 0.9 ? 'kpiValGood' : (completionRatio >= 0.5 ? 'kpiVal' : 'kpiValWarn'), fmt: 'pct' },
+        { valStyle: accuracyRatio >= 0.95 ? 'kpiValGood' : (accuracyRatio >= 0.8 ? 'kpiValWarn' : 'kpiValBad'), fmt: 'pct' },
+        { valStyle: discrepancyCount === 0 ? 'kpiValGood' : 'kpiValWarn', fmt: 'int' },
+        { valStyle: netVariance === 0 ? 'kpiValGood' : (netVariance < 0 ? 'kpiValBad' : 'kpiValWarn'), fmt: 'signed' }
+      ];
+      kpiStyles.forEach((ks, idx) => {
+        styleWsRowSpan(wsSummary, 3, idx * 2, idx * 2 + 1, 'kpiLabel');
+        styleWsRowSpan(wsSummary, 4, idx * 2, idx * 2 + 1, ks.valStyle, ks.fmt);
+        styleWsRowSpan(wsSummary, 5, idx * 2, idx * 2 + 1, 'kpiSub');
+        styleWsRowSpan(wsSummary, 6, idx * 2, idx * 2 + 1, 'kpiBar');
+      });
+
+      styleWsRowSpan(wsSummary, 8, 0, 7, 'sectionBar');
+      styleWsRowSpan(wsSummary, 9, 0, 7, 'tblHeader');
+      for (let r = 10; r <= 15; r++) {
+        const isEven = r % 2 === 0;
+        const z = isEven ? 'rowEven' : 'rowOdd';
+        const zr = isEven ? 'rowEvenRight' : 'rowOddRight';
+        setWsCellStyle(wsSummary, r, 0, 'profLabel');
+        setWsCellStyle(wsSummary, r, 1, r >= 14 ? zr : z, r >= 14 ? 'num' : 'general');
+        setWsCellStyle(wsSummary, r, 2, z);
+        setWsCellStyle(wsSummary, r, 3, getStatusPillStyle(summaryAoa[r][3]));
+
+        if (r === 15) {
+          setWsCellStyle(wsSummary, r, 4, 'totalText');
+          setWsCellStyle(wsSummary, r, 5, 'totalNum', 'int');
           setWsCellStyle(wsSummary, r, 6, 'totalNum', 'pct');
           setWsCellStyle(wsSummary, r, 7, 'totalCenter');
         } else {
@@ -11217,7 +11396,8 @@
         .filter(item => {
           const sys = parseFloat(item.system_qty) || 0;
           const count = parseFloat(item.total_counted_qty) || 0;
-          return item.is_unlisted || (count !== sys && (count > 0 || sys > 0));
+          const isVer = isItemCounted(item);
+          return item.is_unlisted || (count !== sys && (isVer || sys > 0));
         })
         .sort((a, b) => {
           const va = Math.abs((parseFloat(a.total_counted_qty) || 0) - (parseFloat(a.system_qty) || 0));
@@ -11238,15 +11418,16 @@
         const variance = count - sys;
         const absVar = Math.abs(variance);
         varBookSum += sys; varPhysSum += count; varDiffSum += variance; varAbsSum += absVar;
-        const pct = item.is_unlisted ? 1 : (count === 0 ? -1 : (sys > 0 ? variance / sys : 1));
+        const isVer = isItemCounted(item);
+        const pct = item.is_unlisted ? 1 : (!isVer ? -1 : (sys > 0 ? variance / sys : (count > 0 ? 1 : 0)));
         const severity = item.is_unlisted ? 'UNLISTED' : (Math.abs(pct) >= 0.25 || absVar >= 50 ? 'HIGH' : (Math.abs(pct) >= 0.05 ? 'MEDIUM' : 'LOW'));
         let cat = 'PHYSICAL SHORTAGE';
         let rem = 'Investigate shortage & recount bin';
         if (item.is_unlisted) { cat = 'UNLISTED DISCOVERY'; rem = 'Verify SKU & register in ERP'; }
-        else if (count === 0) { cat = 'UNCOUNTED / MISSING'; rem = 'Complete floor physical search'; }
+        else if (!isVer) { cat = 'UNCOUNTED / MISSING'; rem = 'Complete floor physical search'; }
         else if (variance > 0) { cat = 'PHYSICAL SURPLUS'; rem = 'Verify surplus & reconcile receipts'; }
         const logInfo = latestLogByItem.get(item.id) || latestLogByItem.get(item.sku);
-        const lastOp = item.last_counted_by || (logInfo && logInfo.op) || (count > 0 ? 'Floor Counter' : '—');
+        const lastOp = item.last_counted_by || (logInfo && logInfo.op) || (isVer ? 'Floor Counter' : '—');
         varAoa.push([
           escapeCsvFormula(item.sku),
           escapeCsvFormula(item.item_name),
@@ -11737,8 +11918,8 @@
         showToast('Invalid Zone Location: cannot exceed 50 characters or contain injection tokens.', 'error');
         return;
       }
-      if (!Number.isFinite(rawQty) || rawQty <= 0 || rawQty > 10000000) {
-        showToast('Count quantity must be a positive finite number between 1 and 10,000,000.', 'error');
+      if (!Number.isFinite(rawQty) || rawQty < 0 || rawQty > 10000000) {
+        showToast('Count quantity must be a finite number between 0 and 10,000,000.', 'error');
         return;
       }
 
@@ -11834,7 +12015,11 @@
         return;
       }
 
-      const countType = countTypeSelect ? countTypeSelect.value : 'BLIND_COUNT';
+      const requestedCountType = countTypeSelect ? countTypeSelect.value : 'BLIND_COUNT';
+      const countType = (!isManagerOrAdmin(currentUser) && requestedCountType === 'BLIND_ALL') ? 'BLIND_COUNT' : requestedCountType;
+      if (!isManagerOrAdmin(currentUser) && requestedCountType === 'BLIND_ALL') {
+        showToast('Executives cannot hide visibility from Executives. Session started in Blind Count (Counters Hidden).', 'warning');
+      }
       appDb = loadDatabase();
       if (!Array.isArray(appDb.sessions)) appDb.sessions = [];
       if (!Array.isArray(appDb.items)) appDb.items = [];
@@ -13913,6 +14098,8 @@
         const isClosed = s.status === 'CLOSED';
         const isCurrentActive = activeSession && activeSession.id === s.id;
         const countMode = s.count_type || 'BLIND_COUNT';
+        const canConfigVis = isManager || (currentUser && isExecutive(currentUser));
+        const isVisLockedForExec = !isManager && countMode === 'BLIND_ALL';
         const liveStat = sessionStatsMap.get(s.id);
         const displayTotal = liveStat ? liveStat.total : (Number(s.total_items) || 0);
         const displayCounted = liveStat ? liveStat.counted : (Number(s.counted_items) || 0);
@@ -13920,21 +14107,21 @@
 
         let countModeBadge = '';
         if (countMode === 'BLIND_ALL') {
-          countModeBadge = `<span class="badge badge-danger" style="${isManager ? 'cursor: pointer;' : ''}"
-                                  onclick="${isManager ? `toggleSessionBlindMode('${s.id}')` : ''}"
-                                  title="${isManager ? 'Manager: Click to configure System Qty visibility' : 'Strict Blind Count'}">
-                              Strict Blind
+          countModeBadge = `<span class="badge badge-danger" style="${canConfigVis ? 'cursor: pointer;' : ''}"
+                                  onclick="${canConfigVis ? `toggleSessionBlindMode('${s.id}')` : ''}"
+                                  title="${isVisLockedForExec ? 'Visibility locked by Administrator (Hidden from Executives)' : (isManager ? 'Manager: Click to configure System Qty visibility' : 'Strict Blind Count')}">
+                              Strict Blind${isVisLockedForExec ? ' (Locked)' : ''}
                             </span>`;
         } else if (countMode === 'BLIND_COUNT') {
-          countModeBadge = `<span class="badge badge-warning" style="${isManager ? 'cursor: pointer;' : ''}"
-                                  onclick="${isManager ? `toggleSessionBlindMode('${s.id}')` : ''}"
-                                  title="${isManager ? 'Manager: Click to configure System Qty visibility' : 'Blind Count (Counters Hidden)'}">
+          countModeBadge = `<span class="badge badge-warning" style="${canConfigVis ? 'cursor: pointer;' : ''}"
+                                  onclick="${canConfigVis ? `toggleSessionBlindMode('${s.id}')` : ''}"
+                                  title="${canConfigVis ? 'Click to configure Counter visibility' : 'Blind Count (Counters Hidden)'}">
                               Blind (Counters)
                             </span>`;
         } else {
-          countModeBadge = `<span class="badge badge-matched" style="${isManager ? 'cursor: pointer;' : ''}"
-                                  onclick="${isManager ? `toggleSessionBlindMode('${s.id}')` : ''}"
-                                  title="${isManager ? 'Manager: Click to configure System Qty visibility' : 'Open Count'}">
+          countModeBadge = `<span class="badge badge-matched" style="${canConfigVis ? 'cursor: pointer;' : ''}"
+                                  onclick="${canConfigVis ? `toggleSessionBlindMode('${s.id}')` : ''}"
+                                  title="${canConfigVis ? 'Click to configure Counter visibility' : 'Open Count'}">
                               Open Count
                             </span>`;
         }
@@ -13971,10 +14158,14 @@
                     <i data-lucide="file-up" style="width: 14px; height: 14px; color: var(--accent);"></i>
                     <span>Replace Sheet</span>
                   </button>
-                  <button class="btn btn-secondary btn-sm admin-exclusive" onclick="toggleSessionBlindMode('${s.id}')" title="Manager Control: Configure System Qty Visibility">
-                    <i data-lucide="sliders-horizontal" style="width: 14px; height: 14px; color: #f59e0b;"></i>
-                    <span>Visibility</span>
+                ` : ''}
+                ${canConfigVis ? `
+                  <button class="btn btn-secondary btn-sm admin-only" onclick="toggleSessionBlindMode('${s.id}')" style="${isVisLockedForExec ? 'opacity: 0.6;' : ''}" title="${isVisLockedForExec ? 'Locked by Administrator: Hidden from Executives' : (isManager ? 'Manager Control: Configure Visibility' : 'Executive Control: Toggle Counter Visibility')}">
+                    <i data-lucide="${isVisLockedForExec ? 'lock' : 'sliders-horizontal'}" style="width: 14px; height: 14px; color: ${isVisLockedForExec ? '#f87171' : '#f59e0b'};"></i>
+                    <span>${isVisLockedForExec ? 'Vis. Locked' : 'Visibility'}</span>
                   </button>
+                ` : ''}
+                ${isManager ? `
                   <button class="btn btn-secondary btn-sm admin-exclusive" onclick="toggleExecutiveReportApproval('${s.id}')" title="Configure Executive Excel Export Permission">
                     <i data-lucide="${s.executive_report_approved ? 'file-check-2' : 'file-lock-2'}" style="width: 14px; height: 14px; color: ${s.executive_report_approved ? '#34d399' : '#f59e0b'};"></i>
                     <span>${s.executive_report_approved ? 'Exec. Export: ON' : 'Exec. Export: OFF'}</span>
@@ -14048,10 +14239,7 @@
         return;
       }
       if (!canUserDeleteSession(currentUser, session)) {
-        const msg = isExecutive(currentUser)
-          ? 'Unauthorized: Executives can only delete sessions they created.'
-          : 'Unauthorized: Only Administrators or session creators can delete sessions.';
-        showToast(msg, 'error');
+        showToast('Unauthorized: Only Administrators or Executives can delete sessions.', 'error');
         return;
       }
 
@@ -14126,7 +14314,7 @@
       const targetSession = (appDb.sessions || []).find(s => s.id === pendingDeleteSessionId);
       if (!targetSession || !canUserDeleteSession(currentUser, targetSession)) {
         closeAdminDeleteSessionModal();
-        showToast('Unauthorized: Only the session creator or Administrator can delete this session.', 'error');
+        showToast('Unauthorized: Only Administrators or Executives can delete this session.', 'error');
         return;
       }
 
@@ -14283,9 +14471,11 @@
         showToast('Description cannot exceed 500 characters or contain injection tokens.', 'error');
         return;
       }
-      const allowedCountTypes = ['BLIND_COUNT', 'BLIND_ALL', 'OPEN_COUNT'];
+      const allowedCountTypes = isManagerOrAdmin(currentUser)
+        ? ['BLIND_COUNT', 'BLIND_ALL', 'OPEN_COUNT']
+        : ['BLIND_COUNT', 'OPEN_COUNT'];
       if (!allowedCountTypes.includes(countType)) {
-        showToast('Invalid count mode selected.', 'error');
+        showToast('Executives cannot set Strict Blind (hide from Executives). Choose Blind Count or Open Count.', 'error');
         return;
       }
 

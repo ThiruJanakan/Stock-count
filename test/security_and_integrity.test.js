@@ -527,19 +527,58 @@ describe('Lina Manufacturing · Enterprise Security & Integrity Test Suite', () 
     assert.ok(scriptCount > 0, 'Expected at least one inline script block');
   });
 
-  // TST-17: Executive Session Deletion Ownership Enforcement (Self-Created Only)
-  test('TST-17: Executives May Delete Own Sessions (IDOR Enforced on Others)', () => {
-    const { verifySessionOwnership } = require('../lib/security');
+  // TST-17: Executive Session Deletion & Visibility Rule Hierarchy
+  test('TST-17: Executives May Delete Sessions & Manage Counter Visibility (Admin Strict Blind Protected)', async () => {
+    const { verifySessionOwnership, verifySessionVisibilityPermission, validatePositiveNumber } = require('../lib/security');
+    const adminUser = { id: 'u-admin', username: 'Chinthaka', role: 'ADMIN' };
     const execUser = { id: 'u-sup', username: 'Ayeshika', role: 'EXECUTIVE' };
-    const ownSession = { id: 'ses-exec-1', created_by: 'u-sup' };
-    const adminSession = { id: 'ses-admin-1', created_by: 'u-admin' };
+    const counterUser = { id: 'u-c1', username: 'Navod', role: 'COUNTER' };
+    const ownSession = { id: 'ses-exec-1', created_by: 'u-sup', count_type: 'BLIND_COUNT' };
+    const adminSession = { id: 'ses-admin-1', created_by: 'u-admin', count_type: 'BLIND_COUNT' };
+    const strictBlindSession = { id: 'ses-strict-1', created_by: 'u-admin', count_type: 'BLIND_ALL' };
 
-    const ownRes = verifySessionOwnership(execUser, ownSession, 'DELETE');
-    assert.strictEqual(ownRes.allowed, true, 'Executive must be allowed to delete a session they created');
+    // Delete permissions: Admin & Executive allowed, Counter blocked
+    assert.strictEqual(verifySessionOwnership(adminUser, adminSession, 'DELETE').allowed, true);
+    assert.strictEqual(verifySessionOwnership(execUser, ownSession, 'DELETE').allowed, true);
+    assert.strictEqual(verifySessionOwnership(execUser, adminSession, 'DELETE').allowed, true, 'Executive must be allowed to delete sessions');
+    const counterDel = verifySessionOwnership(counterUser, adminSession, 'DELETE');
+    assert.strictEqual(counterDel.allowed, false);
+    assert.strictEqual(counterDel.statusCode, 403);
 
-    const foreignRes = verifySessionOwnership(execUser, adminSession, 'DELETE');
-    assert.strictEqual(foreignRes.allowed, false, 'Executive must be blocked from deleting sessions created by others');
-    assert.strictEqual(foreignRes.statusCode, 403);
+    // Visibility permissions:
+    // Admin can set BLIND_ALL and unlock BLIND_ALL
+    assert.strictEqual(verifySessionVisibilityPermission(adminUser, adminSession, 'BLIND_ALL').allowed, true);
+    assert.strictEqual(verifySessionVisibilityPermission(adminUser, strictBlindSession, 'BLIND_COUNT').allowed, true);
+    // Executive can set counter visibility (BLIND_COUNT / OPEN_COUNT) on non-locked sessions
+    assert.strictEqual(verifySessionVisibilityPermission(execUser, adminSession, 'BLIND_COUNT').allowed, true);
+    assert.strictEqual(verifySessionVisibilityPermission(execUser, adminSession, 'OPEN_COUNT').allowed, true);
+    // Executive CANNOT hide visibility from Executives (BLIND_ALL / DOUBLE_BLIND)
+    const execHideExec = verifySessionVisibilityPermission(execUser, adminSession, 'BLIND_ALL');
+    assert.strictEqual(execHideExec.allowed, false);
+    assert.strictEqual(execHideExec.statusCode, 403);
+    // Executive CANNOT modify visibility once Admin set BLIND_ALL / DOUBLE_BLIND
+    const execUnlock = verifySessionVisibilityPermission(execUser, strictBlindSession, 'OPEN_COUNT');
+    assert.strictEqual(execUnlock.allowed, false);
+    assert.strictEqual(execUnlock.statusCode, 403);
+
+    // Zero qty validation allowed
+    assert.strictEqual(validatePositiveNumber(0, 10000000, true).valid, true);
+    assert.strictEqual(validatePositiveNumber('0', 10000000, true).valid, true);
+
+    // Live HTTP RBAC check: Executive cannot PATCH session visibility to BLIND_ALL
+    const supLogin = await httpRequest('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' }
+    }, { username: 'Ayeshika', password: 'super123' });
+    assert.strictEqual(supLogin.statusCode, 200);
+    const visForbidRes = await httpRequest('/api/stock/session/ses-101', {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${supLogin.json.token}`
+      }
+    }, { count_type: 'BLIND_ALL' });
+    assert.strictEqual(visForbidRes.statusCode, 403, 'Executive attempting BLIND_ALL must receive 403 Forbidden');
   });
 
   // TST-18: Locked Session Counter Visibility, Year/Month Filters & Input Reset Controls
@@ -561,8 +600,11 @@ describe('Lina Manufacturing · Enterprise Security & Integrity Test Suite', () 
     assert.match(html, /function displayScannedItem[\s\S]*?manualInput\.value\s*=\s*''/);
     assert.match(html, /function setCountEntryMode[\s\S]*?input\.value\s*=\s*''/);
 
-    // Executive delete ownership & Counter locked session visibility helpers
+    // Executive delete & visibility controls & Counter locked session visibility helpers
     assert.match(html, /function canUserDeleteSession\(/);
+    assert.match(html, /function canUserChangeSessionVisibility\(/);
+    assert.match(html, /function isItemCounted\(/);
+    assert.match(html, /function submitZeroCount\(/);
     assert.match(html, /function getVisibleSessionsForUser\(/);
 
     // Live /api/stock/db check for COUNTER: must never include CLOSED or LOCKED sessions

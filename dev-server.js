@@ -50,6 +50,7 @@ const {
   hasPrototypePollution,
   deepScanPayload,
   verifySessionOwnership,
+  verifySessionVisibilityPermission,
   verifyUserManagementAccess,
   verifyCountSubmission,
   logSecurityEvent,
@@ -997,7 +998,7 @@ const server = http.createServer(async (req, res) => {
           closed_at: session.status === 'CLOSED' ? (session.closed_at || now) : null
         };
 
-        // IDOR Check if session exists
+        // IDOR & Visibility Rule Check
         const existingSes = await dbGetSessionById(session.id);
         if (existingSes) {
           const ownership = verifySessionOwnership(authUser, existingSes, 'OVERWRITE');
@@ -1005,6 +1006,11 @@ const server = http.createServer(async (req, res) => {
             logSecurityEvent('IDOR_PREVENTED', `${authUser.username} tried to overwrite session ${session.id}`, req);
             return sendJson(ownership.statusCode, { error: ownership.error });
           }
+        }
+        const visPerm = verifySessionVisibilityPermission(authUser, existingSes, session.count_type);
+        if (!visPerm.allowed) {
+          logSecurityEvent('VISIBILITY_FORBIDDEN', `${authUser.username} unauthorized visibility mode on ${session.id}`, req);
+          return sendJson(visPerm.statusCode, { error: visPerm.error });
         }
 
         if (SUPABASE_HOST && SUPABASE_SECRET_KEY) {
@@ -1017,23 +1023,30 @@ const server = http.createServer(async (req, res) => {
           if (items.length > 0) {
             const chunkSize = 200;
             for (let i = 0; i < items.length; i += chunkSize) {
-              const chunk = items.slice(i, i + chunkSize).map((it, idx) => ({
-                id: it.id || `item-${session.id}-${i + idx}`,
-                session_id: session.id,
-                sku: String(it.sku || '').trim(),
-                item_name: String(it.item_name || '').trim(),
-                barcode: String(it.barcode || it.sku || '').trim(),
-                batch_no: String(it.batch_no || '').trim(),
-                expiry_date: it.expiry_date || null,
-                zone_location: String(it.zone_location || it.location || 'FLOOR').trim(),
-                system_qty: parseFloat(it.system_qty) || 0,
-                total_counted_qty: parseFloat(it.total_counted_qty) || 0,
-                variance_qty: parseFloat(it.variance_qty) || -(parseFloat(it.system_qty) || 0),
-                uom: String(it.uom || 'PCS').trim(),
-                is_unlisted: Boolean(it.is_unlisted),
-                created_at: it.created_at || now,
-                updated_at: it.updated_at || now
-              }));
+              const chunk = items.slice(i, i + chunkSize).map((it, idx) => {
+                const sysQ = parseFloat(it.system_qty) || 0;
+                const cntQ = parseFloat(it.total_counted_qty) || 0;
+                const varQ = (it.variance_qty !== undefined && it.variance_qty !== null && !isNaN(parseFloat(it.variance_qty)))
+                  ? parseFloat(it.variance_qty)
+                  : (cntQ - sysQ);
+                return {
+                  id: it.id || `item-${session.id}-${i + idx}`,
+                  session_id: session.id,
+                  sku: String(it.sku || '').trim(),
+                  item_name: String(it.item_name || '').trim(),
+                  barcode: String(it.barcode || it.sku || '').trim(),
+                  batch_no: String(it.batch_no || '').trim(),
+                  expiry_date: it.expiry_date || null,
+                  zone_location: String(it.zone_location || it.location || 'FLOOR').trim(),
+                  system_qty: sysQ,
+                  total_counted_qty: cntQ,
+                  variance_qty: varQ,
+                  uom: String(it.uom || 'PCS').trim(),
+                  is_unlisted: Boolean(it.is_unlisted),
+                  created_at: it.created_at || now,
+                  updated_at: it.updated_at || now
+                };
+              });
               await supabaseRequest('stock_items', 'POST', chunk);
             }
           }
@@ -1102,13 +1115,20 @@ const server = http.createServer(async (req, res) => {
         if (!idCheck.valid) return sendJson(400, { error: idCheck.error });
         const sessionId = idCheck.value;
 
-        // IDOR Verification
+        // IDOR & Visibility Rule Verification
         const targetSession = await dbGetSessionById(sessionId);
         if (targetSession) {
           const ownership = verifySessionOwnership(authUser, targetSession, 'UPDATE');
           if (!ownership.allowed) {
             logSecurityEvent('IDOR_PREVENTED', `${authUser.username} attempted unauthorized session update on ${sessionId}`, req);
             return sendJson(ownership.statusCode, { error: ownership.error });
+          }
+        }
+        if (body.count_type !== undefined) {
+          const visPerm = verifySessionVisibilityPermission(authUser, targetSession, body.count_type);
+          if (!visPerm.allowed) {
+            logSecurityEvent('VISIBILITY_FORBIDDEN', `${authUser.username} attempted unauthorized visibility update on ${sessionId}`, req);
+            return sendJson(visPerm.statusCode, { error: visPerm.error });
           }
         }
 
@@ -1167,11 +1187,13 @@ const server = http.createServer(async (req, res) => {
         }
 
         if (SUPABASE_HOST && SUPABASE_SECRET_KEY) {
+          await supabaseRequest(`count_logs?session_id=eq.${encodeURIComponent(sessionId)}`, 'DELETE');
           await supabaseRequest(`stock_items?session_id=eq.${encodeURIComponent(sessionId)}`, 'DELETE');
           await supabaseRequest(`count_sessions?id=eq.${encodeURIComponent(sessionId)}`, 'DELETE');
         }
         if (sqliteDb) {
           try {
+            sqliteDb.prepare("DELETE FROM count_logs WHERE session_id = ?").run(sessionId);
             sqliteDb.prepare("DELETE FROM stock_items WHERE session_id = ?").run(sessionId);
             sqliteDb.prepare("DELETE FROM count_sessions WHERE id = ?").run(sessionId);
           } catch (_) {}
