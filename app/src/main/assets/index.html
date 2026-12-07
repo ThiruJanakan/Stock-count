@@ -6531,6 +6531,32 @@
     let activeScannedItem = null;
     let parsedSheetData = [];
     let html5QrScanner = null;
+    let _cameraStartPromise = null;
+    let _cameraStopRequested = false;
+
+    // Guard third-party HTMLMediaElement.play() calls (e.g., html5-qrcode) against benign play/pause AbortError rejections
+    if (typeof HTMLMediaElement !== 'undefined' && HTMLMediaElement.prototype && typeof HTMLMediaElement.prototype.play === 'function') {
+      const _nativeMediaPlay = HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play = function () {
+        try {
+          const playPromise = _nativeMediaPlay.apply(this, arguments);
+          if (playPromise && typeof playPromise.catch === 'function') {
+            return playPromise.catch(err => {
+              if (err && (err.name === 'AbortError' || String(err.message || '').includes('interrupted by a call to pause'))) {
+                return undefined;
+              }
+              throw err;
+            });
+          }
+          return playPromise;
+        } catch (err) {
+          if (err && (err.name === 'AbortError' || String(err.message || '').includes('interrupted by a call to pause'))) {
+            return Promise.resolve();
+          }
+          throw err;
+        }
+      };
+    }
     let myScansCount = 0;
     let selectedFloorItemIds = new Set();
     let isFilteredSelectedOnly = false;
@@ -8688,22 +8714,6 @@
       });
     }
 
-    function openBarcodeDrawer() {
-      document.getElementById('barcodeDrawerBackdrop').classList.add('open');
-      document.getElementById('barcodeDrawer').classList.add('open');
-      setTimeout(() => {
-        const inp = document.getElementById('barcodeScanInput');
-        if (inp) inp.focus();
-      }, 150);
-      lucide.createIcons();
-    }
-
-    function closeBarcodeDrawer() {
-      document.getElementById('barcodeDrawerBackdrop').classList.remove('open');
-      document.getElementById('barcodeDrawer').classList.remove('open');
-      stopCameraScanner();
-    }
-
     async function handleScanSubmit() {
       const input = document.getElementById('barcodeScanInput');
       const val = (input.value || '').trim();
@@ -9442,18 +9452,23 @@
       }
     }
 
-    function startCameraScanner() {
+    async function startCameraScanner() {
       if (typeof Html5Qrcode === 'undefined') {
         showToast('Camera scanner module is loading, please try again in a moment.', 'info');
         return;
       }
+      _cameraStopRequested = false;
+      if (_cameraStartPromise) {
+        try { await _cameraStartPromise; } catch (_) { }
+      }
       if (html5QrScanner) {
-        try { html5QrScanner.stop().catch(() => { }); } catch (_) { }
-        html5QrScanner = null;
+        await stopCameraScanner();
+        if (_cameraStopRequested) return;
       }
       try {
-        html5QrScanner = new Html5Qrcode("cameraReader");
-        html5QrScanner.start(
+        const scanner = new Html5Qrcode("cameraReader");
+        html5QrScanner = scanner;
+        _cameraStartPromise = scanner.start(
           { facingMode: "environment" },
           { fps: 15, qrbox: { width: 250, height: 250 } },
           (decodedText) => {
@@ -9462,23 +9477,41 @@
             closeBarcodeDrawer();
             handleScanSubmit();
           },
-          (errorMessage) => { }
-        ).catch(err => {
-          showToast("Camera error: " + err, 'error');
+          () => { }
+        );
+        await _cameraStartPromise;
+        _cameraStartPromise = null;
+        if (_cameraStopRequested && html5QrScanner === scanner) {
+          await stopCameraScanner();
+        }
+      } catch (err) {
+        _cameraStartPromise = null;
+        if (html5QrScanner && !_cameraStopRequested) {
+          try { html5QrScanner.clear(); } catch (_) { }
+        }
+        html5QrScanner = null;
+        if (!_cameraStopRequested && (!err || err.name !== 'AbortError')) {
+          showToast("Camera error: " + (err && err.message ? err.message : err), 'error');
           const manualSec = document.getElementById('barcodeManualLookupSection');
           if (manualSec) manualSec.style.display = 'block';
-        });
-      } catch (e) {
-        showToast("Camera initialization error: " + e.message, 'error');
+        }
       }
     }
 
-    function stopCameraScanner() {
-      if (html5QrScanner) {
-        html5QrScanner.stop().then(() => {
-          html5QrScanner.clear();
-          html5QrScanner = null;
-        }).catch(err => console.error(err));
+    async function stopCameraScanner() {
+      _cameraStopRequested = true;
+      if (_cameraStartPromise) {
+        try { await _cameraStartPromise; } catch (_) { }
+      }
+      const scanner = html5QrScanner;
+      html5QrScanner = null;
+      if (scanner) {
+        try {
+          await scanner.stop();
+        } catch (_) { }
+        try {
+          scanner.clear();
+        } catch (_) { }
       }
     }
 
