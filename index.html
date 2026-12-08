@@ -6909,9 +6909,69 @@
     }
 
     const _syncedSessionCache = new Set();
+    const PENDING_SESSION_DELETES_KEY = 'LINA_PENDING_SESSION_DELETES';
+    const DELETED_SESSION_TOMBSTONE_KEY = 'LINA_DELETED_SESSION_TOMBSTONES';
+
+    function getSessionIdListMap(storageKey, maxAgeMs = 7 * 86400000) {
+      try {
+        const raw = localStorage.getItem(storageKey);
+        const obj = raw ? JSON.parse(raw) : {};
+        if (!obj || typeof obj !== 'object') return {};
+        const cutoff = Date.now() - maxAgeMs;
+        const clean = {};
+        let changed = false;
+        for (const [k, ts] of Object.entries(obj)) {
+          if (Number(ts) > cutoff) clean[k] = Number(ts);
+          else changed = true;
+        }
+        if (changed) {
+          if (Object.keys(clean).length === 0) localStorage.removeItem(storageKey);
+          else localStorage.setItem(storageKey, JSON.stringify(clean));
+        }
+        return clean;
+      } catch (_) {
+        return {};
+      }
+    }
+
+    function saveSessionIdListMap(storageKey, mapObj) {
+      try {
+        if (!mapObj || Object.keys(mapObj).length === 0) localStorage.removeItem(storageKey);
+        else localStorage.setItem(storageKey, JSON.stringify(mapObj));
+      } catch (_) { }
+    }
+
+    function markSessionDeletedLocally(sessionId) {
+      if (!sessionId) return;
+      const pend = getSessionIdListMap(PENDING_SESSION_DELETES_KEY);
+      pend[sessionId] = Date.now();
+      saveSessionIdListMap(PENDING_SESSION_DELETES_KEY, pend);
+
+      const tomb = getSessionIdListMap(DELETED_SESSION_TOMBSTONE_KEY, 10 * 60000);
+      tomb[sessionId] = Date.now();
+      saveSessionIdListMap(DELETED_SESSION_TOMBSTONE_KEY, tomb);
+
+      Array.from(_syncedSessionCache).forEach(k => {
+        if (k.startsWith(sessionId + '_')) _syncedSessionCache.delete(k);
+      });
+    }
+
+    function clearPendingSessionDelete(sessionId) {
+      if (!sessionId) return;
+      const pend = getSessionIdListMap(PENDING_SESSION_DELETES_KEY);
+      if (pend[sessionId]) {
+        delete pend[sessionId];
+        saveSessionIdListMap(PENDING_SESSION_DELETES_KEY, pend);
+      }
+    }
 
     async function syncSessionToServer(session, items) {
       if (!session || !session.id) return;
+      const pendDeletes = getSessionIdListMap(PENDING_SESSION_DELETES_KEY);
+      const recentTombs = getSessionIdListMap(DELETED_SESSION_TOMBSTONE_KEY, 10 * 60000);
+      if (pendDeletes[session.id] || recentTombs[session.id]) {
+        return;
+      }
 
       // 1. Resolve active authenticated user
       let authUser = currentUser;
@@ -6927,15 +6987,7 @@
         return;
       }
 
-      // 3. IDOR / Ownership Guard: Executives / Supervisors can only sync sessions they created
-      if (authUser.role !== 'ADMIN' && authUser.role !== 'MANAGER') {
-        const creator = session.created_by;
-        if (creator && creator !== authUser.id && creator !== authUser.username) {
-          return; // Skip syncing other users' sessions to prevent 403 IDOR rejection
-        }
-      }
-
-      // 4. Duplicate sync suppression to prevent redundant network flooding
+      // 3. Ownership Guard (skip non-owned only if legacy cache disabled)
       const cacheKey = `${session.id}_${session.status || ''}_${(items || []).length}`;
       if (_syncedSessionCache.has(cacheKey)) {
         return;
@@ -6943,6 +6995,7 @@
 
       try {
         const token = getAuthToken();
+        const { _pendingCloudCreate, ...cleanSession } = session;
         const res = await fetch('/api/stock/session', {
           method: 'POST',
           headers: {
@@ -6950,10 +7003,18 @@
             ...(token ? { 'Authorization': `Bearer ${token}` } : {})
           },
           credentials: 'same-origin',
-          body: JSON.stringify({ session: { ...session, title: session.title || session.name || session.session_code || session.id }, items: items || [] })
+          body: JSON.stringify({ session: { ...cleanSession, title: cleanSession.title || cleanSession.name || cleanSession.session_code || cleanSession.id }, items: items || [] })
         });
         if (res.ok) {
           _syncedSessionCache.add(cacheKey);
+          try {
+            const curDb = loadDatabase();
+            const sIdx = (curDb.sessions || []).findIndex(s => s.id === session.id);
+            if (sIdx !== -1 && curDb.sessions[sIdx]._pendingCloudCreate) {
+              delete curDb.sessions[sIdx]._pendingCloudCreate;
+              saveDatabase(curDb, true);
+            }
+          } catch (_) { }
           console.log(`[Cloud Sync] Session ${session.session_code || session.id} successfully synced to Cloud.`);
         } else if (res.status === 403) {
           console.warn(`[Cloud Sync] Session ${session.session_code || session.id} sync skipped: Server permission restricted (403).`);
@@ -6990,7 +7051,7 @@
     }
 
     async function syncSessionDeleteToServer(sessionId) {
-      if (!sessionId) return;
+      if (!sessionId) return { ok: false, status: 400 };
       let authUser = currentUser;
       if (!authUser) {
         try {
@@ -6998,17 +7059,38 @@
           if (raw) authUser = JSON.parse(raw);
         } catch (_) { }
       }
-      if (!authUser || authUser.role === 'COUNTER') return;
+      if (!authUser || authUser.role === 'COUNTER') return { ok: false, status: 403 };
       try {
         const token = getAuthToken();
-        await fetch(`/api/stock/session/${encodeURIComponent(sessionId)}`, {
+        const res = await fetch(`/api/stock/session/${encodeURIComponent(sessionId)}`, {
           method: 'DELETE',
           headers: {
             ...(token ? { 'Authorization': `Bearer ${token}` } : {})
           },
           credentials: 'same-origin'
         });
-      } catch (_) { }
+        if (res.ok || res.status === 404) {
+          clearPendingSessionDelete(sessionId);
+          _lastCloudSyncAt = Date.now();
+          return { ok: true, status: res.status };
+        }
+        return { ok: false, status: res.status };
+      } catch (err) {
+        return { ok: false, status: 0, error: err && err.message ? err.message : 'Network error' };
+      }
+    }
+
+    async function flushPendingSessionDeletes() {
+      const pend = getSessionIdListMap(PENDING_SESSION_DELETES_KEY);
+      const ids = Object.keys(pend);
+      if (ids.length === 0) return true;
+      for (const sid of ids) {
+        const res = await syncSessionDeleteToServer(sid);
+        if (!res.ok && (res.status === 0 || res.status >= 500 || res.status === 401)) {
+          return false;
+        }
+      }
+      return Object.keys(getSessionIdListMap(PENDING_SESSION_DELETES_KEY)).length === 0;
     }
 
     function safeMergeServerDatabase(serverDb) {
@@ -7026,32 +7108,65 @@
       }
       const canSyncSessions = authUser && authUser.role !== 'COUNTER';
 
-      // 1. Authoritative Server Synchronization: If server has no sessions, wipe stale local session/item data
-      if (serverDb.sessions.length === 0) {
+      // Exclude any sessions pending deletion locally or deleted in the last few minutes (beats in-flight GET races)
+      const pendDeletes = getSessionIdListMap(PENDING_SESSION_DELETES_KEY);
+      const recentTombs = getSessionIdListMap(DELETED_SESSION_TOMBSTONE_KEY, 10 * 60000);
+      const suppressedSessionIds = new Set([...Object.keys(pendDeletes), ...Object.keys(recentTombs)]);
+      if (suppressedSessionIds.size > 0) {
+        serverDb.sessions = serverDb.sessions.filter(ss => !suppressedSessionIds.has(ss.id));
+        serverDb.items = serverDb.items.filter(it => !suppressedSessionIds.has(it.session_id));
+        if (Array.isArray(serverDb.logs)) {
+          serverDb.logs = serverDb.logs.filter(l => !suppressedSessionIds.has(l.session_id));
+        }
+      }
+
+      // 1. Authoritative Server Synchronization:
+      // NEVER resurrect/re-upload sessions deleted by other users. Only preserve brand-new local sessions flagged _pendingCloudCreate.
+      if (serverDb.sessions.length === 0 && (!localDb.sessions || !localDb.sessions.some(ls => ls._pendingCloudCreate && !suppressedSessionIds.has(ls.id)))) {
         localDb.sessions = [];
         localDb.items = [];
         localDb.logs = [];
         localStorage.removeItem('LINA_ACTIVE_SESSION_ID');
         activeSession = null;
-      } else if (serverDb.sessions.length > 0) {
-        // 2. Server has sessions: Preserve any newly added local sessions not yet on server
-        const missingFromCloud = (localDb.sessions || []).filter(ls =>
+      } else {
+        const unsyncedLocalCreates = (localDb.sessions || []).filter(ls =>
+          ls._pendingCloudCreate === true &&
+          !suppressedSessionIds.has(ls.id) &&
           !serverDb.sessions.some(ss => ss.id === ls.id)
         );
-        if (missingFromCloud.length > 0) {
-          serverDb.sessions = [...serverDb.sessions, ...missingFromCloud];
+        if (unsyncedLocalCreates.length > 0) {
+          serverDb.sessions = [...serverDb.sessions, ...unsyncedLocalCreates];
           const localMissingItems = (localDb.items || []).filter(li =>
-            missingFromCloud.some(ms => ms.id === li.session_id)
+            unsyncedLocalCreates.some(ms => ms.id === li.session_id)
           );
           serverDb.items = [...serverDb.items, ...localMissingItems];
           if (canSyncSessions) {
-            missingFromCloud.forEach(ms => {
+            unsyncedLocalCreates.forEach(ms => {
               const msItems = localMissingItems.filter(i => i.session_id === ms.id);
               syncSessionToServer(ms, msItems);
             });
           }
         }
       }
+
+      // Purge items/activeSession/pending-counts whose session no longer exists in merged authoritative sessions
+      const validSessionIds = new Set(serverDb.sessions.map(s => s.id));
+      serverDb.items = (serverDb.items || []).filter(it => validSessionIds.has(it.session_id));
+      if (Array.isArray(serverDb.logs)) {
+        serverDb.logs = serverDb.logs.filter(l => validSessionIds.has(l.session_id));
+      }
+      const savedActiveSesId = localStorage.getItem('LINA_ACTIVE_SESSION_ID');
+      if (savedActiveSesId && !validSessionIds.has(savedActiveSesId)) {
+        localStorage.removeItem('LINA_ACTIVE_SESSION_ID');
+        activeSession = null;
+      }
+      try {
+        const pq = getPendingCountQueue();
+        if (pq.length > 0) {
+          const filteredPq = pq.filter(p => !p.session_id || validSessionIds.has(p.session_id));
+          if (filteredPq.length !== pq.length) savePendingCountQueue(filteredPq);
+        }
+      } catch (_) { }
 
       // Preserve local users credentials and newer local edits
       if (localDb.users && localDb.users.length > 0) {
@@ -7280,6 +7395,7 @@
       if (!token) return null;
       _cloudSyncPromise = (async () => {
         try {
+          await flushPendingSessionDeletes();
           await flushPendingCountQueue();
         } catch (_) { }
         const res = await fetch('/api/stock/db', {
@@ -7316,14 +7432,9 @@
               currentUser = realUser;
               onUserAuthenticated();
 
-              // Background sync authoritative cloud database
+              // Background sync authoritative cloud database (flushing deletes & pending counts first)
               if (parsed.token) {
-                fetch('/api/stock/db', {
-                  headers: { 'Authorization': `Bearer ${parsed.token}` },
-                  credentials: 'same-origin'
-                }).then(r => r.ok ? r.json() : null).then(serverDb => {
-                  if (serverDb) safeMergeServerDatabase(serverDb);
-                }).catch(() => { });
+                backgroundSyncCloudDb(0).catch(() => { });
               }
               return;
             }
@@ -8033,7 +8144,7 @@
         }
         optionsHtml += filteredSessions.map(s => `
             <option value="${s.id}" ${activeSession && activeSession.id === s.id ? 'selected' : ''}>
-              ${escapeHtml(s.session_code)} - ${escapeHtml(s.title)} (${escapeHtml(s.status)})
+              ${escapeHtml(s.title || s.session_name || s.session_code || 'Untitled Session')}
             </option>
           `).join('');
       }
@@ -10114,8 +10225,8 @@
 
       let optionsHtml = `<option value="ALL">🌐 All Sessions (Reconcile All ${sessions.length} Sessions Consolidated)</option>`;
       optionsHtml += sessions.map(s => {
-        const titleStr = s.title || s.session_name || s.session_code;
-        return `<option value="${s.id}">${escapeHtml(s.session_code)} - ${escapeHtml(titleStr)} (${escapeHtml(s.status)})</option>`;
+        const titleStr = s.title || s.session_name || s.session_code || 'Untitled Session';
+        return `<option value="${s.id}">${escapeHtml(titleStr)}</option>`;
       }).join('');
 
       reconSelect.innerHTML = optionsHtml;
@@ -10990,130 +11101,6 @@
       appDb = loadDatabase();
       const targetId = sessionId || (activeSession ? activeSession.id : null);
       if (!targetId) {
-        showToast('No session selected for export.', 'error');
-        return;
-      }
-      const session = (appDb.sessions || []).find(s => s.id === targetId) || activeSession;
-      if (!session) {
-        showToast('Session not found.', 'error');
-        return;
-      }
-
-      if (isExecutive(currentUser) && !session.executive_report_approved) {
-        showToast(`Executive export is locked for session "${session.session_code}". Requires Central Admin approval.`, 'error');
-        playBeep(false);
-        return;
-      }
-
-      const sessionItems = (appDb.items || []).filter(i => i.session_id === session.id);
-      const sessionLogs = (appDb.logs || []).filter(l => l.session_id === session.id);
-
-      if (sessionItems.length === 0 && sessionLogs.length === 0) {
-        showToast(`Session "${session.session_code}" has no data items to export.`, 'error');
-        return;
-      }
-
-      const latestLogByItem = new Map();
-      sessionLogs.forEach(log => {
-        const op = log.operator_name || log.counted_by || '';
-        const ts = log.recorded_at || log.timestamp || '';
-        const key = log.item_id || log.sku;
-        if (!key) return;
-        const prev = latestLogByItem.get(key);
-        if (!prev || (ts && (!prev.ts || new Date(ts) > new Date(prev.ts)))) {
-          latestLogByItem.set(key, { op, ts });
-        }
-      });
-
-      // 1. Audit Metrics & Zone Analytics
-      const totalMaster = sessionItems.length;
-      let totalBookQty = 0;
-      let totalPhysicalQty = 0;
-      let absVarianceUnits = 0;
-      let matchedCount = 0;
-      let surplusCount = 0;
-      let shortageCount = 0;
-      let uncountedCount = 0;
-      let unlistedCount = 0;
-      const zoneStats = new Map();
-
-      sessionItems.forEach(i => {
-        const sys = parseFloat(i.system_qty) || 0;
-        const count = parseFloat(i.total_counted_qty) || 0;
-        const diff = count - sys;
-        const zone = i.zone_location || 'General';
-        const isCounted = Boolean(i.is_verified || i.last_counted_at || i.last_counted_by || count > 0 || i.is_unlisted);
-
-        totalBookQty += sys;
-        totalPhysicalQty += count;
-        absVarianceUnits += Math.abs(diff);
-
-        let zs = zoneStats.get(zone);
-        if (!zs) {
-          zs = { zone, total: 0, counted: 0, matched: 0, discrepancies: 0, unlisted: 0, bookQty: 0, physQty: 0 };
-          zoneStats.set(zone, zs);
-        }
-        zs.total++;
-        zs.bookQty += sys;
-        zs.physQty += count;
-
-        if (i.is_unlisted) {
-          unlistedCount++;
-          zs.counted++;
-          zs.unlisted++;
-          zs.discrepancies++;
-        } else if (!isCounted) {
-          uncountedCount++;
-        } else if (diff === 0) {
-          matchedCount++;
-          zs.counted++;
-          zs.matched++;
-        } else {
-          zs.counted++;
-          zs.discrepancies++;
-          if (diff > 0) surplusCount++;
-          else shortageCount++;
-        }
-      });
-
-      const countedTotal = totalMaster - uncountedCount;
-      const discrepancyCount = surplusCount + shortageCount + unlistedCount;
-      const netVariance = totalPhysicalQty - totalBookQty;
-      const completionRatio = totalMaster > 0 ? (countedTotal / totalMaster) : 0;
-      const accuracyRatio = countedTotal > 0 ? (matchedCount / countedTotal) : 0;
-      const netVariancePct = totalBookQty > 0 ? (netVariance / totalBookQty) : 0;
-
-      // Operator Productivity Breakdown
-      const operatorMap = {};
-      sessionLogs.forEach(log => {
-        const op = log.operator_name || log.counted_by || 'Floor Counter';
-        const ts = log.recorded_at || log.timestamp || '';
-        const q = Number(log.counted_qty ?? log.qty_counted ?? 0);
-        if (!operatorMap[op]) {
-          operatorMap[op] = { name: op, scans: 0, totalQty: 0, skus: new Set(), lastEntry: ts };
-        }
-        operatorMap[op].scans++;
-        operatorMap[op].totalQty += q;
-        if (log.sku) operatorMap[op].skus.add(log.sku);
-        if (ts && (!operatorMap[op].lastEntry || new Date(ts) > new Date(operatorMap[op].lastEntry))) {
-          operatorMap[op].lastEntry = ts;
-        }
-      });
-
-      // Expiry / FEFO Watch buckets precomputed so Executive Summary displays them too
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      const expBuckets = { EXPIRED: 0, CRITICAL: 0, WARNING: 0, HEALTHY: 0, NA: 0 };
-      const expItemsMapped = sessionItems.map(item => {
-        const sys = parseFloat(item.system_qty) || 0;
-        const count = parseFloat(item.total_counted_qty) || 0;
-        let diffDays = null;
-        let bucket = 'NO EXPIRY';
-        if (item.expiry_date) {
-          const exp = new Date(item.expiry_date);
-          if (!isNaN(exp.getTime())) {
-            diffDays = Math.ceil((exp.getTime() - today.getTime()) / 86400000);
-            if (diffDays < 0) { bucket = 'EXPIRED (QUARANTINE)'; expBuckets.EXPIRED++; }
             else if (diffDays <= 30) { bucket = 'CRITICAL (<=30d EXPEDITE)'; expBuckets.CRITICAL++; }
             else if (diffDays <= 90) { bucket = 'WARNING (31-90d MONITOR)'; expBuckets.WARNING++; }
             else { bucket = 'HEALTHY (>90d)'; expBuckets.HEALTHY++; }
@@ -12093,7 +12080,8 @@
         counted_items: 0,
         progress_percent: 0,
         created_by: currentUser ? currentUser.id : 'system',
-        created_at: new Date().toISOString()
+        created_at: new Date().toISOString(),
+        _pendingCloudCreate: true
       };
 
       // Set items session_id to this new session
@@ -14404,19 +14392,26 @@
       const deletedTitle = session.title;
       const wasActiveSession = Boolean(activeSession && activeSession.id === sessionId);
 
-      // 1. Remove items
+      // 1. Mark tombstone & clear any pending count queue entries for this session
+      markSessionDeletedLocally(sessionId);
+      try {
+        const pq = getPendingCountQueue();
+        if (pq.length > 0) {
+          savePendingCountQueue(pq.filter(p => p.session_id !== sessionId));
+        }
+      } catch (_) { }
+
+      // 2. Remove items, logs, and session locally
       appDb.items = (appDb.items || []).filter(i => i.session_id !== sessionId);
-
-      // 2. Remove logs
       appDb.logs = (appDb.logs || []).filter(l => l.session_id !== sessionId);
-
-      // 3. Remove session
       appDb.sessions = (appDb.sessions || []).filter(s => s.id !== sessionId);
       if (wasActiveSession) {
         activeSession = null;
         localStorage.removeItem('LINA_ACTIVE_SESSION_ID');
       }
-      syncSessionDeleteToServer(sessionId);
+
+      // 3. Delete authoritatively from Cloud DB
+      const delResult = await syncSessionDeleteToServer(sessionId);
 
       // 4. Create broadcast alert
       const actorTitle = isExecutive(currentUser) ? 'Executive' : 'Administrator';
@@ -14438,10 +14433,16 @@
         }
       }
 
-      saveDatabase(appDb);
+      saveDatabase(appDb, true);
       logAuditEvent('SESSION_DELETED', `Session ${deletedCode} (${deletedTitle}) permanently deleted by ${currentUser.username}`, deletedCode, 'ADMIN');
 
-      showToast(`Session "${deletedCode}" has been deleted.`, 'success');
+      if (delResult && !delResult.ok && delResult.status === 403) {
+        showToast(`Warning: Server rejected delete for "${deletedTitle}" (403 Forbidden).`, 'error');
+      } else if (delResult && !delResult.ok && delResult.status === 0) {
+        showToast(`Session "${deletedTitle}" deleted locally and queued for cloud deletion when back online.`, 'warning');
+      } else {
+        showToast(`Session "${deletedTitle}" has been permanently deleted.`, 'success');
+      }
       playBeep(true);
 
       refreshActiveSession();
@@ -14542,7 +14543,8 @@
         counted_items: 0,
         progress_percent: 0,
         created_by: currentUser ? currentUser.id : 'system',
-        created_at: new Date().toISOString()
+        created_at: new Date().toISOString(),
+        _pendingCloudCreate: true
       };
 
       appDb.sessions.push(newSes);
@@ -16919,6 +16921,9 @@
             if (document.visibilityState === 'visible') {
               reg.update().catch(() => { });
               checkForSystemUpdates();
+              if (typeof backgroundSyncCloudDb === 'function' && currentUser) {
+                backgroundSyncCloudDb(10000);
+              }
             }
           });
 

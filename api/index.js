@@ -1017,7 +1017,9 @@ module.exports = async function handler(req, res) {
       return sendJson(403, { error: 'Forbidden' });
     }
 
-    const sessionId = (reqUrl.split('/api/stock/session/')[1] || '').trim();
+    const rawSeg = (reqUrl.split('/api/stock/session/')[1] || '').split('?')[0].trim();
+    let sessionId = rawSeg;
+    try { sessionId = decodeURIComponent(rawSeg); } catch (_) { }
     if (!sessionId) return sendJson(400, { error: 'Session ID required' });
 
     // IDOR Check: verify ownership before deletion
@@ -1032,9 +1034,13 @@ module.exports = async function handler(req, res) {
         }
       }
 
-      await supabaseRequest(`count_logs?session_id=eq.${encodeURIComponent(sessionId)}`, 'DELETE');
-      await supabaseRequest(`stock_items?session_id=eq.${encodeURIComponent(sessionId)}`, 'DELETE');
-      await supabaseRequest(`count_sessions?id=eq.${encodeURIComponent(sessionId)}`, 'DELETE');
+      const delLogsRes = await supabaseRequest(`count_logs?session_id=eq.${encodeURIComponent(sessionId)}`, 'DELETE');
+      const delItemsRes = await supabaseRequest(`stock_items?session_id=eq.${encodeURIComponent(sessionId)}`, 'DELETE');
+      const delSesRes = await supabaseRequest(`count_sessions?id=eq.${encodeURIComponent(sessionId)}`, 'DELETE');
+      if (!delSesRes || delSesRes.status < 200 || delSesRes.status >= 300) {
+        logSecurityEvent('SESSION_DELETE_FAILED', `Failed deleting session ${sessionId}: HTTP ${delSesRes ? delSesRes.status : 'NO_RESPONSE'} (items=${delItemsRes ? delItemsRes.status : '?'}, logs=${delLogsRes ? delLogsRes.status : '?'})`, req);
+        return sendJson(502, { error: 'Cloud database failed to delete session. Please try again.' });
+      }
     }
 
     logSecurityEvent('SESSION_DELETED', `Session ${sessionId} deleted by ${authUser.username}`, req);

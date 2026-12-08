@@ -1171,7 +1171,9 @@ const server = http.createServer(async (req, res) => {
       const authUser = getAuthenticatedUser(req);
       if (!authUser || authUser.role === 'COUNTER') return sendJson(403, { error: 'Forbidden' });
 
-      const rawSessionId = (reqUrl.split('/api/stock/session/')[1] || '').trim();
+      const rawSeg = (reqUrl.split('/api/stock/session/')[1] || '').split('?')[0].trim();
+      let rawSessionId = rawSeg;
+      try { rawSessionId = decodeURIComponent(rawSeg); } catch (_) { }
       const idCheck = validateIdentifier(rawSessionId, 1, 64, 'Session ID');
       if (!idCheck.valid) return sendJson(400, { error: idCheck.error });
       const sessionId = idCheck.value;
@@ -1189,7 +1191,10 @@ const server = http.createServer(async (req, res) => {
         if (SUPABASE_HOST && SUPABASE_SECRET_KEY) {
           await supabaseRequest(`count_logs?session_id=eq.${encodeURIComponent(sessionId)}`, 'DELETE');
           await supabaseRequest(`stock_items?session_id=eq.${encodeURIComponent(sessionId)}`, 'DELETE');
-          await supabaseRequest(`count_sessions?id=eq.${encodeURIComponent(sessionId)}`, 'DELETE');
+          const delSesRes = await supabaseRequest(`count_sessions?id=eq.${encodeURIComponent(sessionId)}`, 'DELETE');
+          if (!delSesRes || delSesRes.status < 200 || delSesRes.status >= 300) {
+            return sendJson(502, { error: 'Cloud database failed to delete session. Please try again.' });
+          }
         }
         if (sqliteDb) {
           try {
