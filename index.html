@@ -4019,17 +4019,29 @@
         </div>
 
         <!-- Direct Count Entry Area -->
-        <div style="display: flex; flex-direction: column; align-items: center; gap: 0.85rem; margin-top: 0.5rem;">
-          <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; justify-content: center;">
+        <div style="display: flex; flex-direction: column; align-items: center; gap: 0.75rem; margin-top: 0.5rem; width: 100%;">
+          <div id="itemExistingRemarkNotice" style="display: none; width: 100%; max-width: 440px; padding: 0.5rem 0.75rem; border-radius: var(--radius-md); background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.35); color: #fbbf24; font-size: 0.78rem; line-height: 1.4; box-sizing: border-box;"></div>
+
+          <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; justify-content: center; width: 100%;">
             <label for="manualCountQtyInput" style="font-size: 0.95rem; font-weight: 700; color: var(--text-muted);"
               id="countQtyInputLabel">Count Quantity:</label>
             <input type="number" id="manualCountQtyInput" class="form-input"
-              style="width: 220px; font-size: 1.4rem; font-family: var(--font-mono); text-align: center; font-weight: 700; padding: 0.5rem 0.75rem;"
+              style="width: 220px; max-width: 100%; font-size: 1.4rem; font-family: var(--font-mono); text-align: center; font-weight: 700; padding: 0.5rem 0.75rem;"
               placeholder="Enter qty" min="0" step="any" value="" autocomplete="off" />
           </div>
 
+          <div style="width: 100%; max-width: 440px; display: flex; flex-direction: column; gap: 0.3rem;">
+            <label for="manualCountRemarksInput" style="font-size: 0.78rem; font-weight: 700; color: var(--text-muted); display: flex; align-items: center; gap: 0.35rem;">
+              <i data-lucide="message-square-warning" style="width: 13px; height: 13px; color: #f59e0b;"></i>
+              <span>Batch / Item Remarks (Optional)</span>
+            </label>
+            <textarea id="manualCountRemarksInput" class="form-textarea" rows="2" maxlength="500"
+              style="width: 100%; min-height: 50px; padding: 0.48rem 0.68rem; font-size: 0.84rem; line-height: 1.35; box-sizing: border-box; resize: vertical;"
+              placeholder="Any batch issue? e.g., Damaged pack, label torn, short expiry, mixed batch..."></textarea>
+          </div>
+
           <!-- Direct Action Buttons: Add, Set/Replace, or No Stock (0) -->
-          <div style="display: flex; gap: 0.75rem; align-items: center; justify-content: center; flex-wrap: wrap;">
+          <div style="display: flex; gap: 0.65rem; align-items: center; justify-content: center; flex-wrap: wrap; width: 100%;">
             <button type="button" class="btn btn-success btn-lg" id="submitAddCountBtn"
               onclick="submitCountDirect('ADD')" title="Add entered quantity to existing total count">
               <i data-lucide="plus" style="width: 18px; height: 18px;"></i>
@@ -4047,7 +4059,7 @@
             </button>
           </div>
           <div style="font-size: 0.78rem; color: var(--text-dim); text-align: center;">
-            Type count (including <strong>0</strong> if no stock) and click <strong>Add Quantity</strong> or <strong>Set as Total Count</strong>, or tap <strong>No Stock (Save 0)</strong>.
+            Type count (including <strong>0</strong> if no stock), add any batch remarks if needed, and save.
           </div>
         </div>
       </div>
@@ -5023,6 +5035,11 @@
               <option value="PALLET">PALLET (Pallets)</option>
             </select>
           </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Batch / Floor Remarks (Optional)</label>
+          <textarea id="unlistedRemarks" class="form-textarea" rows="2" maxlength="500"
+            placeholder="Optional notes on condition, packaging, or location..."></textarea>
         </div>
       </form>
     </div>
@@ -7241,6 +7258,10 @@
                 is_verified: localMatch.is_verified,
                 last_counted_by: localMatch.last_counted_by,
                 last_counted_at: localMatch.last_counted_at,
+                remarks: localMatch.remarks !== undefined ? localMatch.remarks : (si.remarks || si.notes || ''),
+                notes: localMatch.notes !== undefined ? localMatch.notes : (localMatch.remarks !== undefined ? localMatch.remarks : (si.notes || si.remarks || '')),
+                remark_by: localMatch.remark_by || si.remark_by || '',
+                remark_at: localMatch.remark_at || si.remark_at || '',
                 updated_at: localMatch.updated_at,
                 _pendingSync: Boolean(localMatch._pendingSync)
               };
@@ -7339,6 +7360,12 @@
               curDb.items[idx].total_counted_qty = result.data.item.total_counted_qty;
               curDb.items[idx].variance_qty = result.data.item.variance_qty;
               curDb.items[idx].is_verified = true;
+              if (result.data.item.remarks !== undefined) {
+                curDb.items[idx].remarks = result.data.item.remarks;
+                curDb.items[idx].notes = result.data.item.remarks;
+                curDb.items[idx].remark_by = result.data.item.remark_by || curDb.items[idx].remark_by || '';
+                curDb.items[idx].remark_at = result.data.item.remark_at || curDb.items[idx].remark_at || '';
+              }
               curDb.items[idx].updated_at = result.data.item.updated_at || curDb.items[idx].updated_at;
             }
             saveDatabase(curDb, true);
@@ -9280,6 +9307,9 @@
 
       const isLocked = activeSession && activeSession.status === 'CLOSED';
       const manualInput = document.getElementById('manualCountQtyInput');
+      const remarksInput = document.getElementById('manualCountRemarksInput');
+      const remarkNotice = document.getElementById('itemExistingRemarkNotice');
+      const existingRemark = String(item.remarks || item.notes || '').trim();
       const submitBtn = document.getElementById('submitCountBtn');
       const addCountBtn = document.getElementById('submitAddCountBtn');
       const replaceCountBtn = document.getElementById('submitReplaceCountBtn');
@@ -9290,6 +9320,20 @@
         manualInput.value = '';
         manualInput.disabled = isLocked;
         if (!isLocked) manualInput.focus();
+      }
+      if (remarksInput) {
+        remarksInput.value = existingRemark;
+        remarksInput.disabled = isLocked;
+      }
+      if (remarkNotice) {
+        if (existingRemark) {
+          const byStr = item.remark_by ? ` (${escapeHtml(item.remark_by)})` : '';
+          remarkNotice.innerHTML = `<strong>Current Remark${byStr}:</strong> ${escapeHtml(existingRemark)}`;
+          remarkNotice.style.display = 'block';
+        } else {
+          remarkNotice.style.display = 'none';
+          remarkNotice.textContent = '';
+        }
       }
 
       quickBtns.forEach(b => {
@@ -9349,15 +9393,26 @@
         return;
       }
 
+      const rawRemarks = (document.getElementById('manualCountRemarksInput')?.value || '').trim();
+      if (rawRemarks.length > 500 || checkClientMaliciousInput(rawRemarks)) {
+        showToast('Remarks cannot exceed 500 characters or contain invalid characters.', 'error');
+        document.getElementById('manualCountRemarksInput')?.focus();
+        return;
+      }
+      const cleanRemarks = rawRemarks ? escapeCsvFormula(sanitizeClientString(rawRemarks, 500)) : '';
+
       appDb = loadDatabase();
       const currentOpName = currentUser ? (currentUser.full_name || currentUser.username) : 'Floor Operator';
 
-      // 1. Update item total counted & capture latest operator and time
+      // 1. Update item total counted & capture latest operator, remarks, and time
       const itmIdx = appDb.items.findIndex(i => i.id === activeScannedItem.id);
       if (itmIdx !== -1) {
         const prevCount = parseFloat(appDb.items[itmIdx].total_counted_qty) || 0;
+        const prevRemarks = String(appDb.items[itmIdx].remarks || appDb.items[itmIdx].notes || '').trim();
         const newTotal = activeCountEntryMode === 'REPLACE' ? inputVal : (prevCount + inputVal);
         const addedDelta = activeCountEntryMode === 'REPLACE' ? (newTotal - prevCount) : inputVal;
+        const remarksChanged = cleanRemarks !== prevRemarks;
+        const shouldPersistRemark = Boolean(cleanRemarks) || (remarksChanged && activeCountEntryMode === 'REPLACE');
 
         appDb.items[itmIdx].total_counted_qty = newTotal;
         appDb.items[itmIdx].variance_qty = newTotal - (parseFloat(appDb.items[itmIdx].system_qty) || 0);
@@ -9366,8 +9421,19 @@
         appDb.items[itmIdx].last_counted_at = new Date().toISOString();
         appDb.items[itmIdx].updated_at = new Date().toISOString();
         appDb.items[itmIdx]._pendingSync = true;
+        if (cleanRemarks) {
+          appDb.items[itmIdx].remarks = cleanRemarks;
+          appDb.items[itmIdx].notes = cleanRemarks;
+          appDb.items[itmIdx].remark_by = currentOpName;
+          appDb.items[itmIdx].remark_at = new Date().toISOString();
+        } else if (remarksChanged && activeCountEntryMode === 'REPLACE') {
+          appDb.items[itmIdx].remarks = '';
+          appDb.items[itmIdx].notes = '';
+          appDb.items[itmIdx].remark_by = currentOpName;
+          appDb.items[itmIdx].remark_at = new Date().toISOString();
+        }
 
-        // Reliably persist count to cloud database (with persistent retry queue on offline / failure)
+        // Reliably persist count & remark to cloud database (with persistent retry queue on offline / failure)
         const countPayload = {
           session_id: activeSession.id,
           item_id: activeScannedItem.id,
@@ -9377,10 +9443,11 @@
           uom: activeScannedItem.uom || 'PCS',
           counted_qty: inputVal,
           mode: activeCountEntryMode,
-          location: activeScannedItem.zone_location || ''
+          location: activeScannedItem.zone_location || '',
+          ...(shouldPersistRemark ? { remarks: cleanRemarks, update_remarks: true } : {})
         };
 
-        // 2. Add log entry with latest operator name, mode and timestamp
+        // 2. Add log entry with latest operator name, remarks, mode and timestamp
         const logEntry = {
           id: "log-" + Date.now(),
           session_id: activeSession.id,
@@ -9392,6 +9459,7 @@
           action_type: activeCountEntryMode === 'REPLACE' ? 'COUNT_REPLACED' : 'COUNT_ADDED',
           counted_qty: addedDelta,
           new_total: newTotal,
+          remarks: cleanRemarks || prevRemarks || '',
           recorded_at: new Date().toISOString()
         };
         appDb.logs = appDb.logs || [];
@@ -9400,9 +9468,10 @@
         syncCountPayloadToCloud(countPayload);
 
         const auditAction = activeCountEntryMode === 'REPLACE' ? 'STOCK_COUNT_MODIFIED' : 'STOCK_COUNTED';
+        const remSuffix = cleanRemarks ? ` | Remark: "${cleanRemarks}"` : '';
         const auditMsg = activeCountEntryMode === 'REPLACE'
-          ? `Total count edited from ${prevCount} to ${newTotal} for SKU ${activeScannedItem.sku} by ${currentOpName}`
-          : `Count entry +${inputVal} logged for SKU ${activeScannedItem.sku} (Total: ${newTotal}) by ${currentOpName}`;
+          ? `Total count edited from ${prevCount} to ${newTotal} for SKU ${activeScannedItem.sku} by ${currentOpName}${remSuffix}`
+          : `Count entry +${inputVal} logged for SKU ${activeScannedItem.sku} (Total: ${newTotal}) by ${currentOpName}${remSuffix}`;
 
         logAuditEvent(auditAction, auditMsg, activeScannedItem.sku, 'COUNTING');
 
@@ -9420,13 +9489,15 @@
           bBadge.textContent = myScansCount;
           bBadge.style.display = myScansCount > 0 ? 'inline-block' : 'none';
         }
-        addMyRecentScanRow(activeScannedItem, activeCountEntryMode === 'REPLACE' ? newTotal : inputVal);
+        addMyRecentScanRow(activeScannedItem, activeCountEntryMode === 'REPLACE' ? newTotal : inputVal, cleanRemarks);
 
         // Reset
         const scanInput = document.getElementById('barcodeScanInput');
         if (scanInput) scanInput.value = '';
         const qtyInput = document.getElementById('manualCountQtyInput');
         if (qtyInput) qtyInput.value = '';
+        const remInput = document.getElementById('manualCountRemarksInput');
+        if (remInput) remInput.value = '';
         document.getElementById('scannedItemCard').style.display = 'none';
         if (activeScannedItem && activeScannedItem.id) {
           releaseItemHold(activeScannedItem.id);
@@ -9437,14 +9508,15 @@
       }
     }
 
-    function addMyRecentScanRow(item, qty) {
+    function addMyRecentScanRow(item, qty, remarksText = '') {
       const tbody = document.getElementById('myScansTableBody');
       const timeStr = new Date().toLocaleTimeString();
+      const remHtml = remarksText ? `<div style="font-size: 0.72rem; color: #f59e0b; margin-top: 2px;">Remark: ${escapeHtml(remarksText)}</div>` : '';
       const row = `
         <tr>
           <td style="font-family: var(--font-mono); font-size: 0.78rem;">${timeStr}</td>
-          <td style="font-family: var(--font-mono); font-weight: 700; color: var(--accent);">${item.sku}</td>
-          <td>${item.item_name}</td>
+          <td style="font-family: var(--font-mono); font-weight: 700; color: var(--accent);">${escapeHtml(item.sku)}</td>
+          <td>${escapeHtml(item.item_name)}${remHtml}</td>
           <td style="font-family: var(--font-mono); font-weight: 800; color: ${Number(qty) === 0 ? '#f59e0b' : '#34d399'};">${Number(qty) === 0 ? '0 (No Stock)' : ('+' + qty)}</td>
           <td><span class="badge badge-matched">FIRST_COUNT</span></td>
         </tr>
@@ -9467,6 +9539,8 @@
       activeScannedItem = null;
       const inp = document.getElementById('manualCountQtyInput');
       if (inp) inp.value = '';
+      const remInp = document.getElementById('manualCountRemarksInput');
+      if (remInp) remInp.value = '';
     }
     window.closeScannedItemCard = closeScannedItemCard;
 
@@ -9994,8 +10068,9 @@
           const matchSysQty = canViewSysFloor && String(item.system_qty).toLowerCase().includes(search);
           const matchCountQty = String(item.total_counted_qty).toLowerCase().includes(search);
           const matchUom = item.uom && item.uom.toLowerCase().includes(search);
+          const matchRemarks = (item.remarks || item.notes) && String(item.remarks || item.notes).toLowerCase().includes(search);
 
-          if (!matchSku && !matchName && !matchBarcode && !matchBatch && !matchLocation && !matchSysQty && !matchCountQty && !matchUom) {
+          if (!matchSku && !matchName && !matchBarcode && !matchBatch && !matchLocation && !matchSysQty && !matchCountQty && !matchUom && !matchRemarks) {
             return false;
           }
         }
@@ -10130,6 +10205,7 @@
             <td style="font-weight: 600;">
               <div>${escapeHtml(item.item_name)}</div>
               ${item.barcode ? `<div style="font-size: 0.72rem; color: var(--text-dim); font-family: var(--font-mono);">Barcode: ${escapeHtml(item.barcode)}</div>` : ''}
+              ${(item.remarks || item.notes) ? `<div style="margin-top: 3px; font-size: 0.72rem; color: #f59e0b; background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.25); padding: 2px 6px; border-radius: 4px; display: inline-block; max-width: 260px; white-space: normal; word-break: break-word;">Remark: ${escapeHtml(item.remarks || item.notes)}</div>` : ''}
             </td>
             <td>
               ${item.batch_no ? `
@@ -10280,8 +10356,9 @@
           const matchSysQty = String(item.system_qty).toLowerCase().includes(search);
           const matchCountQty = String(item.total_counted_qty).toLowerCase().includes(search);
           const matchUom = item.uom && item.uom.toLowerCase().includes(search);
+          const matchRemarks = (item.remarks || item.notes) && String(item.remarks || item.notes).toLowerCase().includes(search);
 
-          if (!matchSku && !matchBarcode && !matchName && !matchBatch && !matchLocation && !matchSysQty && !matchCountQty && !matchUom && !matchSes) {
+          if (!matchSku && !matchBarcode && !matchName && !matchBatch && !matchLocation && !matchSysQty && !matchCountQty && !matchUom && !matchSes && !matchRemarks) {
             return false;
           }
         }
@@ -10388,7 +10465,10 @@
                 <i data-lucide="tag" style="width: 10px; height: 10px; margin-right: 3px; vertical-align: middle;"></i>${escapeHtml(sessionCode)}
               </span>
             </td>
-            <td style="font-weight: 600;">${escapeHtml(item.item_name)}</td>
+            <td style="font-weight: 600;">
+              <div>${escapeHtml(item.item_name)}</div>
+              ${(item.remarks || item.notes) ? `<div style="margin-top: 3px; font-size: 0.72rem; color: #f59e0b; background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.25); padding: 2px 6px; border-radius: 4px; display: inline-block; max-width: 260px; white-space: normal; word-break: break-word;">Remark: ${escapeHtml(item.remarks || item.notes)}</div>` : ''}
+            </td>
             <td>
               ${item.batch_no ? `
                 <span class="badge" style="background: rgba(14, 165, 233, 0.12); color: var(--accent); font-family: var(--font-mono); font-weight: 700; font-size: 0.72rem; padding: 2px 7px; border: 1px solid rgba(14, 165, 233, 0.25);" title="Batch: ${escapeHtml(item.batch_no)}">
@@ -10477,7 +10557,7 @@
       }
       document.getElementById('editItemCountedQty').value = item.total_counted_qty || 0;
       document.getElementById('editItemZone').value = item.zone_location || '';
-      document.getElementById('editItemNotes').value = item.notes || '';
+      document.getElementById('editItemNotes').value = item.remarks || item.notes || '';
 
       document.getElementById('editRecordDrawerBackdrop').classList.add('open');
       document.getElementById('editRecordDrawer').classList.add('open');
@@ -10510,6 +10590,10 @@
       const zone = document.getElementById('editItemZone').value.trim();
       const batchVal = (document.getElementById('editItemBatch')?.value || '').trim();
       const notes = document.getElementById('editItemNotes').value.trim();
+      if (notes.length > 500 || checkClientMaliciousInput(notes)) {
+        showToast('Notes / remarks cannot exceed 500 characters or contain invalid tokens.', 'error');
+        return;
+      }
 
       appDb = loadDatabase();
       const itmIdx = appDb.items.findIndex(i => i.id === itemId);
@@ -10524,6 +10608,9 @@
         if (batchVal) appDb.items[itmIdx].batch_no = batchVal;
         appDb.items[itmIdx].zone_location = zone || appDb.items[itmIdx].zone_location;
         appDb.items[itmIdx].notes = notes;
+        appDb.items[itmIdx].remarks = notes;
+        appDb.items[itmIdx].remark_by = currentUser.full_name || currentUser.username;
+        appDb.items[itmIdx].remark_at = new Date().toISOString();
         appDb.items[itmIdx].is_verified = true;
         appDb.items[itmIdx].last_counted_by = `${currentUser.full_name || currentUser.username} (Admin Adj)`;
         appDb.items[itmIdx].last_counted_at = new Date().toISOString();
@@ -10540,6 +10627,7 @@
           user_id: currentUser.id,
           operator_name: (currentUser.full_name || currentUser.username) + " (Admin)",
           counted_qty: countQty,
+          remarks: notes,
           recorded_at: new Date().toISOString()
         });
 
@@ -10553,7 +10641,9 @@
           uom: appDb.items[itmIdx].uom || 'PCS',
           counted_qty: countQty,
           mode: 'REPLACE',
-          location: appDb.items[itmIdx].zone_location || ''
+          location: appDb.items[itmIdx].zone_location || '',
+          remarks: notes,
+          update_remarks: true
         });
         logAuditEvent('VARIANCE_ADJUSTED', `Executive/Admin adjusted count for SKU ${appDb.items[itmIdx].sku}: sysQty ${finalSysQty}, countedQty ${countQty} by ${currentUser.username}`, appDb.items[itmIdx].sku, 'AUDIT');
         showToast(`Record updated for ${appDb.items[itmIdx].sku}!`, 'success');
@@ -10973,134 +11063,130 @@
           design.hasDrawing = true;
           const drawFile = `/xl/drawings/drawing${drawingSeq}.xml`;
           const drawRelsFile = `/xl/drawings/_rels/drawing${drawingSeq}.xml.rels`;
-          const sheetRelsFile = `/xl/worksheets/_rels/sheet${sIdx + 1}.xml.rels`;
-          const anchors = [];
-          const rels = [];
-          charts.forEach((ch, cIdx) => {
-            chartSeq++;
-            const chartFile = `/xl/charts/chart${chartSeq}.xml`;
-            setPkgFile(chartFile, buildOoxmlChartXml(ch));
-            ctXml = ctXml.replace('</Types>', `<Override PartName="${chartFile}" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/></Types>`);
-            anchors.push(ch.anchor);
-            rels.push(`<Relationship Id="rId${cIdx + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart${chartSeq}.xml"/>`);
-          });
-          setPkgFile(drawFile, buildOoxmlDrawingXml(anchors));
-          setPkgFile(drawRelsFile, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels.join('')}</Relationships>`);
-          setPkgFile(sheetRelsFile, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing${drawingSeq}.xml"/></Relationships>`);
-          ctXml = ctXml.replace('</Types>', `<Override PartName="${drawFile}" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/></Types>`);
-        }
-        setPkgFile(`/xl/worksheets/sheet${sIdx + 1}.xml`, buildStyledWorksheetXml(ws, reg));
-      });
-
-      setPkgFile('/xl/styles.xml', reg.toStylesXml());
-      setPkgFile('/[Content_Types].xml', ctXml);
-      return new Uint8Array(XLSX.CFB.write(pkg, { fileType: 'zip', type: 'array', compression: true }));
-    }
-
-    function saveWorkbookCrossPlatform(workbook, filename, format = 'xlsx') {
-      const isCsv = String(format).toLowerCase() === 'csv' || String(filename).toLowerCase().endsWith('.csv');
-      if (isCsv) {
-        const firstSheetName = workbook.SheetNames[0];
-        const csvText = '\uFEFF' + XLSX.utils.sheet_to_csv(workbook.Sheets[firstSheetName]);
-        return saveFileCrossPlatform(csvText, filename, 'text/csv;charset=utf-8');
+        showToast('No session selected for export.', 'error');
+        return;
       }
-      const outBytes = enhanceStyledWorkbookBytes(workbook);
-      return saveFileCrossPlatform(outBytes, filename, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    }
-
-    function styleStandardDataTable(ws, { colWidths = [], colCount = 1, bannerStyle = 'heroNavy', tabColor = 'FF0F2744', headerRowIdx = 3, firstDataRowIdx = 4, lastDataRowIdx = null, totalRowIdx = null, numCols = [], signedCols = [], pctCols = [], pct2Cols = [], centerCols = [], pillCols = [], barCols = [], dataBars = [], charts = [], autofilterRef = null, freezeRow = 4, rowHeights = {} } = {}) {
-      if (!ws || !ws['!ref']) return ws;
-      const range = XLSX.utils.decode_range(ws['!ref']);
-      const maxCol = Math.max(colCount - 1, range.e.c);
-      const endRow = lastDataRowIdx !== null ? lastDataRowIdx : range.e.r;
-
-      if (colWidths.length > 0) ws['!cols'] = colWidths.map(w => ({ wch: w }));
-      if (autofilterRef) ws['!autofilter'] = { ref: autofilterRef };
-
-      styleWsRowSpan(ws, 0, 0, maxCol, bannerStyle);
-      styleWsRowSpan(ws, 1, 0, maxCol, 'subBanner');
-      for (let c = 0; c <= maxCol; c++) {
-        setWsCellStyle(ws, headerRowIdx, c, 'tblHeader');
+      const session = (appDb.sessions || []).find(s => s.id === targetId) || activeSession;
+      if (!session) {
+        showToast('Session not found.', 'error');
+        return;
       }
 
-      const numSet = new Set(numCols);
-      const signedSet = new Set(signedCols);
-      const pctSet = new Set(pctCols);
-      const pct2Set = new Set(pct2Cols);
-      const centerSet = new Set(centerCols);
-      const pillSet = new Set(pillCols);
-      const barSet = new Set(barCols);
-
-      for (let r = firstDataRowIdx; r <= endRow; r++) {
-        const isEven = (r - firstDataRowIdx) % 2 === 0;
-        for (let c = 0; c <= maxCol; c++) {
-          const ref = XLSX.utils.encode_cell({ r, c });
-          const cell = ws[ref];
-          const val = cell ? cell.v : null;
-          let fmt = 'general';
-          let st = isEven ? 'rowEven' : 'rowOdd';
-
-          if (pillSet.has(c)) {
-            st = getStatusPillStyle(val);
-          } else if (barSet.has(c)) {
-            st = isEven ? 'barEven' : 'barOdd';
-          } else if (signedSet.has(c)) {
-            fmt = 'signed';
-            const n = Number(val) || 0;
-            if (n < 0) st = isEven ? 'varNegEven' : 'varNegOdd';
-            else if (n > 0) st = isEven ? 'varPosEven' : 'varPosOdd';
-            else st = isEven ? 'varZeroEven' : 'varZeroOdd';
-          } else if (pct2Set.has(c)) {
-            fmt = 'pct2';
-            st = isEven ? 'rowEvenRight' : 'rowOddRight';
-          } else if (pctSet.has(c)) {
-            fmt = 'pct';
-            st = isEven ? 'rowEvenRight' : 'rowOddRight';
-          } else if (numSet.has(c)) {
-            fmt = 'num';
-            st = isEven ? 'rowEvenRight' : 'rowOddRight';
-          } else if (centerSet.has(c)) {
-            st = isEven ? 'rowEvenCenter' : 'rowOddCenter';
-          }
-          setWsCellStyle(ws, r, c, st, fmt);
-        }
-      }
-
-      if (totalRowIdx !== null && totalRowIdx >= 0) {
-        for (let c = 0; c <= maxCol; c++) {
-          let fmt = 'general';
-          let st = 'totalText';
-          if (signedSet.has(c)) { fmt = 'signed'; st = 'totalNum'; }
-          else if (pct2Set.has(c)) { fmt = 'pct2'; st = 'totalNum'; }
-          else if (pctSet.has(c)) { fmt = 'pct'; st = 'totalNum'; }
-          else if (numSet.has(c)) { fmt = 'num'; st = 'totalNum'; }
-          else if (centerSet.has(c) || pillSet.has(c)) { st = 'totalCenter'; }
-          setWsCellStyle(ws, totalRowIdx, c, st, fmt);
-        }
-      }
-
-      const rh = { 0: 32, 1: 21, 2: 10, [headerRowIdx]: 26, ...rowHeights };
-      if (totalRowIdx !== null && totalRowIdx >= 0) rh[totalRowIdx] = 24;
-      for (let r = firstDataRowIdx; r <= endRow; r++) {
-        if (!rh[r]) rh[r] = 20;
-      }
-      ws['!rowHeights'] = rh;
-      ws['!design'] = { tabColor, freezeRow, dataBars, charts, showGridLines: true };
-      return ws;
-    }
-
-    // ==========================================
-    // MULTI-SHEET EXECUTIVE EXCEL AUDIT EXPORT (ADMIN & APPROVED EXECUTIVE)
-    // ==========================================
-    async function exportSessionAuditExcel(sessionId) {
-      if (!currentUser || currentUser.role === 'COUNTER') {
-        showToast('Access Denied: Floor Counters are not authorized to download audit reports.', 'error');
+      if (isExecutive(currentUser) && !session.executive_report_approved) {
+        showToast(`Executive export is locked for session "${session.session_code}". Requires Central Admin approval.`, 'error');
         playBeep(false);
         return;
       }
-      appDb = loadDatabase();
-      const targetId = sessionId || (activeSession ? activeSession.id : null);
-      if (!targetId) {
+
+      const sessionItems = (appDb.items || []).filter(i => i.session_id === session.id);
+      const sessionLogs = (appDb.logs || []).filter(l => l.session_id === session.id);
+
+      if (sessionItems.length === 0 && sessionLogs.length === 0) {
+        showToast(`Session "${session.session_code}" has no data items to export.`, 'error');
+        return;
+      }
+
+      const latestLogByItem = new Map();
+      sessionLogs.forEach(log => {
+        const op = log.operator_name || log.counted_by || '';
+        const ts = log.recorded_at || log.timestamp || '';
+        const key = log.item_id || log.sku;
+        if (!key) return;
+        const prev = latestLogByItem.get(key);
+        if (!prev || (ts && (!prev.ts || new Date(ts) > new Date(prev.ts)))) {
+          latestLogByItem.set(key, { op, ts });
+        }
+      });
+
+      // 1. Audit Metrics & Zone Analytics
+      const totalMaster = sessionItems.length;
+      let totalBookQty = 0;
+      let totalPhysicalQty = 0;
+      let absVarianceUnits = 0;
+      let matchedCount = 0;
+      let surplusCount = 0;
+      let shortageCount = 0;
+      let uncountedCount = 0;
+      let unlistedCount = 0;
+      const zoneStats = new Map();
+
+      sessionItems.forEach(i => {
+        const sys = parseFloat(i.system_qty) || 0;
+        const count = parseFloat(i.total_counted_qty) || 0;
+        const diff = count - sys;
+        const zone = i.zone_location || 'General';
+        const isCounted = isItemCounted(i);
+
+        totalBookQty += sys;
+        totalPhysicalQty += count;
+        absVarianceUnits += Math.abs(diff);
+
+        let zs = zoneStats.get(zone);
+        if (!zs) {
+          zs = { zone, total: 0, counted: 0, matched: 0, discrepancies: 0, unlisted: 0, bookQty: 0, physQty: 0 };
+          zoneStats.set(zone, zs);
+        }
+        zs.total++;
+        zs.bookQty += sys;
+        zs.physQty += count;
+
+        if (i.is_unlisted) {
+          unlistedCount++;
+          zs.counted++;
+          zs.unlisted++;
+          zs.discrepancies++;
+        } else if (!isCounted) {
+          uncountedCount++;
+        } else if (diff === 0) {
+          matchedCount++;
+          zs.counted++;
+          zs.matched++;
+        } else {
+          zs.counted++;
+          zs.discrepancies++;
+          if (diff > 0) surplusCount++;
+          else shortageCount++;
+        }
+      });
+
+      const countedTotal = totalMaster - uncountedCount;
+      const discrepancyCount = surplusCount + shortageCount + unlistedCount;
+      const netVariance = totalPhysicalQty - totalBookQty;
+      const completionRatio = totalMaster > 0 ? (countedTotal / totalMaster) : 0;
+      const accuracyRatio = countedTotal > 0 ? (matchedCount / countedTotal) : 0;
+      const netVariancePct = totalBookQty > 0 ? (netVariance / totalBookQty) : 0;
+
+      // Operator Productivity Breakdown
+      const operatorMap = {};
+      sessionLogs.forEach(log => {
+        const op = log.operator_name || log.counted_by || 'Floor Counter';
+        const ts = log.recorded_at || log.timestamp || '';
+        const q = Number(log.counted_qty ?? log.qty_counted ?? 0);
+        if (!operatorMap[op]) {
+          operatorMap[op] = { name: op, scans: 0, totalQty: 0, skus: new Set(), lastEntry: ts };
+        }
+        operatorMap[op].scans++;
+        operatorMap[op].totalQty += q;
+        if (log.sku) operatorMap[op].skus.add(log.sku);
+        if (ts && (!operatorMap[op].lastEntry || new Date(ts) > new Date(operatorMap[op].lastEntry))) {
+          operatorMap[op].lastEntry = ts;
+        }
+      });
+
+      // Expiry / FEFO Watch buckets precomputed so Executive Summary displays them too
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const expBuckets = { EXPIRED: 0, CRITICAL: 0, WARNING: 0, HEALTHY: 0, NA: 0 };
+      const expItemsMapped = sessionItems.map(item => {
+        const sys = parseFloat(item.system_qty) || 0;
+        const count = parseFloat(item.total_counted_qty) || 0;
+        let diffDays = null;
+        let bucket = 'NO EXPIRY';
+        if (item.expiry_date) {
+          const exp = new Date(item.expiry_date);
+          if (!isNaN(exp.getTime())) {
+            diffDays = Math.ceil((exp.getTime() - today.getTime()) / 86400000);
+            if (diffDays < 0) { bucket = 'EXPIRED (QUARANTINE)'; expBuckets.EXPIRED++; }
             else if (diffDays <= 30) { bucket = 'CRITICAL (<=30d EXPEDITE)'; expBuckets.CRITICAL++; }
             else if (diffDays <= 90) { bucket = 'WARNING (31-90d MONITOR)'; expBuckets.WARNING++; }
             else { bucket = 'HEALTHY (>90d)'; expBuckets.HEALTHY++; }
@@ -11371,7 +11457,7 @@
         [`COMPLETE MASTER INVENTORY AUDIT LEDGER — ${session.session_code} (${totalMaster} SKUs)`, '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', ''],
         [`Matched: ${matchedCount} | Surplus: ${surplusCount} | Shortage: ${shortageCount} | Unlisted: ${unlistedCount} | Pending: ${uncountedCount} | Generated: ${exportedStamp}`, '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', ''],
         [],
-        ['Session Code', 'SKU / Item Code', 'Barcode / QR', 'Item Description', 'Zone / Location', 'UOM', 'Batch / Lot No', 'Expiry Date', 'Book Stock', 'Physical Counted', 'Variance Qty', 'Variance %', 'Count Status', 'Last Counted By', 'Entered Timestamp', 'Classification', 'Audit Notes']
+        ['Session Code', 'SKU / Item Code', 'Barcode / QR', 'Item Description', 'Zone / Location', 'UOM', 'Batch / Lot No', 'Expiry Date', 'Book Stock', 'Physical Counted', 'Variance Qty', 'Variance %', 'Count Status', 'Last Counted By', 'Entered Timestamp', 'Classification', 'Remarks / Audit Notes']
       ];
       sessionItems.forEach(item => {
         const sys = parseFloat(item.system_qty) || 0;
@@ -11400,7 +11486,7 @@
           escapeCsvFormula(lastOp),
           escapeCsvFormula(lastTs),
           item.is_unlisted ? 'UNLISTED FLOOR' : 'MASTER SHEET',
-          escapeCsvFormula(item.notes || '')
+          escapeCsvFormula(item.remarks || item.notes || '')
         ]);
       });
       const mTotalRowIdx = masterAoa.length;
@@ -11444,10 +11530,10 @@
         });
 
       const varAoa = [
-        [`DISCREPANCIES & VARIANCE ACTION SHEET — ${session.session_code} (${varianceItems.length} Discrepant Lines)`, '', '', '', '', '', '', '', '', '', '', '', '', '', ''],
-        [`Ranked by largest absolute unit discrepancy | Surplus: ${surplusCount} · Shortage: ${shortageCount} · Unlisted: ${unlistedCount} | Generated: ${exportedStamp}`, '', '', '', '', '', '', '', '', '', '', '', '', '', ''],
+        [`DISCREPANCIES & VARIANCE ACTION SHEET — ${session.session_code} (${varianceItems.length} Discrepant Lines)`, '', '', '', '', '', '', '', '', '', '', '', '', '', '', ''],
+        [`Ranked by largest absolute unit discrepancy | Surplus: ${surplusCount} · Shortage: ${shortageCount} · Unlisted: ${unlistedCount} | Generated: ${exportedStamp}`, '', '', '', '', '', '', '', '', '', '', '', '', '', '', ''],
         [],
-        ['SKU / Item Code', 'Item Description', 'Zone / Location', 'Batch / Lot No', 'Expiry Date', 'UOM', 'Book Stock', 'Physical Counted', 'Variance Qty', 'Abs Variance', 'Variance %', 'Severity', 'Category', 'Last Counted By', 'Recommended Action']
+        ['SKU / Item Code', 'Item Description', 'Zone / Location', 'Batch / Lot No', 'Expiry Date', 'UOM', 'Book Stock', 'Physical Counted', 'Variance Qty', 'Abs Variance', 'Variance %', 'Severity', 'Category', 'Last Counted By', 'Counter / Audit Remarks', 'Recommended Action']
       ];
       let varBookSum = 0, varPhysSum = 0, varDiffSum = 0, varAbsSum = 0;
       varianceItems.forEach(item => {
@@ -11475,19 +11561,20 @@
           escapeCsvFormula(item.uom || 'PCS'),
           sys, count, variance, absVar, pct, severity, cat,
           escapeCsvFormula(lastOp),
+          escapeCsvFormula(item.remarks || item.notes || ''),
           rem
         ]);
       });
       if (varianceItems.length === 0) {
-        varAoa.push(['ALL MATCHED', 'No discrepancies found in this session', '', '', '', '', 0, 0, 0, 0, 0, 'LOW', 'MATCHED', '—', 'None required']);
+        varAoa.push(['ALL MATCHED', 'No discrepancies found in this session', '', '', '', '', 0, 0, 0, 0, 0, 'LOW', 'MATCHED', '—', '', 'None required']);
       }
       const vTotalRowIdx = varAoa.length;
-      varAoa.push(['TOTAL', `${varianceItems.length} discrepant lines`, '', '', '', '', varBookSum, varPhysSum, varDiffSum, varAbsSum, varBookSum > 0 ? varDiffSum / varBookSum : 0, '', '', '', '']);
+      varAoa.push(['TOTAL', `${varianceItems.length} discrepant lines`, '', '', '', '', varBookSum, varPhysSum, varDiffSum, varAbsSum, varBookSum > 0 ? varDiffSum / varBookSum : 0, '', '', '', '', '']);
       const wsVar = XLSX.utils.aoa_to_sheet(varAoa);
-      wsVar['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 14 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 14 } }];
+      wsVar['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 15 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 15 } }];
       styleStandardDataTable(wsVar, {
-        colWidths: [19, 36, 22, 16, 13, 9, 14, 15, 14, 14, 12, 13, 21, 21, 34],
-        colCount: 15,
+        colWidths: [19, 36, 22, 16, 13, 9, 14, 15, 14, 14, 12, 13, 21, 21, 30, 32],
+        colCount: 16,
         bannerStyle: 'heroCrimson',
         tabColor: 'FFDC2626',
         headerRowIdx: 3,
@@ -11499,19 +11586,19 @@
         pct2Cols: [10],
         centerCols: [4, 5],
         pillCols: [11, 12],
-        autofilterRef: `A4:O${vTotalRowIdx}`,
+        autofilterRef: `A4:P${vTotalRowIdx}`,
         freezeRow: 4,
         dataBars: varianceItems.length > 0 ? [{ sqref: `J5:J${vTotalRowIdx}`, pct: false, color: 'FFEF4444' }] : []
       });
 
       // Sheet 5: Batch & Expiry Watch
       const expAoa = [
-        [`PHARMACEUTICAL BATCH & SHELF-LIFE FEFO WATCH — ${session.session_code}`, '', '', '', '', '', '', '', '', ''],
-        [`FEFO Sorted (Earliest Expiry First) | Generated: ${exportedStamp}`, '', '', '', '', '', '', '', '', ''],
+        [`PHARMACEUTICAL BATCH & SHELF-LIFE FEFO WATCH — ${session.session_code}`, '', '', '', '', '', '', '', '', '', ''],
+        [`FEFO Sorted (Earliest Expiry First) | Generated: ${exportedStamp}`, '', '', '', '', '', '', '', '', '', ''],
         [],
-        ['EXPIRED (QUARANTINE)', expBuckets.EXPIRED, 'CRITICAL (<=30d)', expBuckets.CRITICAL, 'WARNING (31-90d)', expBuckets.WARNING, 'HEALTHY (>90d)', expBuckets.HEALTHY, 'NO EXPIRY', expBuckets.NA],
+        ['EXPIRED (QUARANTINE)', expBuckets.EXPIRED, 'CRITICAL (<=30d)', expBuckets.CRITICAL, 'WARNING (31-90d)', expBuckets.WARNING, 'HEALTHY (>90d)', expBuckets.HEALTHY, 'NO EXPIRY', expBuckets.NA, ''],
         [],
-        ['SKU / Item Code', 'Item Description', 'Batch / Lot No', 'Expiry Date', 'Days Left', 'FEFO Risk Bucket', 'Zone / Location', 'Book Stock', 'Physical Counted', 'Variance Qty']
+        ['SKU / Item Code', 'Item Description', 'Batch / Lot No', 'Expiry Date', 'Days Left', 'FEFO Risk Bucket', 'Zone / Location', 'Book Stock', 'Physical Counted', 'Variance Qty', 'Remarks']
       ];
       expItemsMapped.forEach(({ item, sys, count, diffDays, bucket }) => {
         expAoa.push([
@@ -11522,14 +11609,15 @@
           diffDays !== null ? diffDays : 'N/A',
           bucket,
           escapeCsvFormula(item.zone_location || 'General'),
-          sys, count, count - sys
+          sys, count, count - sys,
+          escapeCsvFormula(item.remarks || item.notes || '')
         ]);
       });
       const wsExpiry = XLSX.utils.aoa_to_sheet(expAoa);
-      wsExpiry['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 9 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 9 } }];
+      wsExpiry['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 10 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 10 } }];
       styleStandardDataTable(wsExpiry, {
-        colWidths: [20, 36, 17, 14, 12, 26, 22, 14, 15, 14],
-        colCount: 10,
+        colWidths: [20, 36, 17, 14, 12, 26, 22, 14, 15, 14, 30],
+        colCount: 11,
         bannerStyle: 'heroAmber',
         tabColor: 'FFD97706',
         headerRowIdx: 5,
@@ -11540,7 +11628,7 @@
         signedCols: [9],
         centerCols: [3, 4],
         pillCols: [5],
-        autofilterRef: `A6:J${Math.max(6, expAoa.length)}`,
+        autofilterRef: `A6:K${Math.max(6, expAoa.length)}`,
         freezeRow: 6,
         rowHeights: { 0: 32, 1: 21, 2: 10, 3: 24, 4: 10, 5: 26 }
       });
@@ -11750,13 +11838,13 @@
           [`ALL SESSIONS RECONCILIATION LEDGER (${sessionItems.length} Items across ${sessionsList.length} Sessions)`, '', '', '', '', '', '', '', '', '', '', '', '', '', ''],
           [`Consolidated Book vs. Floor Physical Inventory | Generated: ${exportedStamp}`, '', '', '', '', '', '', '', '', '', '', '', '', '', ''],
           [],
-          ['Session Code', 'Session Title', 'SKU / Item Code', 'Barcode', 'Description', 'Batch Code', 'Zone / Location', 'UOM', 'Book Stock', 'Physical Counted', 'Variance Qty', 'Variance Status', 'Last Counter', 'Entered Time', 'Notes']
+          ['Session Code', 'Session Title', 'SKU / Item Code', 'Barcode', 'Description', 'Batch Code', 'Zone / Location', 'UOM', 'Book Stock', 'Physical Counted', 'Variance Qty', 'Variance Status', 'Last Counter', 'Entered Time', 'Remarks / Notes']
         ];
         const discAoa = [
-          [`CONSOLIDATED DISCREPANCIES ACTION SHEET (All Sessions)`, '', '', '', '', '', '', '', '', '', '', '', ''],
-          [`All Surplus, Shortage & Unlisted Items Ranked by Input Order | Generated: ${exportedStamp}`, '', '', '', '', '', '', '', '', '', '', '', ''],
+          [`CONSOLIDATED DISCREPANCIES ACTION SHEET (All Sessions)`, '', '', '', '', '', '', '', '', '', '', '', '', ''],
+          [`All Surplus, Shortage & Unlisted Items Ranked by Input Order | Generated: ${exportedStamp}`, '', '', '', '', '', '', '', '', '', '', '', '', ''],
           [],
-          ['Session Code', 'SKU / Item Code', 'Description', 'Batch Code', 'Zone / Location', 'UOM', 'Book Stock', 'Physical Counted', 'Variance Qty', 'Abs Variance', 'Severity', 'Variance Status', 'Last Counter']
+          ['Session Code', 'SKU / Item Code', 'Description', 'Batch Code', 'Zone / Location', 'UOM', 'Book Stock', 'Physical Counted', 'Variance Qty', 'Abs Variance', 'Severity', 'Variance Status', 'Last Counter', 'Remarks']
         ];
         let discBookSum = 0, discPhysSum = 0, discDiffSum = 0, discAbsSum = 0;
         sessionItems.forEach(item => {
@@ -11782,10 +11870,10 @@
             system, counted, variance, status,
             escapeCsvFormula(item.last_counted_by || '—'),
             escapeCsvFormula(item.last_counted_at ? new Date(item.last_counted_at).toLocaleString() : '—'),
-            escapeCsvFormula(item.notes || '')
+            escapeCsvFormula(item.remarks || item.notes || '')
           ]);
 
-          if (item.is_unlisted || (counted !== system && (counted > 0 || system > 0))) {
+          if (item.is_unlisted || (counted !== system && (isCounted || system > 0))) {
             discBookSum += system; discPhysSum += counted; discDiffSum += variance; discAbsSum += absVar;
             const relPct = system > 0 ? absVar / system : 1;
             const sev = item.is_unlisted ? 'UNLISTED' : (relPct >= 0.25 || absVar >= 50 ? 'HIGH' : (relPct >= 0.05 ? 'MEDIUM' : 'LOW'));
@@ -11797,7 +11885,8 @@
               escapeCsvFormula(item.zone_location || ''),
               escapeCsvFormula(item.uom || 'PCS'),
               system, counted, variance, absVar, sev, status,
-              escapeCsvFormula(item.last_counted_by || '—')
+              escapeCsvFormula(item.last_counted_by || '—'),
+              escapeCsvFormula(item.remarks || item.notes || '')
             ]);
           }
         });
@@ -11805,7 +11894,7 @@
         const wsRecon = XLSX.utils.aoa_to_sheet(reconAoa);
         wsRecon['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 14 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 14 } }];
         styleStandardDataTable(wsRecon, {
-          colWidths: [18, 28, 20, 16, 36, 16, 20, 9, 14, 15, 14, 17, 21, 21, 28],
+          colWidths: [18, 28, 20, 16, 36, 16, 20, 9, 14, 15, 14, 17, 21, 21, 30],
           colCount: 15,
           bannerStyle: 'heroTeal',
           tabColor: 'FF0F766E',
@@ -11823,15 +11912,15 @@
 
         const discCount = discAoa.length - 4;
         if (discCount === 0) {
-          discAoa.push(['ALL MATCHED', '—', 'No discrepancies found across sessions', '', '', '', 0, 0, 0, 0, 'LOW', 'MATCHED', '—']);
+          discAoa.push(['ALL MATCHED', '—', 'No discrepancies found across sessions', '', '', '', 0, 0, 0, 0, 'LOW', 'MATCHED', '—', '']);
         }
         const discTotalRowIdx = discAoa.length;
-        discAoa.push(['TOTAL', `${discCount} items`, '', '', '', '', discBookSum, discPhysSum, discDiffSum, discAbsSum, '', '', '']);
+        discAoa.push(['TOTAL', `${discCount} items`, '', '', '', '', discBookSum, discPhysSum, discDiffSum, discAbsSum, '', '', '', '']);
         const wsDisc = XLSX.utils.aoa_to_sheet(discAoa);
-        wsDisc['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 12 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 12 } }];
+        wsDisc['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 13 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 13 } }];
         styleStandardDataTable(wsDisc, {
-          colWidths: [18, 20, 36, 16, 20, 9, 14, 15, 14, 14, 13, 17, 21],
-          colCount: 13,
+          colWidths: [18, 20, 36, 16, 20, 9, 14, 15, 14, 14, 13, 17, 21, 30],
+          colCount: 14,
           bannerStyle: 'heroCrimson',
           tabColor: 'FFDC2626',
           headerRowIdx: 3,
@@ -11842,7 +11931,7 @@
           signedCols: [8],
           centerCols: [5],
           pillCols: [10, 11],
-          autofilterRef: `A4:M${discTotalRowIdx}`,
+          autofilterRef: `A4:N${discTotalRowIdx}`,
           freezeRow: 4,
           dataBars: discCount > 0 ? [{ sqref: `J5:J${discTotalRowIdx}`, pct: false, color: 'FFEF4444' }] : []
         });
@@ -11880,10 +11969,10 @@
           "Book Stock (Expected)": system,
           "Physical Counted": counted,
           "Variance Qty": variance,
-          "Variance Status": item.is_unlisted ? "UNLISTED FOUND" : (counted === 0 ? "UNCOUNTED" : (variance === 0 ? "MATCHED" : (variance > 0 ? "SURPLUS" : "SHORTAGE"))),
+          "Variance Status": item.is_unlisted ? "UNLISTED FOUND" : (!isItemCounted(item) ? "UNCOUNTED" : (variance === 0 ? "MATCHED" : (variance > 0 ? "SURPLUS" : "SHORTAGE"))),
           "Last Counter": escapeCsvFormula(item.last_counted_by || "—"),
           "Entered Time": escapeCsvFormula(item.last_counted_at || "—"),
-          "Notes": escapeCsvFormula(item.notes || "")
+          "Remarks / Notes": escapeCsvFormula(item.remarks || item.notes || "")
         };
       });
 
@@ -11913,6 +12002,8 @@
       document.getElementById('unlistedName').value = "";
       document.getElementById('unlistedZone').value = "";
       document.getElementById('unlistedQty').value = "1";
+      const remEl = document.getElementById('unlistedRemarks');
+      if (remEl) remEl.value = "";
 
       document.getElementById('unlistedDrawerBackdrop').classList.add('open');
       document.getElementById('unlistedDrawer').classList.add('open');
@@ -11939,6 +12030,7 @@
       const rawZone = document.getElementById('unlistedZone').value.trim();
       const rawQty = parseFloat(document.getElementById('unlistedQty').value);
       const rawUom = document.getElementById('unlistedUom').value.trim() || 'PCS';
+      const rawUnlistedRemarks = (document.getElementById('unlistedRemarks')?.value || '').trim();
 
       if (!rawSku || rawSku.length > 64 || checkClientMaliciousInput(rawSku)) {
         showToast('Invalid SKU: must be 1-64 characters without script or injection tokens.', 'error');
@@ -11956,6 +12048,10 @@
         showToast('Invalid Zone Location: cannot exceed 50 characters or contain injection tokens.', 'error');
         return;
       }
+      if (rawUnlistedRemarks.length > 500 || checkClientMaliciousInput(rawUnlistedRemarks)) {
+        showToast('Remarks cannot exceed 500 characters or contain injection tokens.', 'error');
+        return;
+      }
       if (!Number.isFinite(rawQty) || rawQty < 0 || rawQty > 10000000) {
         showToast('Count quantity must be a finite number between 0 and 10,000,000.', 'error');
         return;
@@ -11968,6 +12064,7 @@
       const zone = escapeCsvFormula(sanitizeClientString(rawZone, 50));
       const qty = rawQty;
       const uom = escapeCsvFormula(sanitizeClientString(rawUom, 16).toUpperCase());
+      const unlistedRemarks = rawUnlistedRemarks ? escapeCsvFormula(sanitizeClientString(rawUnlistedRemarks, 500)) : '';
 
       appDb = loadDatabase();
 
@@ -11987,6 +12084,10 @@
         is_verified: true,
         last_counted_by: currentUser.full_name || currentUser.username,
         last_counted_at: new Date().toISOString(),
+        remarks: unlistedRemarks,
+        notes: unlistedRemarks,
+        remark_by: unlistedRemarks ? (currentUser.full_name || currentUser.username) : '',
+        remark_at: unlistedRemarks ? new Date().toISOString() : '',
         updated_at: new Date().toISOString(),
         created_at: new Date().toISOString(),
         _pendingSync: true
@@ -12004,6 +12105,7 @@
         user_id: currentUser.id,
         operator_name: currentUser.full_name || currentUser.username,
         counted_qty: qty,
+        remarks: unlistedRemarks,
         recorded_at: new Date().toISOString()
       });
 
@@ -12018,7 +12120,8 @@
         uom,
         counted_qty: qty,
         mode: 'REPLACE',
-        location: zone || 'FLOOR'
+        location: zone || 'FLOOR',
+        ...(unlistedRemarks ? { remarks: unlistedRemarks, update_remarks: true } : {})
       });
       logAuditEvent('UNLISTED_ITEM_ADDED', `Unlisted floor item registered: ${sku} - "${name}" (Qty: ${qty}, Location: "${zone}") by ${currentUser.username}`, sku, 'COUNTING');
       playBeep(true);
@@ -16438,7 +16541,8 @@
           (item.barcode && String(item.barcode).toLowerCase().includes(q)) ||
           (item.item_name && item.item_name.toLowerCase().includes(q)) ||
           (item.batch_no && String(item.batch_no).toLowerCase().includes(q)) ||
-          (item.zone_location && item.zone_location.toLowerCase().includes(q))
+          (item.zone_location && item.zone_location.toLowerCase().includes(q)) ||
+          ((item.remarks || item.notes) && String(item.remarks || item.notes).toLowerCase().includes(q))
         );
       });
 
@@ -16508,6 +16612,7 @@
             <td>
               <div style="font-family: var(--font-mono); font-weight: 700; color: var(--accent); font-size: 0.82rem;">${escapeHtml(item.sku)}</div>
               <div style="font-size: 0.8rem; color: var(--text); font-weight: 500;">${escapeHtml(item.item_name)}</div>
+              ${(item.remarks || item.notes) ? `<div style="margin-top: 2px; font-size: 0.7rem; color: #f59e0b; white-space: normal; word-break: break-word;">Remark: ${escapeHtml(item.remarks || item.notes)}</div>` : ''}
             </td>
             <td><span class="badge badge-uncounted" style="font-size: 0.72rem;">${escapeHtml(item.zone_location || 'General')}</span></td>
             <td style="font-family: var(--font-mono); font-size: 0.78rem;">${escapeHtml(item.batch_no || '—')}</td>

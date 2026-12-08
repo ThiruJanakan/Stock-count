@@ -54,7 +54,9 @@ const {
   verifyUserManagementAccess,
   verifyCountSubmission,
   logSecurityEvent,
-  getSecurityHeaders
+  getSecurityHeaders,
+  buildItemRemarkAuditRow,
+  extractRemarksMapFromAuditRows
 } = require('./lib/security');
 
 // Load environment variables from .env file
@@ -201,6 +203,10 @@ function initSqliteDatabase() {
       db.exec(schemaSql);
     }
 
+    // Idempotent column migration for existing SQLite databases
+    try { db.exec("ALTER TABLE stock_items ADD COLUMN remarks TEXT DEFAULT ''"); } catch (_) {}
+    try { db.exec("ALTER TABLE count_logs ADD COLUMN remarks TEXT DEFAULT ''"); } catch (_) {}
+
     const userCount = db.prepare("SELECT COUNT(*) AS count FROM users").get();
     if (!userCount || userCount.count === 0) {
       const seedFile = path.join(ROOT, 'database', 'seed.sql');
@@ -346,17 +352,27 @@ async function dbGetFullDatabase(authUser) {
       latestLogByItemId.set(k, l);
     }
 
+    const latestRemarkByItemId = extractRemarksMapFromAuditRows(auditRes ? auditRes.data : []);
     const sessionStatsMap = new Map();
     items = items.map(it => {
       const qty = parseFloat(it.total_counted_qty) || 0;
       const logMatch = latestLogByItemId.get(it.id) || latestLogByItemId.get(`${it.session_id}::${it.sku}`);
       const isCounted = Boolean(it.is_verified || it.last_counted_at || it.last_counted_by || qty > 0 || it.is_unlisted || logMatch);
-      const enriched = isCounted ? {
+      const remarkMatch = latestRemarkByItemId.get(String(it.id));
+      const resolvedRemark = remarkMatch ? remarkMatch.remarks : (it.remarks || it.notes || '');
+      const baseItem = isCounted ? {
         ...it,
         is_verified: true,
         last_counted_by: it.last_counted_by || (logMatch && logMatch.operator_name) || '',
         last_counted_at: it.last_counted_at || (logMatch && logMatch.recorded_at) || it.updated_at || ''
       } : it;
+      const enriched = (resolvedRemark || remarkMatch) ? {
+        ...baseItem,
+        remarks: resolvedRemark,
+        notes: resolvedRemark,
+        remark_by: (remarkMatch && remarkMatch.author) || baseItem.remark_by || '',
+        remark_at: (remarkMatch && remarkMatch.timestamp) || baseItem.remark_at || ''
+      } : baseItem;
 
       let st = sessionStatsMap.get(enriched.session_id);
       if (!st) {
@@ -406,16 +422,25 @@ async function dbGetFullDatabase(authUser) {
     ? logsAll.filter(l => allowedSqliteSessionIds.has(l.session_id))
     : logsAll;
   const auditRaw = sqliteDb.prepare("SELECT * FROM audit_trails ORDER BY timestamp DESC LIMIT 5000").all();
+  const sqliteRemarkMap = extractRemarksMapFromAuditRows(auditRaw);
 
   let items = itemsRaw
     .filter(item => !(authUser && authUser.role === 'COUNTER') || allowedSqliteSessionIds.has(item.session_id))
-    .map(item => ({
-      ...item,
-      system_qty: Number(item.system_qty),
-      total_counted_qty: Number(item.total_counted_qty),
-      variance_qty: Number(item.variance_qty),
-      is_unlisted: Boolean(item.is_unlisted)
-    }));
+    .map(item => {
+      const rm = sqliteRemarkMap.get(String(item.id));
+      const resolvedRem = rm ? rm.remarks : (item.remarks || '');
+      return {
+        ...item,
+        system_qty: Number(item.system_qty),
+        total_counted_qty: Number(item.total_counted_qty),
+        variance_qty: Number(item.variance_qty),
+        is_unlisted: Boolean(item.is_unlisted),
+        remarks: resolvedRem,
+        notes: resolvedRem,
+        remark_by: (rm && rm.author) || '',
+        remark_at: (rm && rm.timestamp) || ''
+      };
+    });
 
   if (authUser && authUser.role === 'COUNTER') {
     items = items.map(item => {
@@ -451,7 +476,7 @@ async function dbGetFullDatabase(authUser) {
   };
 }
 
-async function dbInsertCountRecord(authUser, sku, countedQty, batchNo, location, itemName, uom, mode = 'ADD', sessionId = null, itemId = null) {
+async function dbInsertCountRecord(authUser, sku, countedQty, batchNo, location, itemName, uom, mode = 'ADD', sessionId = null, itemId = null, remarksText = undefined, updateRemarks = false) {
   const now = new Date().toISOString();
 
   // 1. Fetch item from Supabase or SQLite (prefer exact itemId, then sku+session+batch)
@@ -515,9 +540,9 @@ async function dbInsertCountRecord(authUser, sku, countedQty, batchNo, location,
     // Save to local SQLite
     if (sqliteDb) {
       sqliteDb.prepare(`
-        INSERT INTO stock_items (id, session_id, sku, item_name, barcode, batch_no, expiry_date, zone_location, system_qty, total_counted_qty, variance_qty, uom, is_unlisted, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0.0, ?, ?, ?, 1, ?, ?)
-      `).run(newItemId, activeSesId, sku, newItem.item_name, sku, newItem.batch_no, '', newItem.zone_location, countedQty, countedQty, newItem.uom, now, now);
+        INSERT INTO stock_items (id, session_id, sku, item_name, barcode, batch_no, expiry_date, zone_location, system_qty, total_counted_qty, variance_qty, uom, is_unlisted, remarks, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0.0, ?, ?, ?, 1, ?, ?, ?)
+      `).run(newItemId, activeSesId, sku, newItem.item_name, sku, newItem.batch_no, '', newItem.zone_location, countedQty, countedQty, newItem.uom, remarksText || '', now, now);
     }
     item = newItem;
   } else {
@@ -535,11 +560,12 @@ async function dbInsertCountRecord(authUser, sku, countedQty, batchNo, location,
 
     // Update in local SQLite
     if (sqliteDb) {
+      const sqlRemVal = (remarksText !== undefined && (String(remarksText).length > 0 || updateRemarks)) ? String(remarksText) : null;
       sqliteDb.prepare(`
         UPDATE stock_items 
-        SET total_counted_qty = ?, variance_qty = ?, batch_no = COALESCE(NULLIF(?, ''), batch_no), zone_location = COALESCE(NULLIF(?, ''), zone_location), updated_at = ?
+        SET total_counted_qty = ?, variance_qty = ?, batch_no = COALESCE(NULLIF(?, ''), batch_no), zone_location = COALESCE(NULLIF(?, ''), zone_location), remarks = COALESCE(?, remarks), updated_at = ?
         WHERE id = ?
-      `).run(newCounted, newVariance, batchNo || '', location || '', now, item.id);
+      `).run(newCounted, newVariance, batchNo || '', location || '', sqlRemVal, now, item.id);
     }
     item.total_counted_qty = newCounted;
     item.variance_qty = newVariance;
@@ -564,9 +590,27 @@ async function dbInsertCountRecord(authUser, sku, countedQty, batchNo, location,
   supabaseRequest('count_logs', 'POST', logPayload).catch(() => {});
   if (sqliteDb) {
     sqliteDb.prepare(`
-      INSERT INTO count_logs (id, session_id, item_id, sku, item_name, batch_no, location, qty_counted, counted_by, timestamp)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(logId, activeSesId, item.id, item.sku, item.item_name, item.batch_no || '', item.zone_location || '', countedQty, authUser.username, now);
+      INSERT INTO count_logs (id, session_id, item_id, sku, item_name, batch_no, location, qty_counted, counted_by, remarks, timestamp)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(logId, activeSesId, item.id, item.sku, item.item_name, item.batch_no || '', item.zone_location || '', countedQty, authUser.username, remarksText || '', now);
+  }
+
+  if (remarksText !== undefined && (String(remarksText).length > 0 || updateRemarks)) {
+    const cleanRem = sanitizeFormulaInjection(String(remarksText));
+    const remRow = buildItemRemarkAuditRow(authUser, item, activeSesId, cleanRem, now);
+    item.remarks = cleanRem;
+    item.notes = cleanRem;
+    item.remark_by = remRow.username;
+    item.remark_at = now;
+    await supabaseRequest('audit_trails', 'POST', remRow);
+    if (sqliteDb) {
+      try {
+        sqliteDb.prepare(`
+          INSERT INTO audit_trails (id, timestamp, user_id, username, role, action, category, details, target, prev_hash, event_hash)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(remRow.id, remRow.timestamp, remRow.user_id, remRow.username, remRow.role, remRow.action, remRow.category, remRow.details, remRow.target, remRow.prev_hash, remRow.event_hash);
+      } catch (_) {}
+    }
   }
 
   dbLogAuditEvent(authUser, 'COUNT_RECORDED', `Count recorded: ${countedQty} ${item.uom || 'units'} for SKU "${item.sku}" by ${authUser.username}`, item.sku, 'COUNT');
@@ -1339,7 +1383,15 @@ const server = http.createServer(async (req, res) => {
         if (checkMaliciousInput(rawItemId)) {
           return sendJson(400, { error: 'Malicious characters detected in item ID' });
         }
-        const result = await dbInsertCountRecord(authUser, sku, qty, batchNo, location, itemName, uom, mode, sessionId, rawItemId || null);
+        const hasRemField = body.remarks !== undefined || body.notes !== undefined;
+        let cleanRemarks;
+        if (hasRemField) {
+          const rawRemStr = String(body.remarks !== undefined ? body.remarks : (body.notes !== undefined ? body.notes : '')).trim();
+          const remCheck = validateAndSanitizeInput('NOTES', rawRemStr);
+          if (!remCheck.valid) return sendJson(400, { error: remCheck.error });
+          cleanRemarks = sanitizeFormulaInjection(remCheck.value);
+        }
+        const result = await dbInsertCountRecord(authUser, sku, qty, batchNo, location, itemName, uom, mode, sessionId, rawItemId || null, cleanRemarks, body.update_remarks === true);
         if (result && result.item && result.item.id) activeItemHolds.delete(result.item.id);
         if (body.itemId || body.item_id) activeItemHolds.delete(body.itemId || body.item_id);
         return sendJson(200, { success: true, ...result });

@@ -29,7 +29,7 @@ try {
   console.warn('Server already started or loading error:', e.message);
 }
 
-const { resetAllRateLimits } = require('../lib/security');
+const { resetAllRateLimits, buildItemRemarkAuditRow, extractRemarksMapFromAuditRows } = require('../lib/security');
 
 const SERVER_BASE = 'http://localhost:5173';
 
@@ -620,6 +620,31 @@ describe('Lina Manufacturing · Enterprise Security & Integrity Test Suite', () 
     assert.strictEqual(dbRes.statusCode, 200);
     const lockedReturned = (dbRes.json.sessions || []).filter(s => s.status === 'CLOSED' || s.status === 'LOCKED');
     assert.strictEqual(lockedReturned.length, 0, 'COUNTER /api/stock/db response must never expose CLOSED or LOCKED sessions');
+  });
+
+  test('TST-19: Item Remarks Serialization, Extraction & Frontend/Report Integration', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+
+    assert.match(html, /id="manualCountRemarksInput"/);
+    assert.match(html, /id="unlistedRemarks"/);
+    assert.match(html, /Counter \/ Audit Remarks/);
+
+    const item = { id: 'ITM-REM-1', sku: 'RM-999', batch_no: 'B2601' };
+    const authUser = { id: 'USR-1', username: 'Pawan', role: 'COUNTER' };
+    const r1 = buildItemRemarkAuditRow(authUser, item, 'SES-1', 'Damaged outer carton', '2026-12-08T01:00:00.000Z');
+    const r2 = buildItemRemarkAuditRow(authUser, item, 'SES-1', 'Verified 2 boxes damaged', '2026-12-08T02:00:00.000Z');
+    const otherRow = { action: 'COUNT_LOG', target: 'ITM-REM-1', timestamp: '2026-12-08T03:00:00.000Z', username: 'Admin', details: JSON.stringify({ remarks: 'Should ignore' }) };
+
+    const mapNewest = extractRemarksMapFromAuditRows([r1, otherRow, r2]);
+    assert.strictEqual(mapNewest.get('ITM-REM-1').remarks, 'Verified 2 boxes damaged');
+    assert.strictEqual(mapNewest.get('ITM-REM-1').author, 'Pawan');
+
+    // Explicit clear with newer timestamp must clear older remark
+    const rClear = buildItemRemarkAuditRow(authUser, item, 'SES-1', '', '2026-12-08T04:00:00.000Z');
+    const mapCleared = extractRemarksMapFromAuditRows([r1, r2, rClear]);
+    assert.strictEqual(mapCleared.get('ITM-REM-1').remarks, '');
   });
 
 });

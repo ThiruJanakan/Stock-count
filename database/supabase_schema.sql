@@ -57,6 +57,7 @@ CREATE TABLE public.stock_items (
     variance_qty NUMERIC(12, 2) NOT NULL DEFAULT 0.00,
     uom TEXT NOT NULL DEFAULT 'PCS',
     is_unlisted BOOLEAN NOT NULL DEFAULT false,
+    remarks TEXT DEFAULT '',
     created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now())
 );
@@ -72,6 +73,7 @@ CREATE TABLE public.count_logs (
     location TEXT,
     qty_counted NUMERIC(12, 2) NOT NULL CHECK (qty_counted >= 0),
     counted_by TEXT NOT NULL,
+    remarks TEXT DEFAULT '',
     timestamp TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now())
 );
 

@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS stock_items (
     variance_qty NUMERIC(12, 2) NOT NULL DEFAULT 0.00,
     uom VARCHAR(32) NOT NULL DEFAULT 'PCS',
     is_unlisted INTEGER NOT NULL DEFAULT 0 CHECK (is_unlisted IN (0, 1)),
+    remarks TEXT DEFAULT '',
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
@@ -62,6 +63,7 @@ CREATE TABLE IF NOT EXISTS count_logs (
     location VARCHAR(128),
     qty_counted NUMERIC(12, 2) NOT NULL CHECK (qty_counted >= 0),
     counted_by VARCHAR(64) NOT NULL,
+    remarks TEXT DEFAULT '',
     timestamp TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 

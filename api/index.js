@@ -65,7 +65,9 @@ const {
   verifyUserManagementAccess,
   verifyCountSubmission,
   logSecurityEvent,
-  getSecurityHeaders
+  getSecurityHeaders,
+  buildItemRemarkAuditRow,
+  extractRemarksMapFromAuditRows
 } = require('../lib/security');
 
 const SUPABASE_URL = process.env.SUPABASE_URL || '';
@@ -698,9 +700,9 @@ module.exports = async function handler(req, res) {
     const isLiteMode = parsedUrl && parsedUrl.searchParams.get('lite') === '1';
     const isAdminUser = authUser.role === 'ADMIN';
 
-    let usersRes, sesRes, itemsRes, logsRes, auditRes;
+    let usersRes, sesRes, itemsRes, logsRes, auditRes, remarksRes;
     if (isLiteMode) {
-      // Fast initial dashboard load: fetch users + sessions first, then only recent/active session items & recent 250 logs
+      // Fast initial dashboard load: fetch users + sessions first, then active session items, logs & remarks
       [usersRes, sesRes] = await Promise.all([
         supabaseRequestAll('stock_users?select=id,username,full_name,role,is_active,created_at&order=id.asc'),
         supabaseRequestAll('count_sessions?select=*&order=created_at.desc,id.asc')
@@ -714,20 +716,22 @@ module.exports = async function handler(req, res) {
       const logsQuery = targetIds.length > 0
         ? `count_logs?session_id=in.(${targetIds.map(id => encodeURIComponent(id)).join(',')})&select=*&order=timestamp.desc,id.asc&limit=1000`
         : 'count_logs?select=*&order=timestamp.desc,id.asc&limit=250';
-      [itemsRes, logsRes] = await Promise.all([
+      [itemsRes, logsRes, remarksRes] = await Promise.all([
         supabaseRequestAll(itemsQuery, { maxRows: 5000 }),
-        supabaseRequest(logsQuery, 'GET')
+        supabaseRequest(logsQuery, 'GET'),
+        supabaseRequest('audit_trails?action=eq.ITEM_REMARK&select=id,timestamp,username,action,target,details&order=timestamp.desc,id.asc&limit=1000', 'GET')
       ]);
       auditRes = { data: [] };
     } else {
-      [usersRes, sesRes, itemsRes, logsRes, auditRes] = await Promise.all([
+      [usersRes, sesRes, itemsRes, logsRes, auditRes, remarksRes] = await Promise.all([
         supabaseRequestAll('stock_users?select=id,username,full_name,role,is_active,created_at&order=id.asc'),
         supabaseRequestAll('count_sessions?select=*&order=created_at.desc,id.asc'),
         supabaseRequestAll('stock_items?select=*&order=sku.asc,id.asc'),
         supabaseRequestAll('count_logs?select=*&order=timestamp.desc,id.asc', { maxRows: 2500 }),
         isAdminUser
           ? supabaseRequestAll('audit_trails?select=*&order=timestamp.desc,id.asc', { maxRows: 1500 })
-          : Promise.resolve({ data: [] })
+          : Promise.resolve({ data: [] }),
+        supabaseRequestAll('audit_trails?action=eq.ITEM_REMARK&select=id,timestamp,username,action,target,details&order=timestamp.desc,id.asc', { maxRows: 3000 })
       ]);
     }
 
@@ -790,6 +794,12 @@ module.exports = async function handler(req, res) {
       latestLogByItemId.set(k, l);
     }
 
+    // Index latest item remarks from ITEM_REMARK audit rows (works safely even when stock_items has no remarks column)
+    const remarkRows = (remarksRes && Array.isArray(remarksRes.data) && remarksRes.data.length > 0)
+      ? remarksRes.data
+      : (auditRes && Array.isArray(auditRes.data) ? auditRes.data : []);
+    const latestRemarkByItemId = extractRemarksMapFromAuditRows(remarkRows);
+
     // Compute accurate live progress per session from all fetched stock_items (single O(N) pass)
     const sessionStatsMap = new Map();
     items = items.map(it => {
@@ -797,12 +807,21 @@ module.exports = async function handler(req, res) {
       const logMatch = latestLogByItemId.get(it.id) || latestLogByItemId.get(`${it.session_id}::${it.sku}`);
       const hasLog = Boolean(logMatch);
       const isCounted = Boolean(it.is_verified || it.last_counted_at || it.last_counted_by || qty > 0 || it.is_unlisted || hasLog);
-      const enriched = isCounted ? {
+      const remarkMatch = latestRemarkByItemId.get(String(it.id));
+      const resolvedRemark = remarkMatch ? remarkMatch.remarks : (it.remarks || it.notes || '');
+      const baseItem = isCounted ? {
         ...it,
         is_verified: true,
         last_counted_by: it.last_counted_by || (logMatch && logMatch.operator_name) || '',
         last_counted_at: it.last_counted_at || (logMatch && logMatch.recorded_at) || it.updated_at || ''
       } : it;
+      const enriched = (resolvedRemark || remarkMatch) ? {
+        ...baseItem,
+        remarks: resolvedRemark,
+        notes: resolvedRemark,
+        remark_by: (remarkMatch && remarkMatch.author) || baseItem.remark_by || '',
+        remark_at: (remarkMatch && remarkMatch.timestamp) || baseItem.remark_at || ''
+      } : baseItem;
 
       let st = sessionStatsMap.get(enriched.session_id);
       if (!st) {
@@ -1279,6 +1298,15 @@ module.exports = async function handler(req, res) {
     if (!locCheck.valid) return sendJson(400, { error: locCheck.error });
     const location = locCheck.value;
 
+    const hasRemarkField = body.remarks !== undefined || body.notes !== undefined;
+    let cleanRemarks = '';
+    if (hasRemarkField) {
+      const rawRemStr = String(body.remarks !== undefined ? body.remarks : (body.notes !== undefined ? body.notes : '')).trim();
+      const remCheck = validateAndSanitizeInput('NOTES', rawRemStr);
+      if (!remCheck.valid) return sendJson(400, { error: remCheck.error });
+      cleanRemarks = sanitizeFormulaInjection(remCheck.value);
+    }
+
     const sesCheck = body.session_id ? validateIdentifier(body.session_id, 1, 64, 'Session ID') : { valid: true };
     if (!sesCheck.valid) return sendJson(400, { error: sesCheck.error });
     let targetSessionId = body.session_id || '';
@@ -1370,9 +1398,20 @@ module.exports = async function handler(req, res) {
       };
     }
 
-    // Insert count transaction log in parallel with stock_items update (50% lower route latency)
+    // Insert count transaction log (and optional remark audit record) in parallel with stock_items update
+    const shouldSaveRemark = hasRemarkField && (cleanRemarks.length > 0 || body.update_remarks === true);
     const logId = 'log-' + Date.now() + '-' + Math.floor(Math.random() * 1000);
-    const [writeRes, logRes] = await Promise.all([
+    const remarkRow = shouldSaveRemark
+      ? buildItemRemarkAuditRow(authUser, item, targetSessionId || item.session_id || 'ses-default', cleanRemarks, now)
+      : null;
+    if (shouldSaveRemark) {
+      item.remarks = cleanRemarks;
+      item.notes = cleanRemarks;
+      item.remark_by = authUser.full_name || authUser.username;
+      item.remark_at = now;
+    }
+
+    const [writeRes, logRes, remRes] = await Promise.all([
       writePromise,
       supabaseRequest('count_logs', 'POST', {
         id: logId,
@@ -1384,12 +1423,17 @@ module.exports = async function handler(req, res) {
         location: item.zone_location || '',
         qty_counted: qty,
         counted_by: authUser.full_name || authUser.username
-      })
+      }),
+      remarkRow ? supabaseRequest('audit_trails', 'POST', remarkRow) : Promise.resolve({ status: 200 })
     ]);
 
     if (SUPABASE_HOST && SUPABASE_SECRET_KEY && (!writeRes || writeRes.status < 200 || writeRes.status >= 300)) {
       logSecurityEvent('COUNT_DB_WRITE_FAILED', `Failed saving stock count for ${item.sku}: HTTP ${writeRes ? writeRes.status : 'NO_RESPONSE'}`, req);
       return sendJson(502, { error: 'Cloud database rejected or failed to save count entry. Queued for retry.' });
+    }
+    if (SUPABASE_HOST && SUPABASE_SECRET_KEY && remarkRow && (!remRes || remRes.status < 200 || remRes.status >= 300)) {
+      logSecurityEvent('REMARK_DB_WRITE_FAILED', `Failed saving remark for ${item.sku}: HTTP ${remRes ? remRes.status : 'NO_RESPONSE'}`, req);
+      return sendJson(502, { error: 'Cloud database failed to save item remark. Queued for retry.' });
     }
 
     // Automatically release any soft hold on this item
