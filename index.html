@@ -11203,6 +11203,278 @@
           ? new Uint8Array(dataOrBytes)
           : new TextEncoder().encode(String(dataOrBytes || '')));
 
+      // 1. Native Android APK WebView Bridge
+      if (window.AndroidStockStorage && typeof window.AndroidStockStorage.saveFile === 'function') {
+        const base64 = uint8ToBase64(bytes);
+        const ok = window.AndroidStockStorage.saveFile(safeName, mimeType, base64);
+        if (!ok) throw new Error('Android storage could not save the file.');
+        showToast(`Saved "${safeName}" to Downloads/Lina Stock Count`, 'success');
+        return true;
+      }
+
+      // 2. Desktop & Mobile Chrome / Edge / Safari / PWA
+      const blob = new Blob([bytes], { type: mimeType });
+      const isStandalonePwa = Boolean(
+        (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+        window.navigator.standalone === true
+      );
+
+      // Standard <a download> works on Desktop & Android PWA; keep Blob URL alive 30s so Mobile DownloadManager never drops it
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = safeName;
+      a.rel = 'noopener';
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => { try { URL.revokeObjectURL(url); } catch (_) { } }, 30000);
+
+      // Optional Web Share Sheet fallback on iOS Standalone PWA where <a download> previews inline
+      if (isStandalonePwa && /iPhone|iPad|iPod/i.test(navigator.userAgent || '') && navigator.canShare && typeof File !== 'undefined') {
+        try {
+          const shareFile = new File([blob], safeName, { type: mimeType });
+          if (navigator.canShare({ files: [shareFile] })) {
+            await navigator.share({ files: [shareFile], title: safeName });
+          }
+        } catch (_) { }
+      }
+      return true;
+    }
+
+    // ==========================================
+    // OOXML EXCEL VISUAL STYLING, DATA BARS & NATIVE CHART ENGINE
+    // ==========================================
+    function ooxmlXmlEsc(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&apos;');
+    }
+
+    function buildExcelVisualBar(ratio, width = 10) {
+      const clamped = Math.max(0, Math.min(1, Number(ratio) || 0));
+      const filled = Math.round(clamped * width);
+      return '█'.repeat(filled) + '░'.repeat(width - filled) + ` ${(clamped * 100).toFixed(0)}%`;
+    }
+
+    function setWsCellStyle(ws, r, c, style, fmt = null) {
+      if (!ws['!cellStyles']) ws['!cellStyles'] = {};
+      const ref = XLSX.utils.encode_cell({ r, c });
+      ws['!cellStyles'][ref] = fmt ? { style, fmt } : { style };
+    }
+
+    function styleWsRowSpan(ws, r, cStart, cEnd, style, fmt = null) {
+      for (let c = cStart; c <= cEnd; c++) {
+        setWsCellStyle(ws, r, c, style, fmt);
+      }
+    }
+
+    function getStatusPillStyle(val) {
+      const s = String(val || '').toUpperCase();
+      if (s.includes('MATCHED') || s.includes('HEALTHY') || s === 'APPROVED' || s === 'ACTIVE' || s === 'ACTIVE VERIFICATION' || s === 'COMPLETE' || s === 'HIGH ACCURACY' || s === 'VERIFIED' || s === 'ENFORCED' || s === 'ALL CLEAR' || s === 'COUNT_LOGGED') {
+        return 'pillGood';
+      }
+      if (s.includes('SHORTAGE') || s.includes('EXPIRED') || s.includes('MISSING') || s.includes('HIGH') || s.includes('VARIANCE ALERT') || s.includes('CLOSED') || s.includes('QUARANTINE')) {
+        return 'pillBad';
+      }
+      if (s.includes('SURPLUS') || s.includes('CRITICAL') || s.includes('WARNING') || s.includes('MEDIUM') || s.includes('ADMIN ONLY') || s.includes('REVIEW') || s.includes('IN PROGRESS')) {
+        return 'pillWarn';
+      }
+      if (s.includes('UNLISTED') || s.includes('BLIND') || s.includes('MASTER')) {
+        return 'pillInfo';
+      }
+      return 'pillMuted';
+    }
+
+    function createOoxmlStyleRegistry() {
+      const numFmts = {
+        general: { id: 0, code: null },
+        num: { id: 164, code: '#,##0' },
+        dec2: { id: 165, code: '#,##0.00' },
+        signed: { id: 166, code: '+#,##0;-#,##0;0' },
+        signedDec: { id: 167, code: '+#,##0.00;-#,##0.00;0' },
+        pct: { id: 168, code: '0.0%' },
+        pct2: { id: 169, code: '0.00%' },
+        int: { id: 170, code: '#,##0' }
+      };
+
+      const fonts = [
+        /* 0 */ { name: 'Calibri', sz: 10, color: 'FF0F172A' },
+        /* 1 */ { name: 'Calibri', sz: 15, bold: true, color: 'FFFFFFFF' },
+        /* 2 */ { name: 'Calibri', sz: 10, italic: true, color: 'FFDBEAFE' },
+        /* 3 */ { name: 'Calibri', sz: 11, bold: true, color: 'FFFFFFFF' },
+        /* 4 */ { name: 'Calibri', sz: 10, bold: true, color: 'FFFFFFFF' },
+        /* 5 */ { name: 'Calibri', sz: 10, bold: true, color: 'FF0F172A' },
+        /* 6 */ { name: 'Calibri', sz: 9, bold: true, color: 'FF1E3A8A' },
+        /* 7 */ { name: 'Calibri', sz: 16, bold: true, color: 'FF0F2744' },
+        /* 8 */ { name: 'Calibri', sz: 16, bold: true, color: 'FF166534' },
+        /* 9 */ { name: 'Calibri', sz: 16, bold: true, color: 'FF92400E' },
+        /* 10 */ { name: 'Calibri', sz: 16, bold: true, color: 'FF991B1B' },
+        /* 11 */ { name: 'Calibri', sz: 9, color: 'FF475569' },
+        /* 12 */ { name: 'Calibri', sz: 10, bold: true, color: 'FF166534' },
+        /* 13 */ { name: 'Calibri', sz: 10, bold: true, color: 'FF991B1B' },
+        /* 14 */ { name: 'Calibri', sz: 10, bold: true, color: 'FF92400E' },
+        /* 15 */ { name: 'Calibri', sz: 10, bold: true, color: 'FF1E40AF' },
+        /* 16 */ { name: 'Calibri', sz: 10, bold: true, color: 'FF475569' },
+        /* 17 */ { name: 'Calibri', sz: 9, bold: true, color: 'FF0F766E' },
+        /* 18 */ { name: 'Calibri', sz: 10, bold: true, color: 'FF1E293B' }
+      ];
+
+      const fills = [
+        /* 0 */ { type: 'none' },
+        /* 1 */ { type: 'gray125' },
+        /* 2 */ { rgb: 'FF0F2744' },
+        /* 3 */ { rgb: 'FF1E3A5F' },
+        /* 4 */ { rgb: 'FF0369A1' },
+        /* 5 */ { rgb: 'FF1E293B' },
+        /* 6 */ { rgb: 'FFFFFFFF' },
+        /* 7 */ { rgb: 'FFF8FAFC' },
+        /* 8 */ { rgb: 'FFEFF6FF' },
+        /* 9 */ { rgb: 'FFE2E8F0' },
+        /* 10 */ { rgb: 'FFDCFCE7' },
+        /* 11 */ { rgb: 'FFFEE2E2' },
+        /* 12 */ { rgb: 'FFFEF3C7' },
+        /* 13 */ { rgb: 'FFDBEAFE' },
+        /* 14 */ { rgb: 'FFF1F5F9' },
+        /* 15 */ { rgb: 'FF7F1D1D' },
+        /* 16 */ { rgb: 'FF92400E' },
+        /* 17 */ { rgb: 'FF312E81' },
+        /* 18 */ { rgb: 'FF0F766E' },
+        /* 19 */ { rgb: 'FF1F3864' },
+        /* 20 */ { rgb: 'FF2E75B6' },
+        /* 21 */ { rgb: 'FFF2F2F2' },
+        /* 22 */ { rgb: 'FFDCEEE4' },
+        /* 23 */ { rgb: 'FFFCEFD9' },
+        /* 24 */ { rgb: 'FFF0F4FA' },
+        /* 25 */ { rgb: 'FFFFF2CC' },
+        /* 26 */ { rgb: 'FFDCE6F1' }
+      ];
+
+      const borders = [
+        /* 0 */ null,
+        /* 1 */ { all: { style: 'thin', rgb: 'FFCBD5E1' } },
+        /* 2 */ { all: { style: 'thin', rgb: 'FF93C5FD' } },
+        /* 3 */ { top: { style: 'thin', rgb: 'FF1E293B' }, bottom: { style: 'double', rgb: 'FF0F2744' }, left: { style: 'thin', rgb: 'FFCBD5E1' }, right: { style: 'thin', rgb: 'FFCBD5E1' } },
+        /* 4 */ { all: { style: 'thin', rgb: 'FF334155' } },
+        /* 5 */ { all: { style: 'thin', rgb: 'FFE2E8F0' } }
+      ];
+
+      const baseStyles = {
+        default: { font: 0, fill: 0, border: 0, h: 'left', v: 'center', wrap: false },
+        heroNavy: { font: 1, fill: 2, border: 0, h: 'left', v: 'center', wrap: false },
+        heroCrimson: { font: 1, fill: 15, border: 0, h: 'left', v: 'center', wrap: false },
+        heroAmber: { font: 1, fill: 16, border: 0, h: 'left', v: 'center', wrap: false },
+        heroIndigo: { font: 1, fill: 17, border: 0, h: 'left', v: 'center', wrap: false },
+        heroTeal: { font: 1, fill: 18, border: 0, h: 'left', v: 'center', wrap: false },
+        subBanner: { font: 2, fill: 3, border: 0, h: 'left', v: 'center', wrap: false },
+        sectionBar: { font: 3, fill: 4, border: 4, h: 'left', v: 'center', wrap: false },
+        tblHeader: { font: 4, fill: 5, border: 4, h: 'center', v: 'center', wrap: true },
+        tblHeaderLeft: { font: 4, fill: 5, border: 4, h: 'left', v: 'center', wrap: true },
+        kpiLabel: { font: 6, fill: 8, border: 2, h: 'center', v: 'center', wrap: false },
+        kpiVal: { font: 7, fill: 6, border: 2, h: 'center', v: 'center', wrap: false },
+        kpiValGood: { font: 8, fill: 10, border: 2, h: 'center', v: 'center', wrap: false },
+        kpiValWarn: { font: 9, fill: 12, border: 2, h: 'center', v: 'center', wrap: false },
+        kpiValBad: { font: 10, fill: 11, border: 2, h: 'center', v: 'center', wrap: false },
+        kpiSub: { font: 11, fill: 7, border: 2, h: 'center', v: 'center', wrap: true },
+        kpiBar: { font: 17, fill: 6, border: 2, h: 'center', v: 'center', wrap: false },
+        profLabel: { font: 18, fill: 8, border: 1, h: 'left', v: 'center', wrap: true },
+        rowEven: { font: 0, fill: 6, border: 1, h: 'left', v: 'center', wrap: true },
+        rowOdd: { font: 0, fill: 7, border: 1, h: 'left', v: 'center', wrap: true },
+        rowEvenRight: { font: 0, fill: 6, border: 1, h: 'right', v: 'center', wrap: false },
+        rowOddRight: { font: 0, fill: 7, border: 1, h: 'right', v: 'center', wrap: false },
+        rowEvenCenter: { font: 0, fill: 6, border: 1, h: 'center', v: 'center', wrap: false },
+        rowOddCenter: { font: 0, fill: 7, border: 1, h: 'center', v: 'center', wrap: false },
+        rowEvenBold: { font: 5, fill: 6, border: 1, h: 'left', v: 'center', wrap: true },
+        rowOddBold: { font: 5, fill: 7, border: 1, h: 'left', v: 'center', wrap: true },
+        barEven: { font: 17, fill: 6, border: 1, h: 'left', v: 'center', wrap: false },
+        barOdd: { font: 17, fill: 7, border: 1, h: 'left', v: 'center', wrap: false },
+        totalText: { font: 5, fill: 9, border: 3, h: 'left', v: 'center', wrap: false },
+        totalNum: { font: 5, fill: 9, border: 3, h: 'right', v: 'center', wrap: false },
+        totalCenter: { font: 5, fill: 9, border: 3, h: 'center', v: 'center', wrap: false },
+        pillGood: { font: 12, fill: 10, border: 1, h: 'center', v: 'center', wrap: true },
+        pillBad: { font: 13, fill: 11, border: 1, h: 'center', v: 'center', wrap: true },
+        pillWarn: { font: 14, fill: 12, border: 1, h: 'center', v: 'center', wrap: true },
+        pillInfo: { font: 15, fill: 13, border: 1, h: 'center', v: 'center', wrap: true },
+        pillMuted: { font: 16, fill: 14, border: 1, h: 'center', v: 'center', wrap: true },
+        varPosEven: { font: 14, fill: 6, border: 1, h: 'right', v: 'center', wrap: false },
+        varPosOdd: { font: 14, fill: 7, border: 1, h: 'right', v: 'center', wrap: false },
+        varNegEven: { font: 13, fill: 6, border: 1, h: 'right', v: 'center', wrap: false },
+        varNegOdd: { font: 13, fill: 7, border: 1, h: 'right', v: 'center', wrap: false },
+        varZeroEven: { font: 12, fill: 6, border: 1, h: 'right', v: 'center', wrap: false },
+        varZeroOdd: { font: 12, fill: 7, border: 1, h: 'right', v: 'center', wrap: false },
+        pbiHeaderNavy: { font: 4, fill: 19, border: 4, h: 'center', v: 'center', wrap: true },
+        pbiHeaderBlue: { font: 4, fill: 20, border: 4, h: 'center', v: 'center', wrap: true },
+        pbiRowEven: { font: 0, fill: 6, border: 1, h: 'left', v: 'center', wrap: true },
+        pbiRowOdd: { font: 0, fill: 21, border: 1, h: 'left', v: 'center', wrap: true },
+        pbiRowEvenRight: { font: 0, fill: 6, border: 1, h: 'right', v: 'center', wrap: false },
+        pbiRowOddRight: { font: 0, fill: 21, border: 1, h: 'right', v: 'center', wrap: false },
+        pbiRowEvenCenter: { font: 0, fill: 6, border: 1, h: 'center', v: 'center', wrap: false },
+        pbiRowOddCenter: { font: 0, fill: 21, border: 1, h: 'center', v: 'center', wrap: false },
+        pbiMatch: { font: 12, fill: 22, border: 1, h: 'center', v: 'center', wrap: false },
+        pbiExcess: { font: 14, fill: 23, border: 1, h: 'center', v: 'center', wrap: false },
+        pbiShort: { font: 13, fill: 11, border: 1, h: 'center', v: 'center', wrap: false },
+        pbiUncounted: { font: 16, fill: 14, border: 1, h: 'center', v: 'center', wrap: false },
+        pbiVarInfo: { font: 0, fill: 24, border: 1, h: 'left', v: 'center', wrap: true },
+        pbiVarInfoNum: { font: 0, fill: 24, border: 1, h: 'right', v: 'center', wrap: false },
+        pbiVarInfoCenter: { font: 0, fill: 24, border: 1, h: 'center', v: 'center', wrap: false },
+        pbiVarCount: { font: 0, fill: 26, border: 1, h: 'right', v: 'center', wrap: false },
+        pbiVarHighlight: { font: 0, fill: 25, border: 1, h: 'center', v: 'center', wrap: false },
+        pbiVarHighlightNum: { font: 0, fill: 25, border: 1, h: 'right', v: 'center', wrap: false }
+      };
+
+      const xfList = [{ font: 0, fill: 0, border: 0, numFmtId: 0, h: 'left', v: 'center', wrap: false }];
+      const xfCache = new Map([['default|general', 0]]);
+
+      function getXf(styleName = 'default', numFmtName = 'general') {
+        const sKey = baseStyles[styleName] ? styleName : 'default';
+        const nKey = numFmts[numFmtName] ? numFmtName : 'general';
+        const key = `${sKey}|${nKey}`;
+        if (xfCache.has(key)) return xfCache.get(key);
+        const idx = xfList.length;
+        xfList.push({ ...baseStyles[sKey], numFmtId: numFmts[nKey].id });
+        xfCache.set(key, idx);
+        return idx;
+      }
+
+      function toStylesXml() {
+        const customFmts = Object.values(numFmts).filter(n => n.id >= 164);
+        const numFmtsXml = `<numFmts count="${customFmts.length}">${customFmts.map(n => `<numFmt numFmtId="${n.id}" formatCode="${ooxmlXmlEsc(n.code)}"/>`).join('')}</numFmts>`;
+        const fontsXml = `<fonts count="${fonts.length}">${fonts.map(f => `<font>${f.bold ? '<b/>' : ''}${f.italic ? '<i/>' : ''}<sz val="${f.sz}"/><color rgb="${f.color}"/><name val="${f.name}"/><family val="2"/></font>`).join('')}</fonts>`;
+        const fillsXml = `<fills count="${fills.length}">${fills.map(fl => fl.rgb ? `<fill><patternFill patternType="solid"><fgColor rgb="${fl.rgb}"/><bgColor indexed="64"/></patternFill></fill>` : `<fill><patternFill patternType="${fl.type}"/></fill>`).join('')}</fills>`;
+        const sideXml = (tag, side) => side ? `<${tag} style="${side.style}"><color rgb="${side.rgb}"/></${tag}>` : `<${tag}/>`;
+        const bordersXml = `<borders count="${borders.length}">${borders.map(b => {
+          if (!b) return `<border><left/><right/><top/><bottom/><diagonal/></border>`;
+          const l = b.left || b.all, r = b.right || b.all, t = b.top || b.all, bt = b.bottom || b.all;
+          return `<border>${sideXml('left', l)}${sideXml('right', r)}${sideXml('top', t)}${sideXml('bottom', bt)}<diagonal/></border>`;
+        }).join('')}</borders>`;
+        const xfsXml = `<cellXfs count="${xfList.length}">${xfList.map(x => `<xf numFmtId="${x.numFmtId}" fontId="${x.font}" fillId="${x.fill}" borderId="${x.border}" xfId="0"${x.numFmtId ? ' applyNumberFormat="1"' : ''}${x.font ? ' applyFont="1"' : ''}${x.fill ? ' applyFill="1"' : ''}${x.border ? ' applyBorder="1"' : ''} applyAlignment="1"><alignment horizontal="${x.h}" vertical="${x.v}"${x.wrap ? ' wrapText="1"' : ''}/></xf>`).join('')}</cellXfs>`;
+        return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${numFmtsXml}${fontsXml}${fillsXml}${bordersXml}<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>${xfsXml}<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+      }
+
+      return { getXf, toStylesXml };
+    }
+
+    function buildOoxmlChartXml({ type = 'doughnut', title = '', categoriesRef = '', series = [], catVals = [] }) {
+      const palette = ['10B981', 'F59E0B', 'EF4444', '3B82F6', '94A3B8', '0EA5E9', '8B5CF6'];
+      const header = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><c:roundedCorners val="1"/><c:chart><c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="1150" b="1"><a:solidFill><a:srgbClr val="0F2744"/></a:solidFill></a:rPr><a:t>${ooxmlXmlEsc(title)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/><c:plotArea><c:layout/>`;
+      const strCacheXml = catVals.length > 0
+        ? `<c:strCache><c:ptCount val="${catVals.length}"/>${catVals.map((v, i) => `<c:pt idx="${i}"><c:v>${ooxmlXmlEsc(v)}</c:v></c:pt>`).join('')}</c:strCache>`
+        : '';
+
+      let plotXml = '';
+      if (type === 'doughnut' || type === 'pie') {
+        const s = series[0] || {};
+        const numCache = (s.vals || []).length > 0
+          ? `<c:numCache><c:formatCode>#,##0</c:formatCode><c:ptCount val="${s.vals.length}"/>${s.vals.map((v, i) => `<c:pt idx="${i}"><c:v>${Number(v) || 0}</c:v></c:pt>`).join('')}</c:numCache>`
+          : '';
+        const dPts = (s.colors || palette).slice(0, Math.max(1, catVals.length)).map((hex, i) =>
+          `<c:dPt><c:idx val="${i}"/><c:spPr><a:solidFill><a:srgbClr val="${hex}"/></a:solidFill><a:ln w="12700"><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></a:ln></c:spPr></c:dPt>`
+        ).join('');
+        const tag = type === 'doughnut' ? 'c:doughnutChart' : 'c:pieChart';
         plotXml = `<${tag}><c:varyColors val="1"/><c:ser><c:idx val="0"/><c:order val="0"/><c:tx><c:v>${ooxmlXmlEsc(s.name || 'Items')}</c:v></c:tx>${dPts}<c:cat><c:strRef><c:f>${ooxmlXmlEsc(categoriesRef)}</c:f>${strCacheXml}</c:strRef></c:cat><c:val><c:numRef><c:f>${ooxmlXmlEsc(s.ref)}</c:f>${numCache}</c:numRef></c:val></c:ser><c:dLbls><c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="1"/><c:showBubbleSize val="0"/></c:dLbls><c:firstSliceAng val="0"/>${type === 'doughnut' ? '<c:holeSize val="52"/>' : ''}</${tag}>`;
       } else {
         const sers = series.map((s, idx) => {
@@ -11345,6 +11617,9 @@
           design.hasDrawing = true;
           const drawFile = `/xl/drawings/drawing${drawingSeq}.xml`;
           const drawRelsFile = `/xl/drawings/_rels/drawing${drawingSeq}.xml.rels`;
+          const sheetRelsFile = `/xl/worksheets/_rels/sheet${sIdx + 1}.xml.rels`;
+          const anchors = [];
+          const rels = [];
           charts.forEach((ch, cIdx) => {
             chartSeq++;
             const chartFile = `/xl/charts/chart${chartSeq}.xml`;

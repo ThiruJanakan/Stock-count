@@ -647,7 +647,7 @@ describe('Lina Manufacturing · Enterprise Security & Integrity Test Suite', () 
     assert.strictEqual(mapCleared.get('ITM-REM-1').remarks, '');
   });
 
-  test('TST-20: Locked-Session Power BI Excel/Copy Report, Lock/Role Gating & 100% Highlighting', () => {
+  test('TST-20: Locked-Session Power BI Excel/Copy Report, Lock/Role Gating & 100% Highlighting', async () => {
     const fs = require('node:fs');
     const path = require('node:path');
     const vm = require('node:vm');
@@ -733,6 +733,55 @@ describe('Lina Manufacturing · Enterprise Security & Integrity Test Suite', () 
     assert.ok(pbi.fullTsv.includes('\t'), 'fullTsv must be tab-separated for Power BI paste');
     assert.ok(pbi.varianceTsv.includes('FY2027 Q2'), 'varianceTsv must contain FY Quarter for Power BI paste');
     assert.ok(pbi.varianceTsv.includes('25.00%'), 'varianceTsv must format Variance % cleanly');
+
+    // Full end-to-end XLSX workbook binary generation check (verifies all OOXML style/chart helpers exist)
+    const XLSX = require('../vendor/xlsx.full.min.js');
+    const expStart = html.indexOf('async function saveFileCrossPlatform');
+    const expEnd = html.indexOf('function openPowerBiExportModal');
+    assert.ok(expStart > 0 && expEnd > expStart, 'Full Excel export engine must exist');
+    const savedBins = [];
+    const expDb = { sessions: [closedSes], items: sampleItems, logs: [] };
+    const expSandbox = {
+      XLSX,
+      Uint8Array, ArrayBuffer, TextEncoder, TextDecoder,
+      Map, Set, Math, Date, Number, String, Array, Object, Intl, console,
+      setTimeout: () => {},
+      navigator: { userAgent: 'node' },
+      window: { AndroidStockStorage: null, matchMedia: () => ({ matches: false }), navigator: {} },
+      document: {
+        getElementById: () => null,
+        createElement: () => ({ href: '', download: '', rel: '', style: {}, click: () => {} }),
+        body: { appendChild: () => {}, removeChild: () => {} }
+      },
+      Blob: class FakeBlob { constructor(parts) { this.bytes = parts[0]; } },
+      URL: {
+        createObjectURL: (blob) => { savedBins.push(blob.bytes); return 'blob:ok'; },
+        revokeObjectURL: () => {}
+      },
+      currentUser: { id: 'u1', username: 'Chinthaka', full_name: 'Chinthaka', role: 'ADMIN' },
+      activeSession: closedSes,
+      appDb: expDb,
+      loadDatabase: () => expDb,
+      isExecutive: (u) => Boolean(u && (u.role === 'EXECUTIVE' || u.role === 'SUPERVISOR')),
+      isSessionLocked: (s) => Boolean(s && (s.status === 'CLOSED' || s.status === 'LOCKED')),
+      isItemCounted: (item) => Boolean(item && (item.is_verified || item.last_counted_at || item.last_counted_by || Number(item.total_counted_qty) > 0 || item.is_unlisted)),
+      escapeCsvFormula: (v) => String(v ?? ''),
+      getSessionProgressStatsMap: () => new Map([['ses-2', { total: 2, counted: 2, progress: 100 }]]),
+      showToast: (msg, type) => { if (type === 'error') throw new Error('Excel toast error: ' + msg); },
+      playBeep: () => {},
+      logAuditEvent: () => {}
+    };
+    vm.runInNewContext(html.slice(expStart, expEnd), expSandbox);
+    await expSandbox.exportSessionAuditExcel('ses-2');
+    await expSandbox.downloadLockedSessionPowerBiExcel('ses-2');
+    assert.strictEqual(savedBins.length, 2, 'Both 6-sheet Excel report and 2-sheet Power BI Excel must build valid XLSX files');
+    const wb6 = XLSX.read(savedBins[0], { type: 'array' });
+    const wb2 = XLSX.read(savedBins[1], { type: 'array' });
+    assert.deepStrictEqual(wb6.SheetNames, [
+      'Executive Summary', 'Zone Performance', 'Complete Master Audit',
+      'Discrepancies & Variances', 'Batch & Expiry Watch', 'Operator Scan Logs'
+    ]);
+    assert.deepStrictEqual(wb2.SheetNames, ['full details', 'Varience']);
   });
 
   test('TST-21: Counter Edit & Delete Permissions for Unlisted Items Only', async () => {

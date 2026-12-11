@@ -11617,6 +11617,9 @@
           design.hasDrawing = true;
           const drawFile = `/xl/drawings/drawing${drawingSeq}.xml`;
           const drawRelsFile = `/xl/drawings/_rels/drawing${drawingSeq}.xml.rels`;
+          const sheetRelsFile = `/xl/worksheets/_rels/sheet${sIdx + 1}.xml.rels`;
+          const anchors = [];
+          const rels = [];
           charts.forEach((ch, cIdx) => {
             chartSeq++;
             const chartFile = `/xl/charts/chart${chartSeq}.xml`;
