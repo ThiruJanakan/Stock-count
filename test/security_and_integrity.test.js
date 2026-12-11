@@ -701,10 +701,10 @@ describe('Lina Manufacturing · Enterprise Security & Integrity Test Suite', () 
         last_counted_by: 'Pawan', last_counted_at: '2026-08-15T08:15:00.000Z', remarks: 'Sealed drum'
       },
       {
-        id: 'i2', session_id: 'ses-2', sku: 'RM-002', item_name: 'Surplus Foil',
-        zone_location: 'Warehouse B', batch_no: 'B2', uom: 'Each', expiry_date: '',
-        system_qty: 10, total_counted_qty: 12, is_verified: true,
-        last_counted_by: 'Indhunil', last_counted_at: '2026-08-15T09:45:00.000Z', remarks: '2 extra packs found'
+        id: 'i2', session_id: 'ses-2', sku: 'PM/MDI/002', item_name: 'Surplus Foil',
+        zone_location: 'MDI', batch_no: 'B2', uom: 'Each', expiry_date: '',
+        system_qty: 100, total_counted_qty: 75, is_verified: true,
+        last_counted_by: 'Indhunil', last_counted_at: '2026-08-15T09:45:00.000Z', remarks: '25 boxes short'
       }
     ];
 
@@ -713,17 +713,26 @@ describe('Lina Manufacturing · Enterprise Security & Integrity Test Suite', () 
     assert.strictEqual(pbi.fullHeaders[0], 'Item Code');
     assert.strictEqual(pbi.fullHeaders[11], 'Remark');
     assert.strictEqual(pbi.fullRows.length, 2);
-    assert.strictEqual(pbi.fullRows[0][10], 'Match');
-    assert.strictEqual(pbi.fullRows[1][10], 'Excess');
+    assert.strictEqual(pbi.fullRows[0][10], 'Shortage');
+    assert.strictEqual(pbi.fullRows[1][10], 'Match');
 
-    assert.strictEqual(pbi.varianceHeaders.length, 16);
-    assert.strictEqual(pbi.varianceHeaders[5], 'System Qty (SAP)');
-    assert.strictEqual(pbi.varianceHeaders[13], 'FY Quarter');
+    assert.strictEqual(pbi.varianceHeaders.length, 19);
+    assert.strictEqual(pbi.varianceHeaders[0], 'Entity');
+    assert.strictEqual(pbi.varianceHeaders[1], 'Warehouse');
+    assert.strictEqual(pbi.varianceHeaders[6], 'Category');
+    assert.strictEqual(pbi.varianceHeaders[8], 'System Qty (SAP)');
+    assert.strictEqual(pbi.varianceHeaders[16], 'FY Quarter');
     assert.strictEqual(pbi.varianceRows.length, 1); // Only discrepant item included in Varience
-    assert.strictEqual(pbi.varianceRows[0][13], 'FY2027 Q2');
-    assert.strictEqual(pbi.varianceRows[0][15], '2 extra packs found');
+    assert.strictEqual(pbi.varianceRows[0][0], 'LM');
+    assert.strictEqual(pbi.varianceRows[0][1], 'Lina');
+    assert.strictEqual(pbi.varianceRows[0][6], 'PM');
+    assert.strictEqual(pbi.varianceRows[0][10], -25);
+    assert.strictEqual(pbi.varianceRows[0][11], 0.25); // Positive abs % matching Variance % format
+    assert.strictEqual(pbi.varianceRows[0][16], 'FY2027 Q2');
+    assert.strictEqual(pbi.varianceRows[0][18], '25 boxes short');
     assert.ok(pbi.fullTsv.includes('\t'), 'fullTsv must be tab-separated for Power BI paste');
     assert.ok(pbi.varianceTsv.includes('FY2027 Q2'), 'varianceTsv must contain FY Quarter for Power BI paste');
+    assert.ok(pbi.varianceTsv.includes('25.00%'), 'varianceTsv must format Variance % cleanly');
   });
 
 });

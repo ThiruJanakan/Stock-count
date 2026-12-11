@@ -12326,6 +12326,18 @@
       return Number.isInteger(n) ? 'num' : 'dec2';
     }
 
+    function derivePowerBiItemCategory(item, locDisp = '') {
+      if (item && item.category && String(item.category).trim()) return String(item.category).trim();
+      const sku = String((item && item.sku) || '').toUpperCase().trim();
+      const loc = String(locDisp || '').toLowerCase();
+      if (sku.startsWith('CN/') || loc.includes('consum')) return 'CON';
+      if (sku.startsWith('RM/') || /\braw\b|\brm\b/.test(loc)) return 'RM';
+      if (sku.startsWith('PM/') || loc.includes('pack') || /\bpm\b/.test(loc)) return 'PM';
+      if (sku.startsWith('FG/') || loc.includes('finish') || /\bfg\b/.test(loc)) return 'FG';
+      if (sku.startsWith('SP/') || sku.startsWith('EQ/') || sku.startsWith('CS/') || loc.includes('engin')) return 'Engineering';
+      return locDisp ? String(locDisp).trim() : 'General';
+    }
+
     function buildLockedSessionPowerBiData(session, allItems = [], allLogs = []) {
       const sItems = (Array.isArray(allItems) ? allItems : [])
         .filter(i => i.session_id === session.id)
@@ -12360,10 +12372,9 @@
       const fullTsvRows = [fullHeaders.join('\t')];
 
       const varianceHeaders = [
-        'Item Code', 'Item Name', 'Location', 'Batch', 'UoM',
-        'System Qty (SAP)', 'Physical Count Qty', 'Variance Qty', 'Variance %',
-        'Counted By', 'Count Type', 'Month', 'Year', 'FY Quarter',
-        'Variance Cleared?', 'Remarks'
+        'Entity', 'Warehouse', 'Zone / Location', 'Item Code', 'Batch No', 'Item Description',
+        'Category', 'UoM', 'System Qty (SAP)', 'Physical Count Qty', 'Variance Qty', 'Variance %',
+        'Counted By', 'Count Type', 'Month', 'Year', 'FY Quarter', 'Variance Cleared?', 'Remarks'
       ];
       const varianceRows = [];
       const varianceTsvRows = [varianceHeaders.join('\t')];
@@ -12431,15 +12442,21 @@
 
         const hasVariance = item.is_unlisted || ((isVer || sys > 0) && variance !== 0);
         if (hasVariance) {
+          const varPctAbs = (!isVer && !item.is_unlisted)
+            ? (sys > 0 ? 1 : 0)
+            : (sys > 0 ? Math.abs(variance) / sys : (count > 0 ? 1 : 0));
           varianceCandidates.push({
             item,
+            entityDisp: (item.entity && String(item.entity).trim()) || (session.entity && String(session.entity).trim()) || 'LM',
+            warehouseDisp: (item.warehouse && String(item.warehouse).trim()) || (session.warehouse && String(session.warehouse).trim()) || 'Lina',
             locDisp,
             batchDisp,
+            categoryDisp: derivePowerBiItemCategory(item, locDisp),
             uomDisp,
             sys,
             count,
             variance,
-            pctRatio,
+            varPctAbs,
             countedBy,
             rawTs,
             remarkDisp
@@ -12451,19 +12468,22 @@
         .sort((a, b) => Math.abs(b.variance) - Math.abs(a.variance))
         .forEach(c => {
           const period = getFiscalQuarterLabel(c.rawTs, session.closed_at || session.created_at);
-          const countType = c.item.is_unlisted ? 'Unlisted' : 'Planned';
+          const countType = (c.item.count_type && String(c.item.count_type).trim()) || 'Planned';
           const clearedLabel = c.item.variance_cleared ? 'Yes' : 'No';
 
           varianceRows.push([
-            escapeCsvFormula(c.item.sku || ''),
-            escapeCsvFormula(c.item.item_name || ''),
+            escapeCsvFormula(c.entityDisp),
+            escapeCsvFormula(c.warehouseDisp),
             escapeCsvFormula(c.locDisp),
+            escapeCsvFormula(c.item.sku || ''),
             escapeCsvFormula(c.batchDisp),
+            escapeCsvFormula(c.item.item_name || ''),
+            escapeCsvFormula(c.categoryDisp),
             escapeCsvFormula(c.uomDisp || 'Each'),
             c.sys,
             c.count,
             c.variance,
-            c.pctRatio,
+            c.varPctAbs,
             escapeCsvFormula(c.countedBy || '—'),
             countType,
             period.month,
@@ -12474,15 +12494,18 @@
           ]);
 
           varianceTsvRows.push([
-            sanitizeTsvCell(c.item.sku || ''),
-            sanitizeTsvCell(c.item.item_name || ''),
+            sanitizeTsvCell(c.entityDisp),
+            sanitizeTsvCell(c.warehouseDisp),
             sanitizeTsvCell(c.locDisp),
+            sanitizeTsvCell(c.item.sku || ''),
             sanitizeTsvCell(c.batchDisp),
+            sanitizeTsvCell(c.item.item_name || ''),
+            sanitizeTsvCell(c.categoryDisp),
             sanitizeTsvCell(c.uomDisp || 'Each'),
             c.sys,
             c.count,
             c.variance,
-            `${(c.pctRatio * 100).toFixed(2)}%`,
+            `${(c.varPctAbs * 100).toFixed(2)}%`,
             sanitizeTsvCell(c.countedBy || '—'),
             countType,
             period.month,
@@ -12563,33 +12586,33 @@
       wsFull['!rowHeights'] = fullRh;
       wsFull['!design'] = { tabColor: 'FF1F3864', freezeRow: 1, showGridLines: true };
 
-      // Sheet 2: Varience (Power BI compatible table + color fills)
+      // Sheet 2: Varience (Power BI compatible 19-column table + exact highlight fills)
       const varAoa = [data.varianceHeaders, ...data.varianceRows];
       const wsVar = XLSX.utils.aoa_to_sheet(varAoa);
       wsVar['!cols'] = [
-        { wch: 20 }, { wch: 38 }, { wch: 24 }, { wch: 20 }, { wch: 9 },
-        { wch: 16 }, { wch: 18 }, { wch: 14 }, { wch: 13 }, { wch: 20 },
-        { wch: 13 }, { wch: 13 }, { wch: 9 }, { wch: 13 }, { wch: 17 }, { wch: 30 }
+        { wch: 8 }, { wch: 12 }, { wch: 20 }, { wch: 22 }, { wch: 22 }, { wch: 40 },
+        { wch: 13 }, { wch: 9 }, { wch: 16 }, { wch: 18 }, { wch: 14 }, { wch: 13 },
+        { wch: 18 }, { wch: 12 }, { wch: 13 }, { wch: 9 }, { wch: 13 }, { wch: 17 }, { wch: 30 }
       ];
-      wsVar['!autofilter'] = { ref: `A1:P${Math.max(1, varAoa.length)}` };
+      wsVar['!autofilter'] = { ref: `A1:S${Math.max(1, varAoa.length)}` };
       const varRh = { 0: 26 };
-      for (let c = 0; c < 16; c++) setWsCellStyle(wsVar, 0, c, 'pbiHeaderBlue');
+      for (let c = 0; c < 19; c++) setWsCellStyle(wsVar, 0, c, 'pbiHeaderBlue');
 
       for (let r = 1; r < varAoa.length; r++) {
         varRh[r] = 20;
         const row = varAoa[r];
-        for (let c = 0; c < 16; c++) {
-          if (c === 5) {
+        for (let c = 0; c < 19; c++) {
+          if (c === 8) {
             setWsCellStyle(wsVar, r, c, 'pbiVarInfoNum', getPowerBiNumFmt(row[c]));
-          } else if (c === 6) {
+          } else if (c === 9) {
             setWsCellStyle(wsVar, r, c, 'pbiVarCount', getPowerBiNumFmt(row[c]));
-          } else if (c === 7) {
+          } else if (c === 10) {
             setWsCellStyle(wsVar, r, c, 'pbiVarHighlightNum', getPowerBiNumFmt(row[c]));
-          } else if (c === 8) {
+          } else if (c === 11) {
             setWsCellStyle(wsVar, r, c, 'pbiVarHighlightNum', 'pct2');
-          } else if (c === 11 || c === 12 || c === 13) {
+          } else if (c === 14 || c === 15 || c === 16) {
             setWsCellStyle(wsVar, r, c, 'pbiVarHighlight');
-          } else if (c === 4 || c === 10 || c === 14) {
+          } else if (c === 0 || c === 1 || c === 6 || c === 7 || c === 13 || c === 17) {
             setWsCellStyle(wsVar, r, c, 'pbiVarInfoCenter');
           } else {
             setWsCellStyle(wsVar, r, c, 'pbiVarInfo');
