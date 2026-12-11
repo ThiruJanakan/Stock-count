@@ -53,6 +53,7 @@ const {
   verifySessionVisibilityPermission,
   verifyUserManagementAccess,
   verifyCountSubmission,
+  verifyItemMutationPermission,
   logSecurityEvent,
   getSecurityHeaders,
   buildItemRemarkAuditRow,
@@ -275,6 +276,22 @@ async function dbGetSessionById(sessionId) {
   if (sqliteDb) {
     try {
       return sqliteDb.prepare("SELECT * FROM count_sessions WHERE id = ?").get(sessionId);
+    } catch (_) {}
+  }
+  return null;
+}
+
+async function dbGetItemById(itemId) {
+  if (!itemId) return null;
+  if (SUPABASE_HOST && SUPABASE_SECRET_KEY) {
+    const sbRes = await supabaseRequest(`stock_items?id=eq.${encodeURIComponent(itemId)}&select=*`);
+    if (sbRes && sbRes.status === 200 && Array.isArray(sbRes.data) && sbRes.data.length > 0) {
+      return sbRes.data[0];
+    }
+  }
+  if (sqliteDb) {
+    try {
+      return sqliteDb.prepare("SELECT * FROM stock_items WHERE id = ?").get(itemId);
     } catch (_) {}
   }
   return null;
@@ -515,7 +532,7 @@ async function dbInsertCountRecord(authUser, sku, countedQty, batchNo, location,
   if (!activeSesId) activeSesId = 'ses-default';
 
   if (isUnlisted) {
-    const newItemId = 'item-unlisted-' + Date.now();
+    const newItemId = (itemId && /^item-/.test(itemId)) ? itemId : ('item-unlisted-' + Date.now());
     const newItem = {
       id: newItemId,
       session_id: activeSesId,
@@ -1398,6 +1415,194 @@ const server = http.createServer(async (req, res) => {
       } catch (err) {
         logSecurityEvent('API_ERROR', err.message, req);
         return sendJson(500, { error: 'Failed to record count: ' + err.message });
+      }
+    }
+
+    // ------------------------------------------------------------------------
+    // API: Edit / Update Stock Item Details (Counters allowed ONLY on Unlisted Items)
+    // ------------------------------------------------------------------------
+    if ((reqUrl === '/api/stock/item' || reqUrl.startsWith('/api/stock/item/')) && (reqMethod === 'PATCH' || reqMethod === 'PUT')) {
+      const authUser = getAuthenticatedUser(req);
+      if (!authUser) return sendJson(401, { error: 'Unauthorized: Authentication required' });
+
+      try {
+        const body = await parseJsonBody(req);
+        if (deepScanPayload(body)) {
+          return sendJson(400, { error: 'Malicious payload rejected by security filter' });
+        }
+
+        const rawSeg = reqUrl.startsWith('/api/stock/item/') ? (reqUrl.split('/api/stock/item/')[1] || '').split('?')[0].trim() : '';
+        let rawItemId = rawSeg || String(body.id || body.item_id || '').trim();
+        try { rawItemId = decodeURIComponent(rawItemId); } catch (_) { }
+        const idCheck = validateIdentifier(rawItemId, 1, 96, 'Item ID');
+        if (!idCheck.valid) return sendJson(400, { error: idCheck.error });
+        const itemId = idCheck.value;
+
+        const targetItem = await dbGetItemById(itemId);
+        if (!targetItem) return sendJson(404, { error: 'Item not found' });
+
+        const targetSession = targetItem.session_id ? await dbGetSessionById(targetItem.session_id) : null;
+        const perm = verifyItemMutationPermission(authUser, targetItem, targetSession, 'EDIT');
+        if (!perm.allowed) {
+          logSecurityEvent('ITEM_EDIT_FORBIDDEN', `${authUser.username} (${authUser.role}) denied edit on item ${itemId}`, req);
+          return sendJson(perm.statusCode, { error: perm.error });
+        }
+
+        const now = new Date().toISOString();
+        const updateFields = { updated_at: now };
+
+        if (body.sku !== undefined) {
+          const skuCheck = validateAndSanitizeInput('SKU', body.sku, { required: true });
+          if (!skuCheck.valid) return sendJson(400, { error: skuCheck.error });
+          updateFields.sku = skuCheck.value;
+        }
+        if (body.item_name !== undefined) {
+          if (checkMaliciousInput(String(body.item_name))) return sendJson(400, { error: 'Invalid characters in item name' });
+          const cleanName = sanitizeString(body.item_name, 128);
+          if (!cleanName) return sendJson(400, { error: 'Item Name is required' });
+          updateFields.item_name = cleanName;
+        }
+        if (body.barcode !== undefined) {
+          if (checkMaliciousInput(String(body.barcode))) return sendJson(400, { error: 'Invalid characters in barcode' });
+          updateFields.barcode = sanitizeString(body.barcode, 64);
+        }
+        if (body.batch_no !== undefined) {
+          if (checkMaliciousInput(String(body.batch_no))) return sendJson(400, { error: 'Invalid characters in batch number' });
+          updateFields.batch_no = sanitizeString(body.batch_no, 64);
+        }
+        if (body.zone_location !== undefined || body.location !== undefined) {
+          const locVal = body.zone_location !== undefined ? body.zone_location : body.location;
+          const locCheck = validateAndSanitizeInput('LOCATION', locVal || '');
+          if (!locCheck.valid) return sendJson(400, { error: locCheck.error });
+          updateFields.zone_location = locCheck.value || 'General';
+        }
+        if (body.uom !== undefined) {
+          if (checkMaliciousInput(String(body.uom))) return sendJson(400, { error: 'Invalid characters in UOM' });
+          updateFields.uom = sanitizeString(body.uom || 'PCS', 16).toUpperCase();
+        }
+
+        let nextSysQty = Number(targetItem.system_qty || 0);
+        if (body.system_qty !== undefined && authUser.role === 'ADMIN') {
+          const sysCheck = validatePositiveNumber(body.system_qty, 10000000, true);
+          if (!sysCheck.valid) return sendJson(400, { error: sysCheck.error });
+          nextSysQty = sysCheck.value;
+          updateFields.system_qty = nextSysQty;
+        }
+
+        let nextCountedQty = Number(targetItem.total_counted_qty || 0);
+        const hasCountedUpdate = body.total_counted_qty !== undefined || body.counted_qty !== undefined;
+        if (hasCountedUpdate) {
+          const rawCountVal = body.total_counted_qty !== undefined ? body.total_counted_qty : body.counted_qty;
+          const qtyCheck = validatePositiveNumber(rawCountVal, 10000000, true);
+          if (!qtyCheck.valid) return sendJson(400, { error: qtyCheck.error });
+          nextCountedQty = qtyCheck.value;
+          updateFields.total_counted_qty = nextCountedQty;
+        }
+        updateFields.variance_qty = Number((nextCountedQty - nextSysQty).toFixed(4));
+
+        const hasRemField = body.remarks !== undefined || body.notes !== undefined;
+        let remarkRow = null;
+        let cleanRemarks;
+        if (hasRemField) {
+          const rawRem = String(body.remarks !== undefined ? body.remarks : (body.notes !== undefined ? body.notes : '')).trim();
+          const remCheck = validateAndSanitizeInput('NOTES', rawRem);
+          if (!remCheck.valid) return sendJson(400, { error: remCheck.error });
+          cleanRemarks = sanitizeFormulaInjection(remCheck.value);
+          remarkRow = buildItemRemarkAuditRow(authUser, { ...targetItem, ...updateFields }, targetItem.session_id, cleanRemarks, now);
+        }
+
+        if (SUPABASE_HOST && SUPABASE_SECRET_KEY) {
+          const [patchRes, remRes] = await Promise.all([
+            supabaseRequest(`stock_items?id=eq.${encodeURIComponent(itemId)}`, 'PATCH', updateFields),
+            remarkRow ? supabaseRequest('audit_trails', 'POST', remarkRow) : Promise.resolve({ status: 200 })
+          ]);
+          if (!patchRes || patchRes.status < 200 || patchRes.status >= 300) {
+            return sendJson(502, { error: 'Cloud database failed to update item.' });
+          }
+          if (remarkRow && (!remRes || remRes.status < 200 || remRes.status >= 300)) {
+            return sendJson(502, { error: 'Cloud database failed to save item remark.' });
+          }
+        }
+
+        if (sqliteDb) {
+          const sqliteFields = { ...updateFields };
+          if (hasRemField) sqliteFields.remarks = cleanRemarks;
+          const sets = Object.keys(sqliteFields).map(k => `${k} = @${k}`).join(', ');
+          sqliteDb.prepare(`UPDATE stock_items SET ${sets} WHERE id = @id`).run({ ...sqliteFields, id: itemId });
+          if (remarkRow) {
+            try {
+              sqliteDb.prepare(`
+                INSERT INTO audit_trails (id, timestamp, user_id, username, role, action, category, details, target, prev_hash, event_hash)
+                VALUES (@id, @timestamp, @user_id, @username, @role, @action, @category, @details, @target, @prev_hash, @event_hash)
+              `).run(remarkRow);
+            } catch (_) { }
+          }
+        }
+
+        activeItemHolds.delete(itemId);
+        const updatedItem = {
+          ...targetItem,
+          ...updateFields,
+          is_verified: true,
+          ...(hasRemField ? { remarks: cleanRemarks, notes: cleanRemarks, remark_by: authUser.full_name || authUser.username, remark_at: now } : {})
+        };
+        dbLogAuditEvent(authUser, targetItem.is_unlisted ? 'UNLISTED_ITEM_UPDATED' : 'ITEM_UPDATED', `Updated item ${updatedItem.sku} (${itemId})`, itemId, 'INVENTORY');
+        return sendJson(200, { success: true, item: updatedItem });
+      } catch (err) {
+        logSecurityEvent('API_ERROR', err.message, req);
+        return sendJson(500, { error: err.message });
+      }
+    }
+
+    // ------------------------------------------------------------------------
+    // API: Delete Stock Item (Counters allowed ONLY on Unlisted Items)
+    // ------------------------------------------------------------------------
+    if ((reqUrl === '/api/stock/item' || reqUrl.startsWith('/api/stock/item/')) && reqMethod === 'DELETE') {
+      const authUser = getAuthenticatedUser(req);
+      if (!authUser) return sendJson(401, { error: 'Unauthorized: Authentication required' });
+
+      try {
+        const rawSeg = reqUrl.startsWith('/api/stock/item/') ? (reqUrl.split('/api/stock/item/')[1] || '').split('?')[0].trim() : '';
+        const parsedUrl = new URL(req.url, 'http://localhost');
+        const qId = parsedUrl.searchParams.get('id') || '';
+        let body = {};
+        try { body = await parseBody(req); } catch (_) { }
+        let rawItemId = rawSeg || qId || String(body.id || body.item_id || '').trim();
+        try { rawItemId = decodeURIComponent(rawItemId); } catch (_) { }
+        const idCheck = validateIdentifier(rawItemId, 1, 96, 'Item ID');
+        if (!idCheck.valid) return sendJson(400, { error: idCheck.error });
+        const itemId = idCheck.value;
+
+        const targetItem = await dbGetItemById(itemId);
+        if (!targetItem) return sendJson(404, { error: 'Item not found' });
+
+        const targetSession = targetItem.session_id ? await dbGetSessionById(targetItem.session_id) : null;
+        const perm = verifyItemMutationPermission(authUser, targetItem, targetSession, 'DELETE');
+        if (!perm.allowed) {
+          logSecurityEvent('ITEM_DELETE_FORBIDDEN', `${authUser.username} (${authUser.role}) denied delete on item ${itemId}`, req);
+          return sendJson(perm.statusCode, { error: perm.error });
+        }
+
+        if (SUPABASE_HOST && SUPABASE_SECRET_KEY) {
+          await supabaseRequest(`count_logs?item_id=eq.${encodeURIComponent(itemId)}`, 'DELETE');
+          const delRes = await supabaseRequest(`stock_items?id=eq.${encodeURIComponent(itemId)}`, 'DELETE');
+          if (!delRes || delRes.status < 200 || delRes.status >= 300) {
+            return sendJson(502, { error: 'Cloud database failed to delete item. Please try again.' });
+          }
+        }
+        if (sqliteDb) {
+          try {
+            sqliteDb.prepare("DELETE FROM count_logs WHERE item_id = ?").run(itemId);
+            sqliteDb.prepare("DELETE FROM stock_items WHERE id = ?").run(itemId);
+          } catch (_) { }
+        }
+
+        activeItemHolds.delete(itemId);
+        dbLogAuditEvent(authUser, targetItem.is_unlisted ? 'UNLISTED_ITEM_DELETED' : 'ITEM_DELETED', `Deleted item ${targetItem.sku} (${itemId})`, itemId, 'INVENTORY');
+        return sendJson(200, { success: true, itemId });
+      } catch (err) {
+        logSecurityEvent('API_ERROR', err.message, req);
+        return sendJson(500, { error: err.message });
       }
     }
 

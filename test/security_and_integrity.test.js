@@ -29,7 +29,7 @@ try {
   console.warn('Server already started or loading error:', e.message);
 }
 
-const { resetAllRateLimits, buildItemRemarkAuditRow, extractRemarksMapFromAuditRows } = require('../lib/security');
+const { resetAllRateLimits, buildItemRemarkAuditRow, extractRemarksMapFromAuditRows, verifyItemMutationPermission } = require('../lib/security');
 
 const SERVER_BASE = 'http://localhost:5173';
 
@@ -733,6 +733,75 @@ describe('Lina Manufacturing · Enterprise Security & Integrity Test Suite', () 
     assert.ok(pbi.fullTsv.includes('\t'), 'fullTsv must be tab-separated for Power BI paste');
     assert.ok(pbi.varianceTsv.includes('FY2027 Q2'), 'varianceTsv must contain FY Quarter for Power BI paste');
     assert.ok(pbi.varianceTsv.includes('25.00%'), 'varianceTsv must format Variance % cleanly');
+  });
+
+  test('TST-21: Counter Edit & Delete Permissions for Unlisted Items Only', async () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+
+    // UI & Offline Tombstone Integration
+    assert.match(html, /id="scannedUnlistedActions"/);
+    assert.match(html, /id="deleteEditUnlistedBtn"/);
+    assert.match(html, /id="editItemSku"/);
+    assert.match(html, /function canUserEditRecordDetails\(/);
+    assert.match(html, /function canUserDeleteItem\(/);
+    assert.match(html, /function deleteUnlistedItem\(/);
+    assert.match(html, /PENDING_ITEM_DELETES_KEY/);
+    assert.match(html, /DELETED_ITEM_TOMBSTONE_KEY/);
+    assert.match(html, /function syncItemPatchToCloud\(/);
+    assert.match(html, /function syncItemDeleteToCloud\(/);
+
+    const activeSes = { id: 'ses-a', session_code: 'SES-A', status: 'ACTIVE' };
+    const closedSes = { id: 'ses-c', session_code: 'SES-C', status: 'CLOSED' };
+    const masterItem = { id: 'itm-m1', session_id: 'ses-a', sku: 'RM-1', is_unlisted: false };
+    const unlistedItem = { id: 'itm-u1', session_id: 'ses-a', sku: 'UNL-1', is_unlisted: true };
+
+    const counterUser = { id: 'u-cnt', username: 'Navod', role: 'COUNTER' };
+    const execUser = { id: 'u-exe', username: 'Ayeshika', role: 'EXECUTIVE' };
+    const adminUser = { id: 'u-adm', username: 'Chinthaka', role: 'ADMIN' };
+
+    // Unauthenticated rejected
+    assert.strictEqual(verifyItemMutationPermission(null, unlistedItem, activeSes, 'DELETE').statusCode, 401);
+
+    // Counters ALLOWED on active unlisted items (edit & delete)
+    assert.strictEqual(verifyItemMutationPermission(counterUser, unlistedItem, activeSes, 'EDIT').allowed, true);
+    assert.strictEqual(verifyItemMutationPermission(counterUser, unlistedItem, activeSes, 'DELETE').allowed, true);
+
+    // Counters FORBIDDEN on master sheet items
+    const cntEditMaster = verifyItemMutationPermission(counterUser, masterItem, activeSes, 'EDIT');
+    const cntDelMaster = verifyItemMutationPermission(counterUser, masterItem, activeSes, 'DELETE');
+    assert.strictEqual(cntEditMaster.allowed, false);
+    assert.strictEqual(cntEditMaster.statusCode, 403);
+    assert.strictEqual(cntDelMaster.allowed, false);
+    assert.strictEqual(cntDelMaster.statusCode, 403);
+
+    // Locked / Closed session blocks ALL edits & deletes
+    assert.strictEqual(verifyItemMutationPermission(counterUser, unlistedItem, closedSes, 'EDIT').allowed, false);
+    assert.strictEqual(verifyItemMutationPermission(counterUser, unlistedItem, closedSes, 'DELETE').allowed, false);
+    assert.strictEqual(verifyItemMutationPermission(adminUser, unlistedItem, closedSes, 'DELETE').allowed, false);
+
+    // Executives & Admins allowed on active items
+    assert.strictEqual(verifyItemMutationPermission(execUser, unlistedItem, activeSes, 'EDIT').allowed, true);
+    assert.strictEqual(verifyItemMutationPermission(adminUser, masterItem, activeSes, 'DELETE').allowed, true);
+
+    // Live HTTP endpoint auth & validation checks (unauthenticated + non-existent item safe 404)
+    const unauthDel = await httpRequest('/api/stock/item/item-unlisted-missing', { method: 'DELETE' });
+    assert.strictEqual(unauthDel.statusCode, 401);
+
+    const counterLogin = await httpRequest('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' }
+    }, { username: 'Navod', password: 'NavodS00' });
+    assert.strictEqual(counterLogin.statusCode, 200);
+    const missingPatch = await httpRequest('/api/stock/item/item-unlisted-nonexistent-999', {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${counterLogin.json.token}`
+      }
+    }, { sku: 'TEST-SKU' });
+    assert.strictEqual(missingPatch.statusCode, 404);
   });
 
 });

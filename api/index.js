@@ -64,6 +64,7 @@ const {
   verifySessionVisibilityPermission,
   verifyUserManagementAccess,
   verifyCountSubmission,
+  verifyItemMutationPermission,
   logSecurityEvent,
   getSecurityHeaders,
   buildItemRemarkAuditRow,
@@ -1441,6 +1442,190 @@ module.exports = async function handler(req, res) {
     if (body.item_id) activeItemHolds.delete(body.item_id);
 
     return sendJson(200, { success: true, item });
+  }
+
+  // --------------------------------------------------------------------------
+  // API Route: Edit / Update Stock Item Details (Counters allowed ONLY on Unlisted Items)
+  // --------------------------------------------------------------------------
+  if ((reqUrl.endsWith('/api/stock/item') || reqUrl.includes('/api/stock/item/')) && (reqMethod === 'PATCH' || reqMethod === 'PUT')) {
+    const authUser = getAuthenticatedUser(req);
+    if (!authUser) {
+      return sendJson(401, { error: 'Unauthorized: Authentication required' });
+    }
+
+    const body = await parseBody(req);
+    if (deepScanPayload(body)) {
+      return sendJson(400, { error: 'Malicious payload rejected by security firewall' });
+    }
+
+    const rawSeg = reqUrl.includes('/api/stock/item/') ? (reqUrl.split('/api/stock/item/')[1] || '').split('?')[0].trim() : '';
+    let rawItemId = rawSeg || String(body.id || body.item_id || '').trim();
+    try { rawItemId = decodeURIComponent(rawItemId); } catch (_) { }
+    const idCheck = validateIdentifier(rawItemId, 1, 96, 'Item ID');
+    if (!idCheck.valid) return sendJson(400, { error: idCheck.error });
+    const itemId = idCheck.value;
+
+    const sbItemRes = await supabaseRequest(`stock_items?id=eq.${encodeURIComponent(itemId)}&select=*`);
+    const targetItem = (sbItemRes && sbItemRes.status === 200 && Array.isArray(sbItemRes.data) && sbItemRes.data.length > 0)
+      ? sbItemRes.data[0] : null;
+    if (!targetItem) {
+      return sendJson(404, { error: 'Item not found in cloud database' });
+    }
+
+    let targetSession = null;
+    if (targetItem.session_id) {
+      const sesRes = await supabaseRequest(`count_sessions?id=eq.${encodeURIComponent(targetItem.session_id)}&select=*`);
+      if (sesRes && sesRes.status === 200 && Array.isArray(sesRes.data) && sesRes.data.length > 0) {
+        targetSession = sesRes.data[0];
+      }
+    }
+
+    const perm = verifyItemMutationPermission(authUser, targetItem, targetSession, 'EDIT');
+    if (!perm.allowed) {
+      logSecurityEvent('ITEM_EDIT_FORBIDDEN', `${authUser.username} (${authUser.role}) denied edit on item ${itemId}`, req);
+      return sendJson(perm.statusCode, { error: perm.error });
+    }
+
+    const now = new Date().toISOString();
+    const updateFields = { updated_at: now };
+
+    if (body.sku !== undefined) {
+      const skuCheck = validateAndSanitizeInput('SKU', body.sku, { required: true });
+      if (!skuCheck.valid) return sendJson(400, { error: skuCheck.error });
+      updateFields.sku = skuCheck.value;
+    }
+    if (body.item_name !== undefined) {
+      if (checkMaliciousInput(String(body.item_name))) return sendJson(400, { error: 'Invalid characters in item name' });
+      const cleanName = sanitizeString(body.item_name, 128);
+      if (!cleanName) return sendJson(400, { error: 'Item Name is required' });
+      updateFields.item_name = cleanName;
+    }
+    if (body.barcode !== undefined) {
+      if (checkMaliciousInput(String(body.barcode))) return sendJson(400, { error: 'Invalid characters in barcode' });
+      updateFields.barcode = sanitizeString(body.barcode, 64);
+    }
+    if (body.batch_no !== undefined) {
+      if (checkMaliciousInput(String(body.batch_no))) return sendJson(400, { error: 'Invalid characters in batch number' });
+      updateFields.batch_no = sanitizeString(body.batch_no, 64);
+    }
+    if (body.zone_location !== undefined || body.location !== undefined) {
+      const locVal = body.zone_location !== undefined ? body.zone_location : body.location;
+      const locCheck = validateAndSanitizeInput('LOCATION', locVal || '');
+      if (!locCheck.valid) return sendJson(400, { error: locCheck.error });
+      updateFields.zone_location = locCheck.value || 'General';
+    }
+    if (body.uom !== undefined) {
+      if (checkMaliciousInput(String(body.uom))) return sendJson(400, { error: 'Invalid characters in UOM' });
+      updateFields.uom = sanitizeString(body.uom || 'PCS', 16).toUpperCase();
+    }
+
+    let nextSysQty = Number(targetItem.system_qty || 0);
+    if (body.system_qty !== undefined && authUser.role === 'ADMIN') {
+      const sysCheck = validatePositiveNumber(body.system_qty, 10000000, true);
+      if (!sysCheck.valid) return sendJson(400, { error: sysCheck.error });
+      nextSysQty = sysCheck.value;
+      updateFields.system_qty = nextSysQty;
+    }
+
+    let nextCountedQty = Number(targetItem.total_counted_qty || 0);
+    const hasCountedUpdate = body.total_counted_qty !== undefined || body.counted_qty !== undefined;
+    if (hasCountedUpdate) {
+      const rawCountVal = body.total_counted_qty !== undefined ? body.total_counted_qty : body.counted_qty;
+      const qtyCheck = validatePositiveNumber(rawCountVal, 10000000, true);
+      if (!qtyCheck.valid) return sendJson(400, { error: qtyCheck.error });
+      nextCountedQty = qtyCheck.value;
+      updateFields.total_counted_qty = nextCountedQty;
+    }
+    updateFields.variance_qty = Number((nextCountedQty - nextSysQty).toFixed(4));
+
+    const hasRemField = body.remarks !== undefined || body.notes !== undefined;
+    let remarkRow = null;
+    let cleanRemarks;
+    if (hasRemField) {
+      const rawRem = String(body.remarks !== undefined ? body.remarks : (body.notes !== undefined ? body.notes : '')).trim();
+      const remCheck = validateAndSanitizeInput('NOTES', rawRem);
+      if (!remCheck.valid) return sendJson(400, { error: remCheck.error });
+      cleanRemarks = sanitizeFormulaInjection(remCheck.value);
+      remarkRow = buildItemRemarkAuditRow(authUser, { ...targetItem, ...updateFields }, targetItem.session_id, cleanRemarks, now);
+    }
+
+    const [patchRes, remRes] = await Promise.all([
+      supabaseRequest(`stock_items?id=eq.${encodeURIComponent(itemId)}`, 'PATCH', updateFields),
+      remarkRow ? supabaseRequest('audit_trails', 'POST', remarkRow) : Promise.resolve({ status: 200 })
+    ]);
+
+    if (SUPABASE_HOST && SUPABASE_SECRET_KEY && (!patchRes || patchRes.status < 200 || patchRes.status >= 300)) {
+      logSecurityEvent('ITEM_UPDATE_FAILED', `Failed updating item ${itemId}: HTTP ${patchRes ? patchRes.status : 'NO_RESPONSE'}`, req);
+      return sendJson(502, { error: 'Cloud database failed to update item.' });
+    }
+    if (SUPABASE_HOST && SUPABASE_SECRET_KEY && remarkRow && (!remRes || remRes.status < 200 || remRes.status >= 300)) {
+      logSecurityEvent('REMARK_DB_WRITE_FAILED', `Failed saving remark for ${itemId}: HTTP ${remRes ? remRes.status : 'NO_RESPONSE'}`, req);
+      return sendJson(502, { error: 'Cloud database failed to save item remark.' });
+    }
+
+    activeItemHolds.delete(itemId);
+    const updatedItem = {
+      ...targetItem,
+      ...updateFields,
+      is_verified: true,
+      ...(hasRemField ? { remarks: cleanRemarks, notes: cleanRemarks, remark_by: authUser.full_name || authUser.username, remark_at: now } : {})
+    };
+    logSecurityEvent(targetItem.is_unlisted ? 'UNLISTED_ITEM_UPDATED' : 'ITEM_UPDATED', `Item ${updatedItem.sku} (${itemId}) updated by ${authUser.username}`, req);
+    return sendJson(200, { success: true, item: updatedItem });
+  }
+
+  // --------------------------------------------------------------------------
+  // API Route: Delete Stock Item (Counters allowed ONLY on Unlisted Items)
+  // --------------------------------------------------------------------------
+  if ((reqUrl.endsWith('/api/stock/item') || reqUrl.includes('/api/stock/item/')) && reqMethod === 'DELETE') {
+    const authUser = getAuthenticatedUser(req);
+    if (!authUser) {
+      return sendJson(401, { error: 'Unauthorized: Authentication required' });
+    }
+
+    const rawSeg = reqUrl.includes('/api/stock/item/') ? (reqUrl.split('/api/stock/item/')[1] || '').split('?')[0].trim() : '';
+    const parsedUrl = new URL(req.url, 'http://localhost');
+    const qId = parsedUrl.searchParams.get('id') || '';
+    const body = await parseBody(req);
+    let rawItemId = rawSeg || qId || String(body.id || body.item_id || '').trim();
+    try { rawItemId = decodeURIComponent(rawItemId); } catch (_) { }
+    const idCheck = validateIdentifier(rawItemId, 1, 96, 'Item ID');
+    if (!idCheck.valid) return sendJson(400, { error: idCheck.error });
+    const itemId = idCheck.value;
+
+    const sbItemRes = await supabaseRequest(`stock_items?id=eq.${encodeURIComponent(itemId)}&select=*`);
+    const targetItem = (sbItemRes && sbItemRes.status === 200 && Array.isArray(sbItemRes.data) && sbItemRes.data.length > 0)
+      ? sbItemRes.data[0] : null;
+    if (!targetItem) {
+      return sendJson(404, { error: 'Item not found' });
+    }
+
+    let targetSession = null;
+    if (targetItem.session_id) {
+      const sesRes = await supabaseRequest(`count_sessions?id=eq.${encodeURIComponent(targetItem.session_id)}&select=*`);
+      if (sesRes && sesRes.status === 200 && Array.isArray(sesRes.data) && sesRes.data.length > 0) {
+        targetSession = sesRes.data[0];
+      }
+    }
+
+    const perm = verifyItemMutationPermission(authUser, targetItem, targetSession, 'DELETE');
+    if (!perm.allowed) {
+      logSecurityEvent('ITEM_DELETE_FORBIDDEN', `${authUser.username} (${authUser.role}) denied delete on item ${itemId}`, req);
+      return sendJson(perm.statusCode, { error: perm.error });
+    }
+
+    if (SUPABASE_HOST && SUPABASE_SECRET_KEY) {
+      await supabaseRequest(`count_logs?item_id=eq.${encodeURIComponent(itemId)}`, 'DELETE');
+      const delRes = await supabaseRequest(`stock_items?id=eq.${encodeURIComponent(itemId)}`, 'DELETE');
+      if (!delRes || delRes.status < 200 || delRes.status >= 300) {
+        logSecurityEvent('ITEM_DELETE_FAILED', `Failed deleting item ${itemId}: HTTP ${delRes ? delRes.status : 'NO_RESPONSE'}`, req);
+        return sendJson(502, { error: 'Cloud database failed to delete item. Please try again.' });
+      }
+    }
+
+    activeItemHolds.delete(itemId);
+    logSecurityEvent(targetItem.is_unlisted ? 'UNLISTED_ITEM_DELETED' : 'ITEM_DELETED', `Item ${targetItem.sku} (${itemId}) deleted by ${authUser.username}`, req);
+    return sendJson(200, { success: true, itemId });
   }
 
   // --------------------------------------------------------------------------
