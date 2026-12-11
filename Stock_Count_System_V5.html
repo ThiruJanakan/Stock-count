@@ -1064,6 +1064,25 @@
       border: 1px solid rgba(220, 38, 38, 0.28);
     }
 
+    /* Highlight 100% Completed Sessions in Count Sessions Table */
+    tr.session-row-complete {
+      background: rgba(16, 185, 129, 0.11) !important;
+      box-shadow: inset 4px 0 0 #10b981;
+    }
+    tr.session-row-complete:hover {
+      background: rgba(16, 185, 129, 0.16) !important;
+    }
+    .badge-complete-100 {
+      background: rgba(16, 185, 129, 0.18);
+      color: #059669;
+      border: 1px solid rgba(16, 185, 129, 0.45);
+      font-weight: 800;
+    }
+    [data-theme="dark"] .badge-complete-100 {
+      color: #34d399;
+      background: rgba(16, 185, 129, 0.22);
+    }
+
     .badge-warning {
       background: var(--accent-amber-subtle);
       color: var(--accent-amber);
@@ -3573,6 +3592,12 @@
             <i data-lucide="file-spreadsheet" style="width: 14px; height: 14px; color: #34d399;"></i>
             <span>Download Excel</span>
           </button>
+          <button class="btn btn-secondary btn-sm" id="bannerPowerBiBtn" onclick="openPowerBiExportModal()"
+            style="display: none; border-color: rgba(14, 165, 233, 0.45); background: rgba(14, 165, 233, 0.08);"
+            title="Download Power BI Excel or Copy Data for Power BI (Locked Sessions Only)">
+            <i data-lucide="bar-chart-3" style="width: 14px; height: 14px; color: #0284c7;"></i>
+            <span>Power BI</span>
+          </button>
 
           <!-- Lock/Unlock Session button -->
           <button class="btn btn-secondary btn-sm admin-only" id="bannerLockSessionBtn"
@@ -4237,6 +4262,20 @@
             <button class="btn btn-primary btn-sm" id="reconExportExcelBtn" onclick="exportReconciliationReport('excel')">
               <i data-lucide="file-spreadsheet" style="width: 14px; height: 14px;"></i>
               <span>Export Excel</span>
+            </button>
+            <button class="btn btn-secondary btn-sm" id="reconExportPbiBtn"
+              style="display: none; border-color: rgba(14, 165, 233, 0.45); background: rgba(14, 165, 233, 0.08);"
+              onclick="downloadLockedSessionPowerBiExcel(document.getElementById('reconSessionFilter')?.value)"
+              title="Download Power BI Excel Report (full details + Varience) for Locked Session">
+              <i data-lucide="bar-chart-3" style="width: 14px; height: 14px; color: #0284c7;"></i>
+              <span>Power BI Excel</span>
+            </button>
+            <button class="btn btn-secondary btn-sm" id="reconCopyPbiBtn"
+              style="display: none; border-color: rgba(16, 185, 129, 0.45); background: rgba(16, 185, 129, 0.08);"
+              onclick="openPowerBiExportModal(document.getElementById('reconSessionFilter')?.value)"
+              title="Copy Full Details or Varience table for direct paste into Power BI">
+              <i data-lucide="clipboard-copy" style="width: 14px; height: 14px; color: #10b981;"></i>
+              <span>Copy Power BI</span>
             </button>
           </div>
         </div>
@@ -5436,6 +5475,68 @@
   </div>
 
 
+
+  <!-- Locked Session Power BI Excel Download & Copy Modal (Admin & Executive Only) -->
+  <div class="modal-backdrop" id="powerBiExportModalBackdrop" style="display: none;"
+    onclick="if(event.target === this) closePowerBiExportModal()">
+    <div class="custom-modal-dialog"
+      style="max-width: 600px; width: 95%; max-height: calc(100dvh - 2.5rem); overflow-y: auto; margin: auto;">
+      <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; margin-bottom: 1rem;">
+        <div style="display: flex; align-items: center; gap: 0.75rem;">
+          <div
+            style="width: 40px; height: 40px; border-radius: var(--radius-md); background: rgba(14, 165, 233, 0.14); display: flex; align-items: center; justify-content: center; color: #0284c7; flex-shrink: 0;">
+            <i data-lucide="bar-chart-3" style="width: 22px; height: 22px;"></i>
+          </div>
+          <div>
+            <h3 style="font-size: 1.15rem; font-weight: 800; color: var(--text); margin: 0;">Power BI Report &amp; Copy Export</h3>
+            <p style="font-size: 0.78rem; color: var(--text-dim); margin-top: 2px;" id="powerBiModalSessionLabel">Locked Session</p>
+          </div>
+        </div>
+        <button class="btn btn-secondary btn-sm" onclick="closePowerBiExportModal()">
+          <i data-lucide="x" style="width: 16px; height: 16px;"></i>
+        </button>
+      </div>
+
+      <div id="powerBiModalStatsBar"
+        style="display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; padding: 0.65rem 0.85rem; background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--radius-md); font-size: 0.8rem;">
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.65rem; margin-bottom: 1rem;">
+        <button class="btn btn-primary" id="pbiModalDownloadBtn" onclick="downloadLockedSessionPowerBiExcel(_activePowerBiSessionId)"
+          style="justify-content: center;">
+          <i data-lucide="file-spreadsheet" style="width: 16px; height: 16px;"></i>
+          <span>Download PBI Excel</span>
+        </button>
+        <button class="btn btn-secondary" id="pbiModalCopyFullBtn" onclick="copyLockedSessionForPowerBi(_activePowerBiSessionId, 'full')"
+          style="justify-content: center; border-color: rgba(14, 165, 233, 0.45);">
+          <i data-lucide="clipboard-copy" style="width: 16px; height: 16px; color: #0284c7;"></i>
+          <span>Copy full details</span>
+        </button>
+        <button class="btn btn-secondary" id="pbiModalCopyVarBtn" onclick="copyLockedSessionForPowerBi(_activePowerBiSessionId, 'variance')"
+          style="justify-content: center; border-color: rgba(16, 185, 129, 0.45);">
+          <i data-lucide="table-2" style="width: 16px; height: 16px; color: #10b981;"></i>
+          <span>Copy Varience</span>
+        </button>
+      </div>
+
+      <p style="font-size: 0.76rem; color: var(--text-dim); margin-bottom: 0.65rem; line-height: 1.45;">
+        <strong>Tip for Power BI:</strong> Click <em>Copy full details</em> or <em>Copy Varience</em>, then in Power BI Desktop go to
+        <strong>Home &rarr; Enter Data</strong> and press <strong>Ctrl+V</strong> (or import both sheets from the downloaded <code>.xlsx</code> file).
+      </p>
+
+      <div id="pbiCopyPreviewWrap" style="display: none;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.35rem;">
+          <span style="font-size: 0.75rem; font-weight: 700; color: var(--text-muted);" id="pbiCopyPreviewLabel">Copied Table Preview (TSV)</span>
+          <button class="btn btn-secondary btn-sm" onclick="copyPowerBiFallbackBox()" style="padding: 0.25rem 0.55rem; font-size: 0.72rem;">
+            <i data-lucide="copy" style="width: 12px; height: 12px;"></i>
+            <span>Select All &amp; Copy</span>
+          </button>
+        </div>
+        <textarea id="powerBiTsvPreviewBox" readonly rows="6"
+          style="width: 100%; font-family: var(--font-mono); font-size: 0.72rem; padding: 0.55rem; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--bg-card); color: var(--text); resize: vertical;"></textarea>
+      </div>
+    </div>
+  </div>
 
   <!-- Dedicated Admin Session Control & Visibility Modal -->
   <div class="modal-backdrop" id="sessionControlModalBackdrop" style="display: none;"
@@ -8267,7 +8368,13 @@
           }
 
           codeEl.innerHTML = `${activeSession.session_code} · ${modeBadge} · ` +
-            (isClosed ? `<span class="badge badge-danger">Closed & Locked</span>` : `<span class="badge badge-matched">Active</span>`);
+            (isClosed ? `<span class="badge badge-danger">Closed & Locked</span>` : `<span class="badge badge-matched">Active</span>`) +
+            ((() => {
+              const st = getSessionProgressStatsMap(appDb.items).get(activeSession.id);
+              return (st && st.total > 0 && st.counted >= st.total)
+                ? ` · <span class="badge badge-complete-100">✓ 100% Completed</span>`
+                : '';
+            })());
         }
 
         // Blind Mode banner button
@@ -8343,6 +8450,11 @@
           } else {
             dlBtn.style.display = 'none';
           }
+        }
+
+        const pbiBannerBtn = document.getElementById('bannerPowerBiBtn');
+        if (pbiBannerBtn) {
+          pbiBannerBtn.style.display = canUserExportPowerBiReport(currentUser, activeSession) ? '' : 'none';
         }
       }
 
@@ -8603,9 +8715,16 @@
 
       const canViewAuditMetrics = canUserViewSystemQtyAndVariances(currentUser, activeSession);
       const pendingCounts = Math.max(0, total - countedItems);
-      document.getElementById('dashProgressPercent').textContent = `${progress}%`;
-      document.getElementById('dashProgressBar').style.width = `${progress}%`;
-      document.getElementById('dashCountedRatio').textContent = `${countedItems} of ${total} items verified`;
+      const isDash100 = total > 0 && countedItems >= total;
+      const dashPctEl = document.getElementById('dashProgressPercent');
+      const dashBarEl = document.getElementById('dashProgressBar');
+      dashPctEl.textContent = isDash100 ? `100% ✓` : `${progress}%`;
+      dashPctEl.style.color = isDash100 ? '#10b981' : '';
+      dashBarEl.style.width = `${progress}%`;
+      dashBarEl.style.background = isDash100 ? '#10b981' : '';
+      document.getElementById('dashCountedRatio').textContent = isDash100
+        ? `${countedItems} of ${total} items verified (100% Complete)`
+        : `${countedItems} of ${total} items verified`;
 
       const elCounted = document.getElementById('dashCountedItemsCount');
       if (elCounted) elCounted.textContent = countedItems;
@@ -10395,19 +10514,31 @@
       const isManager = currentUser && (currentUser.role === 'ADMIN' || currentUser.role === 'MANAGER');
       const isExec = currentUser && isExecutive(currentUser);
 
-      // Hide Reconciliation Export buttons if current user is not authorized for the selected session scope
+      // Hide/show Reconciliation Export & Locked-Session Power BI buttons per role & lock state
       const exportActionsEl = document.getElementById('reconExportActions');
+      const reconCsvBtn = document.getElementById('reconExportCsvBtn');
+      const reconExcelBtn = document.getElementById('reconExportExcelBtn');
+      const reconPbiBtn = document.getElementById('reconExportPbiBtn');
+      const reconCopyPbiBtn = document.getElementById('reconCopyPbiBtn');
       if (exportActionsEl) {
         let canExportRecon = isManager;
+        let canExportPbiRecon = false;
+        const curSesObj = !isAllSessions ? (appDb.sessions || []).find(s => s.id === reconSessionId) : null;
         if (isExec) {
           if (isAllSessions) {
             canExportRecon = (appDb.sessions || []).some(s => s.executive_report_approved);
           } else {
-            const curSesObj = (appDb.sessions || []).find(s => s.id === reconSessionId);
             canExportRecon = Boolean(curSesObj && curSesObj.executive_report_approved);
           }
         }
-        exportActionsEl.style.display = canExportRecon ? 'flex' : 'none';
+        if (!isAllSessions && curSesObj && canUserExportPowerBiReport(currentUser, curSesObj)) {
+          canExportPbiRecon = true;
+        }
+        if (reconCsvBtn) reconCsvBtn.style.display = canExportRecon ? '' : 'none';
+        if (reconExcelBtn) reconExcelBtn.style.display = canExportRecon ? '' : 'none';
+        if (reconPbiBtn) reconPbiBtn.style.display = canExportPbiRecon ? '' : 'none';
+        if (reconCopyPbiBtn) reconCopyPbiBtn.style.display = canExportPbiRecon ? '' : 'none';
+        exportActionsEl.style.display = (canExportRecon || canExportPbiRecon) ? 'flex' : 'none';
       }
 
       const reconSessionMap = new Map((appDb.sessions || []).map(s => [s.id, s]));
@@ -10815,7 +10946,15 @@
         /* 15 */ { rgb: 'FF7F1D1D' },
         /* 16 */ { rgb: 'FF92400E' },
         /* 17 */ { rgb: 'FF312E81' },
-        /* 18 */ { rgb: 'FF0F766E' }
+        /* 18 */ { rgb: 'FF0F766E' },
+        /* 19 */ { rgb: 'FF1F3864' },
+        /* 20 */ { rgb: 'FF2E75B6' },
+        /* 21 */ { rgb: 'FFF2F2F2' },
+        /* 22 */ { rgb: 'FFDCEEE4' },
+        /* 23 */ { rgb: 'FFFCEFD9' },
+        /* 24 */ { rgb: 'FFF0F4FA' },
+        /* 25 */ { rgb: 'FFFFF2CC' },
+        /* 26 */ { rgb: 'FFDCE6F1' }
       ];
 
       const borders = [
@@ -10869,7 +11008,25 @@
         varNegEven: { font: 13, fill: 6, border: 1, h: 'right', v: 'center', wrap: false },
         varNegOdd: { font: 13, fill: 7, border: 1, h: 'right', v: 'center', wrap: false },
         varZeroEven: { font: 12, fill: 6, border: 1, h: 'right', v: 'center', wrap: false },
-        varZeroOdd: { font: 12, fill: 7, border: 1, h: 'right', v: 'center', wrap: false }
+        varZeroOdd: { font: 12, fill: 7, border: 1, h: 'right', v: 'center', wrap: false },
+        pbiHeaderNavy: { font: 4, fill: 19, border: 4, h: 'center', v: 'center', wrap: true },
+        pbiHeaderBlue: { font: 4, fill: 20, border: 4, h: 'center', v: 'center', wrap: true },
+        pbiRowEven: { font: 0, fill: 6, border: 1, h: 'left', v: 'center', wrap: true },
+        pbiRowOdd: { font: 0, fill: 21, border: 1, h: 'left', v: 'center', wrap: true },
+        pbiRowEvenRight: { font: 0, fill: 6, border: 1, h: 'right', v: 'center', wrap: false },
+        pbiRowOddRight: { font: 0, fill: 21, border: 1, h: 'right', v: 'center', wrap: false },
+        pbiRowEvenCenter: { font: 0, fill: 6, border: 1, h: 'center', v: 'center', wrap: false },
+        pbiRowOddCenter: { font: 0, fill: 21, border: 1, h: 'center', v: 'center', wrap: false },
+        pbiMatch: { font: 12, fill: 22, border: 1, h: 'center', v: 'center', wrap: false },
+        pbiExcess: { font: 14, fill: 23, border: 1, h: 'center', v: 'center', wrap: false },
+        pbiShort: { font: 13, fill: 11, border: 1, h: 'center', v: 'center', wrap: false },
+        pbiUncounted: { font: 16, fill: 14, border: 1, h: 'center', v: 'center', wrap: false },
+        pbiVarInfo: { font: 0, fill: 24, border: 1, h: 'left', v: 'center', wrap: true },
+        pbiVarInfoNum: { font: 0, fill: 24, border: 1, h: 'right', v: 'center', wrap: false },
+        pbiVarInfoCenter: { font: 0, fill: 24, border: 1, h: 'center', v: 'center', wrap: false },
+        pbiVarCount: { font: 0, fill: 26, border: 1, h: 'right', v: 'center', wrap: false },
+        pbiVarHighlight: { font: 0, fill: 25, border: 1, h: 'center', v: 'center', wrap: false },
+        pbiVarHighlightNum: { font: 0, fill: 25, border: 1, h: 'right', v: 'center', wrap: false }
       };
 
       const xfList = [{ font: 0, fill: 0, border: 0, numFmtId: 0, h: 'left', v: 'center', wrap: false }];
@@ -12114,6 +12271,481 @@
       logAuditEvent('REPORT_DOWNLOADED', `Reconciliation CSV downloaded for ${sessionLabel} (${rows.length} rows) by ${currentUser.username}`, sessionLabel, 'AUDIT');
       showToast(`Exported ${rows.length} rows to ${filename}`, 'success');
       playBeep(true);
+    }
+
+    // ==========================================
+    // LOCKED-SESSION POWER BI EXCEL & CLIPBOARD EXPORT (ADMIN & EXECUTIVE ONLY)
+    // ==========================================
+    let _activePowerBiSessionId = null;
+
+    function canUserExportPowerBiReport(user, session) {
+      if (!user || !session) return false;
+      const isAuthorized = user.role === 'ADMIN' || user.role === 'MANAGER' || isExecutive(user);
+      if (!isAuthorized) return false;
+      return isSessionLocked(session);
+    }
+
+    function showPowerBiLockRequiredToast(sessionId) {
+      appDb = loadDatabase();
+      const s = (appDb.sessions || []).find(x => x.id === sessionId);
+      const code = s ? (s.session_code || s.title) : 'this session';
+      showToast(`Session "${code}" must be Closed & Locked before downloading or copying Power BI reports.`, 'warning', 4500);
+      playBeep(false);
+    }
+
+    function getFiscalQuarterLabel(tsStr, fallbackTsStr) {
+      let d = tsStr ? new Date(tsStr) : null;
+      if (!d || isNaN(d.getTime())) d = fallbackTsStr ? new Date(fallbackTsStr) : new Date();
+      if (isNaN(d.getTime())) d = new Date();
+      const monthName = d.toLocaleString('en-US', { month: 'long' });
+      const year = d.getFullYear();
+      const m = d.getMonth(); // 0..11; Apr-Mar fiscal year (Aug 2026 => FY2027 Q2)
+      const fy = m >= 3 ? year + 1 : year;
+      const q = m >= 3 ? Math.floor((m - 3) / 3) + 1 : 4;
+      return { month: monthName, year, fyQuarter: `FY${fy} Q${q}` };
+    }
+
+    function formatPowerBiTimestamp(ts) {
+      if (!ts) return '';
+      const d = new Date(ts);
+      if (isNaN(d.getTime())) return String(ts);
+      const day = String(d.getDate()).padStart(2, '0');
+      const mon = d.toLocaleString('en-US', { month: 'short' });
+      const yr = d.getFullYear();
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mm = String(d.getMinutes()).padStart(2, '0');
+      return `${day} ${mon} ${yr}, ${hh}:${mm}`;
+    }
+
+    function sanitizeTsvCell(v) {
+      return String(v ?? '').replace(/[\r\n\t]+/g, ' ').trim();
+    }
+
+    function getPowerBiNumFmt(val) {
+      const n = Number(val) || 0;
+      return Number.isInteger(n) ? 'num' : 'dec2';
+    }
+
+    function buildLockedSessionPowerBiData(session, allItems = [], allLogs = []) {
+      const sItems = (Array.isArray(allItems) ? allItems : [])
+        .filter(i => i.session_id === session.id)
+        .slice()
+        .sort((a, b) => {
+          const lCmp = String(a.zone_location || '').localeCompare(String(b.zone_location || ''));
+          if (lCmp !== 0) return lCmp;
+          const sCmp = String(a.sku || '').localeCompare(String(b.sku || ''));
+          if (sCmp !== 0) return sCmp;
+          return String(a.batch_no || '').localeCompare(String(b.batch_no || ''));
+        });
+
+      const sLogs = (Array.isArray(allLogs) ? allLogs : []).filter(l => l.session_id === session.id);
+      const latestLogByItem = new Map();
+      sLogs.forEach(log => {
+        const op = log.operator_name || log.counted_by || '';
+        const ts = log.recorded_at || log.timestamp || '';
+        const key = log.item_id || log.sku;
+        if (!key) return;
+        const prev = latestLogByItem.get(key);
+        if (!prev || (ts && (!prev.ts || new Date(ts) > new Date(prev.ts)))) {
+          latestLogByItem.set(key, { op, ts });
+        }
+      });
+
+      const fullHeaders = [
+        'Item Code', 'Item Name', 'Location', 'Batch', 'UOM', 'Expiry',
+        'System Qty', 'Physical Count', 'Variance', 'Variance %', 'Status',
+        'Remark', 'Counted By', 'Counted At'
+      ];
+      const fullRows = [];
+      const fullTsvRows = [fullHeaders.join('\t')];
+
+      const varianceHeaders = [
+        'Item Code', 'Item Name', 'Location', 'Batch', 'UoM',
+        'System Qty (SAP)', 'Physical Count Qty', 'Variance Qty', 'Variance %',
+        'Counted By', 'Count Type', 'Month', 'Year', 'FY Quarter',
+        'Variance Cleared?', 'Remarks'
+      ];
+      const varianceRows = [];
+      const varianceTsvRows = [varianceHeaders.join('\t')];
+      const varianceCandidates = [];
+
+      sItems.forEach(item => {
+        const sys = parseFloat(item.system_qty) || 0;
+        const count = parseFloat(item.total_counted_qty) || 0;
+        const variance = Number((count - sys).toFixed(4));
+        const isVer = isItemCounted(item);
+        const pctRatio = (!isVer && !item.is_unlisted)
+          ? (sys > 0 ? -1 : 0)
+          : (sys > 0 ? variance / sys : (count > 0 ? 1 : 0));
+
+        let status = 'Match';
+        if (item.is_unlisted || (variance > 0 && isVer)) status = 'Excess';
+        else if (!isVer) status = 'Uncounted';
+        else if (variance < 0) status = 'Shortage';
+
+        const logInfo = latestLogByItem.get(item.id) || latestLogByItem.get(item.sku);
+        const countedBy = item.last_counted_by || (logInfo && logInfo.op) || '';
+        const rawTs = item.last_counted_at || (logInfo && logInfo.ts) || '';
+        const countedAtDisp = formatPowerBiTimestamp(rawTs);
+        const batchDisp = (item.batch_no && String(item.batch_no).trim() && String(item.batch_no).trim() !== 'N/A')
+          ? String(item.batch_no).trim() : '—';
+        const expiryDisp = (item.expiry_date && String(item.expiry_date).trim() && String(item.expiry_date).trim() !== 'N/A')
+          ? String(item.expiry_date).trim() : '—';
+        const uomDisp = item.uom ? String(item.uom).trim() : '';
+        const locDisp = item.zone_location || 'General';
+        const remarkDisp = item.remarks || item.notes || '';
+
+        fullRows.push([
+          escapeCsvFormula(item.sku || ''),
+          escapeCsvFormula(item.item_name || ''),
+          escapeCsvFormula(locDisp),
+          escapeCsvFormula(batchDisp),
+          escapeCsvFormula(uomDisp),
+          escapeCsvFormula(expiryDisp),
+          sys,
+          count,
+          variance,
+          pctRatio,
+          status,
+          escapeCsvFormula(remarkDisp),
+          escapeCsvFormula(countedBy),
+          countedAtDisp
+        ]);
+
+        fullTsvRows.push([
+          sanitizeTsvCell(item.sku || ''),
+          sanitizeTsvCell(item.item_name || ''),
+          sanitizeTsvCell(locDisp),
+          sanitizeTsvCell(batchDisp),
+          sanitizeTsvCell(uomDisp),
+          sanitizeTsvCell(expiryDisp),
+          sys,
+          count,
+          variance,
+          `${(pctRatio * 100).toFixed(2)}%`,
+          status,
+          sanitizeTsvCell(remarkDisp),
+          sanitizeTsvCell(countedBy),
+          sanitizeTsvCell(countedAtDisp)
+        ].join('\t'));
+
+        const hasVariance = item.is_unlisted || ((isVer || sys > 0) && variance !== 0);
+        if (hasVariance) {
+          varianceCandidates.push({
+            item,
+            locDisp,
+            batchDisp,
+            uomDisp,
+            sys,
+            count,
+            variance,
+            pctRatio,
+            countedBy,
+            rawTs,
+            remarkDisp
+          });
+        }
+      });
+
+      varianceCandidates
+        .sort((a, b) => Math.abs(b.variance) - Math.abs(a.variance))
+        .forEach(c => {
+          const period = getFiscalQuarterLabel(c.rawTs, session.closed_at || session.created_at);
+          const countType = c.item.is_unlisted ? 'Unlisted' : 'Planned';
+          const clearedLabel = c.item.variance_cleared ? 'Yes' : 'No';
+
+          varianceRows.push([
+            escapeCsvFormula(c.item.sku || ''),
+            escapeCsvFormula(c.item.item_name || ''),
+            escapeCsvFormula(c.locDisp),
+            escapeCsvFormula(c.batchDisp),
+            escapeCsvFormula(c.uomDisp || 'Each'),
+            c.sys,
+            c.count,
+            c.variance,
+            c.pctRatio,
+            escapeCsvFormula(c.countedBy || '—'),
+            countType,
+            period.month,
+            period.year,
+            period.fyQuarter,
+            clearedLabel,
+            escapeCsvFormula(c.remarkDisp)
+          ]);
+
+          varianceTsvRows.push([
+            sanitizeTsvCell(c.item.sku || ''),
+            sanitizeTsvCell(c.item.item_name || ''),
+            sanitizeTsvCell(c.locDisp),
+            sanitizeTsvCell(c.batchDisp),
+            sanitizeTsvCell(c.uomDisp || 'Each'),
+            c.sys,
+            c.count,
+            c.variance,
+            `${(c.pctRatio * 100).toFixed(2)}%`,
+            sanitizeTsvCell(c.countedBy || '—'),
+            countType,
+            period.month,
+            period.year,
+            period.fyQuarter,
+            clearedLabel,
+            sanitizeTsvCell(c.remarkDisp)
+          ].join('\t'));
+        });
+
+      return {
+        session,
+        fullHeaders,
+        fullRows,
+        varianceHeaders,
+        varianceRows,
+        fullTsv: fullTsvRows.join('\n'),
+        varianceTsv: varianceTsvRows.join('\n')
+      };
+    }
+
+    async function downloadLockedSessionPowerBiExcel(sessionId) {
+      if (!currentUser || (currentUser.role !== 'ADMIN' && currentUser.role !== 'MANAGER' && !isExecutive(currentUser))) {
+        showToast('Access Denied: Only Administrators and Executives can download Power BI reports.', 'error');
+        playBeep(false);
+        return;
+      }
+
+      appDb = loadDatabase();
+      const targetId = sessionId && sessionId !== 'ALL' ? sessionId : (activeSession ? activeSession.id : null);
+      const session = (appDb.sessions || []).find(s => s.id === targetId);
+      if (!session) {
+        showToast('Please select a specific session first.', 'error');
+        return;
+      }
+      if (!isSessionLocked(session)) {
+        showPowerBiLockRequiredToast(session.id);
+        return;
+      }
+
+      const data = buildLockedSessionPowerBiData(session, appDb.items, appDb.logs);
+      if (data.fullRows.length === 0) {
+        showToast(`Session "${session.session_code}" has no items to export.`, 'warning');
+        return;
+      }
+
+      // Sheet 1: full details
+      const fullAoa = [data.fullHeaders, ...data.fullRows];
+      const wsFull = XLSX.utils.aoa_to_sheet(fullAoa);
+      wsFull['!cols'] = [
+        { wch: 20 }, { wch: 42 }, { wch: 24 }, { wch: 22 }, { wch: 9 }, { wch: 13 },
+        { wch: 14 }, { wch: 15 }, { wch: 13 }, { wch: 12 }, { wch: 13 }, { wch: 28 },
+        { wch: 20 }, { wch: 19 }
+      ];
+      wsFull['!autofilter'] = { ref: `A1:N${Math.max(1, fullAoa.length)}` };
+      const fullRh = { 0: 26 };
+      for (let c = 0; c < 14; c++) setWsCellStyle(wsFull, 0, c, 'pbiHeaderNavy');
+
+      for (let r = 1; r < fullAoa.length; r++) {
+        fullRh[r] = 20;
+        const isEven = (r % 2) === 0; // Row 2 (idx 1) dark zebra #FFF2F2F2 matches reference template!
+        const row = fullAoa[r];
+        for (let c = 0; c < 14; c++) {
+          if (c === 6 || c === 7 || c === 8) {
+            setWsCellStyle(wsFull, r, c, isEven ? 'pbiRowEvenRight' : 'pbiRowOddRight', getPowerBiNumFmt(row[c]));
+          } else if (c === 9) {
+            setWsCellStyle(wsFull, r, c, isEven ? 'pbiRowEvenRight' : 'pbiRowOddRight', 'pct2');
+          } else if (c === 10) {
+            const st = row[c] === 'Match' ? 'pbiMatch' : (row[c] === 'Excess' ? 'pbiExcess' : (row[c] === 'Shortage' ? 'pbiShort' : 'pbiUncounted'));
+            setWsCellStyle(wsFull, r, c, st);
+          } else if (c === 4 || c === 5) {
+            setWsCellStyle(wsFull, r, c, isEven ? 'pbiRowEvenCenter' : 'pbiRowOddCenter');
+          } else {
+            setWsCellStyle(wsFull, r, c, isEven ? 'pbiRowEven' : 'pbiRowOdd');
+          }
+        }
+      }
+      wsFull['!rowHeights'] = fullRh;
+      wsFull['!design'] = { tabColor: 'FF1F3864', freezeRow: 1, showGridLines: true };
+
+      // Sheet 2: Varience (Power BI compatible table + color fills)
+      const varAoa = [data.varianceHeaders, ...data.varianceRows];
+      const wsVar = XLSX.utils.aoa_to_sheet(varAoa);
+      wsVar['!cols'] = [
+        { wch: 20 }, { wch: 38 }, { wch: 24 }, { wch: 20 }, { wch: 9 },
+        { wch: 16 }, { wch: 18 }, { wch: 14 }, { wch: 13 }, { wch: 20 },
+        { wch: 13 }, { wch: 13 }, { wch: 9 }, { wch: 13 }, { wch: 17 }, { wch: 30 }
+      ];
+      wsVar['!autofilter'] = { ref: `A1:P${Math.max(1, varAoa.length)}` };
+      const varRh = { 0: 26 };
+      for (let c = 0; c < 16; c++) setWsCellStyle(wsVar, 0, c, 'pbiHeaderBlue');
+
+      for (let r = 1; r < varAoa.length; r++) {
+        varRh[r] = 20;
+        const row = varAoa[r];
+        for (let c = 0; c < 16; c++) {
+          if (c === 5) {
+            setWsCellStyle(wsVar, r, c, 'pbiVarInfoNum', getPowerBiNumFmt(row[c]));
+          } else if (c === 6) {
+            setWsCellStyle(wsVar, r, c, 'pbiVarCount', getPowerBiNumFmt(row[c]));
+          } else if (c === 7) {
+            setWsCellStyle(wsVar, r, c, 'pbiVarHighlightNum', getPowerBiNumFmt(row[c]));
+          } else if (c === 8) {
+            setWsCellStyle(wsVar, r, c, 'pbiVarHighlightNum', 'pct2');
+          } else if (c === 11 || c === 12 || c === 13) {
+            setWsCellStyle(wsVar, r, c, 'pbiVarHighlight');
+          } else if (c === 4 || c === 10 || c === 14) {
+            setWsCellStyle(wsVar, r, c, 'pbiVarInfoCenter');
+          } else {
+            setWsCellStyle(wsVar, r, c, 'pbiVarInfo');
+          }
+        }
+      }
+      wsVar['!rowHeights'] = varRh;
+      wsVar['!design'] = { tabColor: 'FF2E75B6', freezeRow: 1, showGridLines: true };
+
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, wsFull, 'full details');
+      XLSX.utils.book_append_sheet(wb, wsVar, 'Varience');
+
+      const fileDate = new Date().toISOString().slice(0, 10);
+      const safeCode = String(session.session_code || session.id).replace(/[^a-zA-Z0-9_-]+/g, '_');
+      const filename = `Lina_PowerBI_Report_${safeCode}_${fileDate}.xlsx`;
+
+      try {
+        await saveWorkbookCrossPlatform(wb, filename, 'xlsx');
+        logAuditEvent('POWERBI_REPORT_DOWNLOADED', `Power BI 2-sheet Excel report downloaded for locked session ${session.session_code} by ${currentUser.username}`, session.session_code, 'AUDIT');
+        showToast(`Downloaded Power BI Excel (${data.fullRows.length} full details, ${data.varianceRows.length} Varience) for "${session.session_code}"!`, 'success');
+        playBeep(true);
+      } catch (err) {
+        showToast(`Power BI Excel download failed: ${err.message}`, 'error');
+        playBeep(false);
+      }
+    }
+
+    async function copyLockedSessionForPowerBi(sessionId, tableKey = 'full') {
+      if (!currentUser || (currentUser.role !== 'ADMIN' && currentUser.role !== 'MANAGER' && !isExecutive(currentUser))) {
+        showToast('Access Denied: Only Administrators and Executives can copy Power BI data.', 'error');
+        playBeep(false);
+        return;
+      }
+
+      appDb = loadDatabase();
+      const targetId = sessionId && sessionId !== 'ALL' ? sessionId : (activeSession ? activeSession.id : null);
+      const session = (appDb.sessions || []).find(s => s.id === targetId);
+      if (!session) {
+        showToast('Please select a locked session first.', 'error');
+        return;
+      }
+      if (!isSessionLocked(session)) {
+        showPowerBiLockRequiredToast(session.id);
+        return;
+      }
+
+      const data = buildLockedSessionPowerBiData(session, appDb.items, appDb.logs);
+      const isVar = tableKey === 'variance';
+      const tsvText = isVar ? data.varianceTsv : data.fullTsv;
+      const rowCount = isVar ? data.varianceRows.length : data.fullRows.length;
+      const tableLabel = isVar ? 'Varience' : 'full details';
+
+      const previewWrap = document.getElementById('pbiCopyPreviewWrap');
+      const previewLabel = document.getElementById('pbiCopyPreviewLabel');
+      const previewBox = document.getElementById('powerBiTsvPreviewBox');
+      if (previewWrap && previewBox) {
+        previewWrap.style.display = 'block';
+        if (previewLabel) previewLabel.textContent = `${tableLabel} (${rowCount} rows) — Ready to paste in Power BI (Ctrl+V)`;
+        previewBox.value = tsvText;
+      }
+
+      let copied = false;
+      try {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          await navigator.clipboard.writeText(tsvText);
+          copied = true;
+        }
+      } catch (_) { }
+
+      if (!copied) {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = tsvText;
+          ta.style.position = 'fixed';
+          ta.style.left = '-9999px';
+          ta.style.top = '0';
+          document.body.appendChild(ta);
+          ta.focus();
+          ta.select();
+          copied = document.execCommand('copy');
+          document.body.removeChild(ta);
+        } catch (_) { }
+      }
+
+      if (copied) {
+        logAuditEvent('POWERBI_DATA_COPIED', `Copied "${tableLabel}" (${rowCount} rows) for Power BI from locked session ${session.session_code} by ${currentUser.username}`, session.session_code, 'AUDIT');
+        showToast(`Copied "${tableLabel}" (${rowCount} rows)! Open Power BI -> Enter Data & press Ctrl+V.`, 'success', 4500);
+        playBeep(true);
+      } else {
+        openPowerBiExportModal(session.id);
+        showToast(`Automatic clipboard blocked — use "Select All & Copy" below.`, 'warning', 4500);
+        playBeep(false);
+      }
+    }
+
+    function openPowerBiExportModal(sessionId) {
+      if (!currentUser || (currentUser.role !== 'ADMIN' && currentUser.role !== 'MANAGER' && !isExecutive(currentUser))) {
+        showToast('Access Denied: Only Administrators and Executives can access Power BI exports.', 'error');
+        playBeep(false);
+        return;
+      }
+
+      appDb = loadDatabase();
+      const targetId = sessionId && sessionId !== 'ALL' ? sessionId : (activeSession ? activeSession.id : null);
+      const session = (appDb.sessions || []).find(s => s.id === targetId);
+      if (!session) {
+        showToast('Please select a specific session first.', 'error');
+        return;
+      }
+      if (!isSessionLocked(session)) {
+        showPowerBiLockRequiredToast(session.id);
+        return;
+      }
+
+      _activePowerBiSessionId = session.id;
+      const data = buildLockedSessionPowerBiData(session, appDb.items, appDb.logs);
+
+      const labelEl = document.getElementById('powerBiModalSessionLabel');
+      if (labelEl) {
+        labelEl.textContent = `${session.session_code} · ${session.title || 'Stock Count'} (Closed & Locked)`;
+      }
+      const statsEl = document.getElementById('powerBiModalStatsBar');
+      if (statsEl) {
+        const matchedCnt = data.fullRows.filter(r => r[10] === 'Match').length;
+        statsEl.innerHTML = `
+          <span class="badge badge-matched">Full Details: ${data.fullRows.length} items</span>
+          <span class="badge" style="background: rgba(245, 158, 11, 0.14); color: #d97706; border: 1px solid rgba(245, 158, 11, 0.35);">Varience: ${data.varianceRows.length} rows</span>
+          <span class="badge badge-uncounted">Matched: ${matchedCnt}</span>
+        `;
+      }
+      const previewWrap = document.getElementById('pbiCopyPreviewWrap');
+      if (previewWrap) previewWrap.style.display = 'none';
+
+      const backdrop = document.getElementById('powerBiExportModalBackdrop');
+      if (backdrop) backdrop.style.display = 'flex';
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function closePowerBiExportModal() {
+      const backdrop = document.getElementById('powerBiExportModalBackdrop');
+      if (backdrop) backdrop.style.display = 'none';
+    }
+
+    function copyPowerBiFallbackBox() {
+      const box = document.getElementById('powerBiTsvPreviewBox');
+      if (!box || !box.value) return;
+      box.focus();
+      box.select();
+      try {
+        document.execCommand('copy');
+        showToast('Table data copied! Paste into Power BI (Home -> Enter Data -> Ctrl+V).', 'success');
+        playBeep(true);
+      } catch (_) {
+        showToast('Text selected — press Ctrl+C (or long-press Copy) to copy.', 'info');
+      }
     }
 
     // ==========================================
@@ -14365,15 +14997,17 @@
 
       tbody.innerHTML = filteredSessions.map(s => {
         const canDelete = canUserDeleteSession(currentUser, s);
-        const isClosed = s.status === 'CLOSED';
+        const isClosed = s.status === 'CLOSED' || s.status === 'LOCKED';
         const isCurrentActive = activeSession && activeSession.id === s.id;
         const countMode = s.count_type || 'BLIND_COUNT';
-        const canConfigVis = isManager || (currentUser && isExecutive(currentUser));
+        const isExecUser = Boolean(currentUser && isExecutive(currentUser));
+        const canConfigVis = isManager || isExecUser;
         const isVisLockedForExec = !isManager && countMode === 'BLIND_ALL';
         const liveStat = sessionStatsMap.get(s.id);
         const displayTotal = liveStat ? liveStat.total : (Number(s.total_items) || 0);
         const displayCounted = liveStat ? liveStat.counted : (Number(s.counted_items) || 0);
         const displayProgress = liveStat ? liveStat.progress : (displayTotal > 0 ? Math.round((displayCounted / displayTotal) * 100) : (Number(s.progress_percent) || 0));
+        const isCompleted100 = displayTotal > 0 && displayCounted >= displayTotal;
 
         let countModeBadge = '';
         if (countMode === 'BLIND_ALL') {
@@ -14397,12 +15031,15 @@
         }
 
         return `
-          <tr style="${isCurrentActive ? 'background: rgba(2, 132, 199, 0.08);' : ''}">
-            <td style="font-family: var(--font-mono); font-weight: 700; color: var(--accent);">
+          <tr class="${isCompleted100 ? 'session-row-complete' : ''}" style="${!isCompleted100 && isCurrentActive ? 'background: rgba(2, 132, 199, 0.08);' : ''}">
+            <td style="font-family: var(--font-mono); font-weight: 700; color: ${isCompleted100 ? '#059669' : 'var(--accent)'};">
               ${s.session_code}
               ${isCurrentActive ? `<span style="font-size: 0.65rem; background: var(--accent); color: #fff; font-weight: 700; padding: 2px 6px; border-radius: 4px; margin-left: 6px;">CURRENT</span>` : ''}
             </td>
-            <td style="font-weight: 600;">${s.title}</td>
+            <td style="font-weight: 600;">
+              <span>${s.title}</span>
+              ${isCompleted100 ? `<span class="badge badge-complete-100" style="margin-left: 6px;">✓ 100% Complete</span>` : ''}
+            </td>
             <td>${countModeBadge}</td>
             <td>
               <span class="badge ${isClosed ? 'badge-discrepancy' : 'badge-matched'}">
@@ -14410,9 +15047,9 @@
               </span>
             </td>
             <td>
-              <div style="font-family: var(--font-mono); font-weight: 700;">${displayProgress}%</div>
+              <div style="font-family: var(--font-mono); font-weight: 700; ${isCompleted100 ? 'color: #10b981;' : ''}">${displayProgress}%${isCompleted100 ? ' ✓' : ''}</div>
               <div class="progress-bar-track" style="margin-top: 2px; height: 6px; width: 90px;">
-                <div class="progress-bar-fill" style="width: ${displayProgress}%;"></div>
+                <div class="progress-bar-fill" style="width: ${displayProgress}%; ${isCompleted100 ? 'background: #10b981;' : ''}"></div>
               </div>
             </td>
             <td style="font-family: var(--font-mono); font-weight: 600;">${displayCounted} / ${displayTotal}</td>
@@ -14441,12 +15078,27 @@
                     <span>${s.executive_report_approved ? 'Exec. Export: ON' : 'Exec. Export: OFF'}</span>
                   </button>
                 ` : ''}
-                ${(isManager || (currentUser && isExecutive(currentUser) && s.executive_report_approved)) ? `
-                  <button class="btn btn-secondary btn-sm" onclick="exportSessionAuditExcel('${s.id}')" title="Download Full 5-Sheet Executive Excel Report">
+                ${(isManager || (isExecUser && s.executive_report_approved)) ? `
+                  <button class="btn btn-secondary btn-sm" onclick="exportSessionAuditExcel('${s.id}')" title="Download Full 6-Sheet Executive Excel Report">
                     <i data-lucide="file-spreadsheet" style="width: 14px; height: 14px; color: #34d399;"></i>
                     <span>Excel</span>
                   </button>
                 ` : ''}
+                ${(isManager || isExecUser) ? (isClosed ? `
+                  <button class="btn btn-secondary btn-sm" onclick="downloadLockedSessionPowerBiExcel('${s.id}')" style="border-color: rgba(14, 165, 233, 0.45); background: rgba(14, 165, 233, 0.08);" title="Download Power BI Excel Report (full details + Varience)">
+                    <i data-lucide="bar-chart-3" style="width: 14px; height: 14px; color: #0284c7;"></i>
+                    <span>PBI Excel</span>
+                  </button>
+                  <button class="btn btn-secondary btn-sm" onclick="openPowerBiExportModal('${s.id}')" style="border-color: rgba(16, 185, 129, 0.45); background: rgba(16, 185, 129, 0.08);" title="Copy full details or Varience to paste directly into Power BI">
+                    <i data-lucide="clipboard-copy" style="width: 14px; height: 14px; color: #10b981;"></i>
+                    <span>Copy PBI</span>
+                  </button>
+                ` : `
+                  <button class="btn btn-secondary btn-sm" onclick="showPowerBiLockRequiredToast('${s.id}')" style="opacity: 0.55;" title="Close & Lock session first to download or copy Power BI report">
+                    <i data-lucide="lock" style="width: 13px; height: 13px; color: var(--text-dim);"></i>
+                    <span>PBI (Lock 1st)</span>
+                  </button>
+                `) : ''}
                 <button class="btn btn-secondary btn-sm admin-only" onclick="toggleSessionLock('${s.id}')" title="${isClosed ? 'Reopen and unlock counting session' : 'Close and lock session for counters'}">
                   <i data-lucide="${isClosed ? 'unlock' : 'lock'}" style="width: 14px; height: 14px; color: ${isClosed ? '#34d399' : '#f87171'};"></i>
                   <span>${isClosed ? 'Reopen' : 'Lock'}</span>
@@ -16484,6 +17136,14 @@
     window.updateSessionBannerVisibility = updateSessionBannerVisibility;
     window.exportReconciliationReport = exportReconciliationReport;
     window.exportSessionAuditExcel = exportSessionAuditExcel;
+    window.canUserExportPowerBiReport = canUserExportPowerBiReport;
+    window.showPowerBiLockRequiredToast = showPowerBiLockRequiredToast;
+    window.buildLockedSessionPowerBiData = buildLockedSessionPowerBiData;
+    window.downloadLockedSessionPowerBiExcel = downloadLockedSessionPowerBiExcel;
+    window.copyLockedSessionForPowerBi = copyLockedSessionForPowerBi;
+    window.openPowerBiExportModal = openPowerBiExportModal;
+    window.closePowerBiExportModal = closePowerBiExportModal;
+    window.copyPowerBiFallbackBox = copyPowerBiFallbackBox;
     window.filterReconciliationTable = filterReconciliationTable;
     window.onReconSessionChange = onReconSessionChange;
     window.populateReconSessionDropdown = populateReconSessionDropdown;

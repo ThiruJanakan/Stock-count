@@ -647,4 +647,83 @@ describe('Lina Manufacturing · Enterprise Security & Integrity Test Suite', () 
     assert.strictEqual(mapCleared.get('ITM-REM-1').remarks, '');
   });
 
+  test('TST-20: Locked-Session Power BI Excel/Copy Report, Lock/Role Gating & 100% Highlighting', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const vm = require('node:vm');
+    const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+
+    assert.match(html, /id="powerBiExportModalBackdrop"/);
+    assert.match(html, /id="bannerPowerBiBtn"/);
+    assert.match(html, /id="reconExportPbiBtn"/);
+    assert.match(html, /id="reconCopyPbiBtn"/);
+    assert.match(html, /tr\.session-row-complete/);
+    assert.match(html, /badge-complete-100/);
+    assert.match(html, /function saveWorkbookCrossPlatform\(/);
+    assert.match(html, /function styleStandardDataTable\(/);
+
+    // Evaluate the Power BI helper functions directly from public/index.html in an isolated VM
+    const blockStart = html.indexOf('function canUserExportPowerBiReport(');
+    const blockEnd = html.indexOf('async function downloadLockedSessionPowerBiExcel(');
+    assert.ok(blockStart > 0 && blockEnd > blockStart, 'Power BI builder functions must exist cleanly');
+    const helperSrc = html.slice(blockStart, blockEnd);
+
+    const sandbox = {
+      isExecutive: (u) => Boolean(u && (u.role === 'EXECUTIVE' || u.role === 'SUPERVISOR')),
+      isSessionLocked: (s) => Boolean(s && (s.status === 'CLOSED' || s.status === 'LOCKED')),
+      isItemCounted: (item) => Boolean(item && (item.is_verified || item.last_counted_at || item.last_counted_by || Number(item.total_counted_qty) > 0 || item.is_unlisted)),
+      escapeCsvFormula: (v) => String(v ?? '')
+    };
+    vm.runInNewContext(helperSrc, sandbox);
+
+    const activeSes = { id: 'ses-1', session_code: 'SES-1', status: 'ACTIVE' };
+    const closedSes = { id: 'ses-2', session_code: 'SES-2', status: 'CLOSED', closed_at: '2026-08-15T10:00:00.000Z' };
+
+    // Strict lock & role gating: Counters never allowed; Admin & Executive allowed ONLY when locked
+    assert.strictEqual(sandbox.canUserExportPowerBiReport({ role: 'COUNTER' }, closedSes), false);
+    assert.strictEqual(sandbox.canUserExportPowerBiReport({ role: 'ADMIN' }, activeSes), false);
+    assert.strictEqual(sandbox.canUserExportPowerBiReport({ role: 'EXECUTIVE' }, activeSes), false);
+    assert.strictEqual(sandbox.canUserExportPowerBiReport({ role: 'ADMIN' }, closedSes), true);
+    assert.strictEqual(sandbox.canUserExportPowerBiReport({ role: 'EXECUTIVE' }, closedSes), true);
+
+    // Fiscal quarter mapping check (August 2026 -> FY2027 Q2 matching Power BI template)
+    const qInfo = sandbox.getFiscalQuarterLabel('2026-08-18T09:30:00.000Z');
+    assert.strictEqual(qInfo.month, 'August');
+    assert.strictEqual(qInfo.year, 2026);
+    assert.strictEqual(qInfo.fyQuarter, 'FY2027 Q2');
+
+    // Full details & Varience data building + TSV copy output check
+    const sampleItems = [
+      {
+        id: 'i1', session_id: 'ses-2', sku: 'RM-001', item_name: 'Matched Excipient',
+        zone_location: 'Warehouse A', batch_no: 'B1', uom: 'kg', expiry_date: '2027-01-01',
+        system_qty: 100, total_counted_qty: 100, is_verified: true,
+        last_counted_by: 'Pawan', last_counted_at: '2026-08-15T08:15:00.000Z', remarks: 'Sealed drum'
+      },
+      {
+        id: 'i2', session_id: 'ses-2', sku: 'RM-002', item_name: 'Surplus Foil',
+        zone_location: 'Warehouse B', batch_no: 'B2', uom: 'Each', expiry_date: '',
+        system_qty: 10, total_counted_qty: 12, is_verified: true,
+        last_counted_by: 'Indhunil', last_counted_at: '2026-08-15T09:45:00.000Z', remarks: '2 extra packs found'
+      }
+    ];
+
+    const pbi = sandbox.buildLockedSessionPowerBiData(closedSes, sampleItems, []);
+    assert.strictEqual(pbi.fullHeaders.length, 14);
+    assert.strictEqual(pbi.fullHeaders[0], 'Item Code');
+    assert.strictEqual(pbi.fullHeaders[11], 'Remark');
+    assert.strictEqual(pbi.fullRows.length, 2);
+    assert.strictEqual(pbi.fullRows[0][10], 'Match');
+    assert.strictEqual(pbi.fullRows[1][10], 'Excess');
+
+    assert.strictEqual(pbi.varianceHeaders.length, 16);
+    assert.strictEqual(pbi.varianceHeaders[5], 'System Qty (SAP)');
+    assert.strictEqual(pbi.varianceHeaders[13], 'FY Quarter');
+    assert.strictEqual(pbi.varianceRows.length, 1); // Only discrepant item included in Varience
+    assert.strictEqual(pbi.varianceRows[0][13], 'FY2027 Q2');
+    assert.strictEqual(pbi.varianceRows[0][15], '2 extra packs found');
+    assert.ok(pbi.fullTsv.includes('\t'), 'fullTsv must be tab-separated for Power BI paste');
+    assert.ok(pbi.varianceTsv.includes('FY2027 Q2'), 'varianceTsv must contain FY Quarter for Power BI paste');
+  });
+
 });
