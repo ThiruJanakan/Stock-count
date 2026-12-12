@@ -853,4 +853,80 @@ describe('Lina Manufacturing · Enterprise Security & Integrity Test Suite', () 
     assert.strictEqual(missingPatch.statusCode, 404);
   });
 
+  test('TST-22: Consolidated All-Locked-Sessions Power BI Variances, Unlisted Inclusion & Live Sync', async () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const vm = require('node:vm');
+    const XLSX = require('../vendor/xlsx.full.min.js');
+    const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+
+    assert.match(html, /id="dashDiscrepancySub"/);
+    assert.match(html, /id="sessionsAllLockedPbiBtn"/);
+    assert.match(html, /function buildAllLockedSessionsPowerBiData\(/);
+    assert.match(html, /function filterItemsForDashboardCard\(/);
+    assert.match(html, /function refreshDashboardCardModalData\(/);
+    assert.match(html, /backgroundSyncCloudDb\(18000\)/);
+
+    const expStart = html.indexOf('async function saveFileCrossPlatform');
+    const expEnd = html.indexOf('function openPowerBiExportModal');
+    assert.ok(expStart > 0 && expEnd > expStart);
+
+    const ses1 = { id: 'ses-l1', session_code: 'SES-L1', title: 'Aug Consumables', status: 'CLOSED', created_at: '2026-08-01T00:00:00Z', closed_at: '2026-08-20T00:00:00Z' };
+    const ses2 = { id: 'ses-l2', session_code: 'SES-L2', title: 'Oct Eng', status: 'CLOSED', created_at: '2026-10-01T00:00:00Z', closed_at: '2026-10-20T00:00:00Z' };
+    const sesOpen = { id: 'ses-op', session_code: 'SES-OP', title: 'Active Open', status: 'ACTIVE', created_at: '2026-12-01T00:00:00Z' };
+
+    const items = [
+      { id: 'i-a', session_id: 'ses-l1', sku: 'CN/001', item_name: 'Tape', zone_location: 'Consumables', uom: 'Each', system_qty: 10, total_counted_qty: 15, is_verified: true, last_counted_by: 'Indhunil', last_counted_at: '2026-08-18T10:00:00Z' },
+      { id: 'i-b', session_id: 'ses-l2', sku: 'UNL/999', item_name: 'Found Sensor', zone_location: 'Engineering', uom: 'Each', system_qty: 0, total_counted_qty: 3, is_unlisted: true, is_verified: true, last_counted_by: 'Pawan', last_counted_at: '2026-10-12T10:00:00Z', remarks: 'Unlisted spare' },
+      { id: 'i-c', session_id: 'ses-op', sku: 'RM/500', item_name: 'Active Session Variance', zone_location: 'Raw Materials', uom: 'kg', system_qty: 20, total_counted_qty: 5, is_verified: true }
+    ];
+
+    const savedBins = [];
+    const multiDb = { sessions: [ses1, ses2, sesOpen], items, logs: [] };
+    const sandbox = {
+      XLSX,
+      Uint8Array, ArrayBuffer, TextEncoder, TextDecoder,
+      Map, Set, Math, Date, Number, String, Array, Object, Intl, console,
+      setTimeout: () => {},
+      navigator: { userAgent: 'node' },
+      window: { AndroidStockStorage: null, matchMedia: () => ({ matches: false }), navigator: {} },
+      document: {
+        getElementById: () => null,
+        createElement: () => ({ href: '', download: '', rel: '', style: {}, click: () => {} }),
+        body: { appendChild: () => {}, removeChild: () => {} }
+      },
+      Blob: class FakeBlob { constructor(parts) { this.bytes = parts[0]; } },
+      URL: {
+        createObjectURL: (blob) => { savedBins.push(blob.bytes); return 'blob:ok'; },
+        revokeObjectURL: () => {}
+      },
+      currentUser: { id: 'u2', username: 'Ayeshika', full_name: 'Ayeshika', role: 'EXECUTIVE' },
+      activeSession: ses1,
+      appDb: multiDb,
+      loadDatabase: () => multiDb,
+      isExecutive: (u) => Boolean(u && (u.role === 'EXECUTIVE' || u.role === 'SUPERVISOR')),
+      isSessionLocked: (s) => Boolean(s && (s.status === 'CLOSED' || s.status === 'LOCKED')),
+      isItemCounted: (item) => Boolean(item && (item.is_verified || item.last_counted_at || item.last_counted_by || Number(item.total_counted_qty) > 0 || item.is_unlisted)),
+      escapeCsvFormula: (v) => String(v ?? ''),
+      getSessionProgressStatsMap: () => new Map(),
+      showToast: (msg, type) => { if (type === 'error') throw new Error('Toast error: ' + msg); },
+      playBeep: () => {},
+      logAuditEvent: () => {}
+    };
+    vm.runInNewContext(html.slice(expStart, expEnd), sandbox);
+
+    // Consolidated All-Locked Power BI Data must exclude OPEN sessions & include unlisted items as variances
+    const allPbi = sandbox.buildAllLockedSessionsPowerBiData(multiDb.sessions, items, []);
+    assert.strictEqual(allPbi.lockedSessions.length, 2);
+    assert.strictEqual(allPbi.fullRows.length, 2, 'Only locked session items included in full details');
+    assert.strictEqual(allPbi.varianceRows.length, 2, 'Both book variance & unlisted variance included across locked sessions');
+    assert.ok(allPbi.varianceTsv.includes('CN/001') && allPbi.varianceTsv.includes('UNL/999'));
+    assert.ok(!allPbi.varianceTsv.includes('RM/500'), 'Active unlocked session items must NOT leak into Power BI export');
+
+    await sandbox.downloadLockedSessionPowerBiExcel('ALL');
+    assert.strictEqual(savedBins.length, 1);
+    const wb = XLSX.read(savedBins[0], { type: 'array' });
+    assert.deepStrictEqual(wb.SheetNames, ['full details', 'Varience']);
+  });
+
 });

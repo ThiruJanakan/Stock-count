@@ -3729,7 +3729,7 @@
             <i data-lucide="alert-triangle" style="width: 16px; height: 16px; color: var(--accent-rose);"></i>
           </div>
           <div class="stat-value" id="dashDiscrepancyCount">0</div>
-          <div class="stat-sub">Requires recount or review</div>
+          <div class="stat-sub" id="dashDiscrepancySub">Variances &amp; unlisted items</div>
         </div>
 
         <!-- Unlisted Found Stock -->
@@ -4588,6 +4588,13 @@
               style="width: 132px; height: 36px; font-weight: 600; font-size: 0.8rem;" title="Filter Sessions by Created Month">
               <option value="ALL">All Months</option>
             </select>
+            <button class="btn btn-secondary btn-sm admin-only" id="sessionsAllLockedPbiBtn"
+              onclick="openPowerBiExportModal('ALL')"
+              style="display: none; border-color: rgba(14, 165, 233, 0.45); background: rgba(14, 165, 233, 0.08);"
+              title="Download or Copy Combined Power BI Excel (full details + Varience) across all Locked Sessions">
+              <i data-lucide="bar-chart-3" style="width: 14px; height: 14px; color: #0284c7;"></i>
+              <span>All Locked PBI</span>
+            </button>
             <button class="btn btn-secondary btn-sm admin-exclusive" onclick="openReplaceSheetForActiveSession()"
               title="Upload new or replacement spreadsheet for the active session">
               <i data-lucide="file-up" style="width: 14px; height: 14px; color: var(--accent);"></i>
@@ -7588,6 +7595,12 @@
       refreshActiveSession();
       try { updateLocationDropdowns(); } catch (_) { }
       markViewsDirtyAndRenderActive(['dashboard', 'counting', 'reconciliation', 'sessions', 'audit']);
+      try {
+        const modalBackdrop = document.getElementById('dashboardCardDetailModalBackdrop');
+        if (modalBackdrop && modalBackdrop.style.display === 'flex' && typeof refreshDashboardCardModalData === 'function') {
+          refreshDashboardCardModalData();
+        }
+      } catch (_) { }
     }
 
     const PENDING_COUNT_QUEUE_KEY = 'LINA_PENDING_COUNT_QUEUE';
@@ -8947,6 +8960,17 @@
 
       document.getElementById('dashMatchedCount').textContent = canViewAuditMetrics ? matched : '***';
       document.getElementById('dashDiscrepancyCount').textContent = canViewAuditMetrics ? discrepancy : '***';
+      const discSubEl = document.getElementById('dashDiscrepancySub');
+      if (discSubEl) {
+        if (!canViewAuditMetrics) {
+          discSubEl.textContent = 'Masked in Blind Count';
+        } else if (unlisted > 0) {
+          const sheetVars = Math.max(0, discrepancy - unlisted);
+          discSubEl.textContent = `${sheetVars} sheet var + ${unlisted} unlisted`;
+        } else {
+          discSubEl.textContent = 'Requires recount or review';
+        }
+      }
       document.getElementById('dashUnlistedCount').textContent = unlisted;
 
       // Hide unauthorized variance/reconciliation UI elements to save space & enforce strict blind rules
@@ -10723,13 +10747,27 @@
 
       const summaryBadge = document.getElementById('reconScopeSummaryBadge');
       if (summaryBadge) {
+        let reconVarCount = 0;
+        let reconUnlistedCount = 0;
+        filtered.forEach(item => {
+          const c = parseFloat(item.total_counted_qty) || 0;
+          const s = parseFloat(item.system_qty) || 0;
+          if (item.is_unlisted) {
+            reconUnlistedCount++;
+            reconVarCount++;
+          } else if (isItemCounted(item) && c !== s) {
+            reconVarCount++;
+          }
+        });
+        const varSummaryTag = ` · <span style="color: #f43f5e; font-weight: 700;">${reconVarCount} variances</span>` +
+          (reconUnlistedCount > 0 ? ` <span style="color: var(--text-dim); font-size: 0.74rem;">(incl. ${reconUnlistedCount} unlisted)</span>` : '');
         if (isAllSessions) {
           const totalSessionsCount = (appDb.sessions || []).length;
-          summaryBadge.innerHTML = `<span style="color: var(--accent); font-weight: 700;">🌐 All Sessions (${totalSessionsCount})</span> · <strong>${filtered.length}</strong> items`;
+          summaryBadge.innerHTML = `<span style="color: var(--accent); font-weight: 700;">🌐 All Sessions (${totalSessionsCount})</span> · <strong>${filtered.length}</strong> items${varSummaryTag}`;
         } else {
           const curSes = (appDb.sessions || []).find(s => s.id === reconSessionId);
           const sesCode = curSes ? curSes.session_code : reconSessionId;
-          summaryBadge.innerHTML = `<span style="color: #818cf8; font-weight: 700;">${escapeHtml(sesCode)}</span> · <strong>${filtered.length}</strong> items`;
+          summaryBadge.innerHTML = `<span style="color: #818cf8; font-weight: 700;">${escapeHtml(sesCode)}</span> · <strong>${filtered.length}</strong> items${varSummaryTag}`;
         }
       }
 
@@ -10751,6 +10789,7 @@
         let canExportRecon = isManager;
         let canExportPbiRecon = false;
         const curSesObj = !isAllSessions ? (appDb.sessions || []).find(s => s.id === reconSessionId) : null;
+        const hasAnyLockedSession = (appDb.sessions || []).some(s => isSessionLocked(s));
         if (isExec) {
           if (isAllSessions) {
             canExportRecon = (appDb.sessions || []).some(s => s.executive_report_approved);
@@ -10758,13 +10797,23 @@
             canExportRecon = Boolean(curSesObj && curSesObj.executive_report_approved);
           }
         }
-        if (!isAllSessions && curSesObj && canUserExportPowerBiReport(currentUser, curSesObj)) {
+        if (isAllSessions) {
+          canExportPbiRecon = Boolean((isManager || isExec) && hasAnyLockedSession);
+        } else if (curSesObj && canUserExportPowerBiReport(currentUser, curSesObj)) {
           canExportPbiRecon = true;
         }
         if (reconCsvBtn) reconCsvBtn.style.display = canExportRecon ? '' : 'none';
         if (reconExcelBtn) reconExcelBtn.style.display = canExportRecon ? '' : 'none';
-        if (reconPbiBtn) reconPbiBtn.style.display = canExportPbiRecon ? '' : 'none';
-        if (reconCopyPbiBtn) reconCopyPbiBtn.style.display = canExportPbiRecon ? '' : 'none';
+        if (reconPbiBtn) {
+          reconPbiBtn.style.display = canExportPbiRecon ? '' : 'none';
+          const spanEl = reconPbiBtn.querySelector('span');
+          if (spanEl) spanEl.textContent = isAllSessions ? 'All Locked PBI Excel' : 'Power BI Excel';
+        }
+        if (reconCopyPbiBtn) {
+          reconCopyPbiBtn.style.display = canExportPbiRecon ? '' : 'none';
+          const spanEl = reconCopyPbiBtn.querySelector('span');
+          if (spanEl) spanEl.textContent = isAllSessions ? 'Copy All Locked PBI' : 'Copy Power BI';
+        }
         exportActionsEl.style.display = (canExportRecon || canExportPbiRecon) ? 'flex' : 'none';
       }
 
@@ -12924,31 +12973,86 @@
       };
     }
 
-    async function downloadLockedSessionPowerBiExcel(sessionId) {
-      if (!currentUser || (currentUser.role !== 'ADMIN' && currentUser.role !== 'MANAGER' && !isExecutive(currentUser))) {
-        showToast('Access Denied: Only Administrators and Executives can download Power BI reports.', 'error');
-        playBeep(false);
-        return;
+    function buildAllLockedSessionsPowerBiData(allSessions = [], allItems = [], allLogs = []) {
+      const lockedSessions = (Array.isArray(allSessions) ? allSessions : [])
+        .filter(s => isSessionLocked(s))
+        .slice()
+        .sort((a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0));
+
+      const fullHeaders = [
+        'Item Code', 'Item Name', 'Location', 'Batch', 'UOM', 'Expiry',
+        'System Qty', 'Physical Count', 'Variance', 'Variance %', 'Status',
+        'Remark', 'Counted By', 'Counted At'
+      ];
+      const varianceHeaders = [
+        'Entity', 'Warehouse', 'Zone / Location', 'Item Code', 'Batch No', 'Item Description',
+        'Category', 'UoM', 'System Qty (SAP)', 'Physical Count Qty', 'Variance Qty', 'Variance %',
+        'Counted By', 'Count Type', 'Month', 'Year', 'FY Quarter', 'Variance Cleared?', 'Remarks'
+      ];
+
+      const fullRows = [];
+      const varianceRows = [];
+      const fullTsvParts = [fullHeaders.join('\t')];
+      const varianceTsvParts = [varianceHeaders.join('\t')];
+
+      lockedSessions.forEach(ses => {
+        const one = buildLockedSessionPowerBiData(ses, allItems, allLogs);
+        if (one.fullRows.length > 0) {
+          fullRows.push(...one.fullRows);
+          const lines = one.fullTsv.split('\n');
+          if (lines.length > 1) fullTsvParts.push(...lines.slice(1));
+        }
+        if (one.varianceRows.length > 0) {
+          varianceRows.push(...one.varianceRows);
+          const vLines = one.varianceTsv.split('\n');
+          if (vLines.length > 1) varianceTsvParts.push(...vLines.slice(1));
+        }
+      });
+
+      return {
+        isAllLocked: true,
+        lockedSessions,
+        session: {
+          id: 'ALL',
+          session_code: `ALL_LOCKED_${lockedSessions.length}_SESSIONS`,
+          title: `All Locked Sessions (${lockedSessions.length})`
+        },
+        fullHeaders,
+        fullRows,
+        varianceHeaders,
+        varianceRows,
+        fullTsv: fullTsvParts.join('\n'),
+        varianceTsv: varianceTsvParts.join('\n')
+      };
+    }
+
+    function resolvePowerBiScopeData(sessionId) {
+      appDb = loadDatabase();
+      const rawScope = sessionId ? String(sessionId).trim() : '';
+      if (rawScope === 'ALL' || rawScope === 'ALL_LOCKED') {
+        const data = buildAllLockedSessionsPowerBiData(appDb.sessions, appDb.items, appDb.logs);
+        if (data.lockedSessions.length === 0) {
+          showToast('No Closed & Locked sessions found yet. Close & Lock at least one session first.', 'warning', 4500);
+          playBeep(false);
+          return null;
+        }
+        return data;
       }
 
-      appDb = loadDatabase();
-      const targetId = sessionId && sessionId !== 'ALL' ? sessionId : (activeSession ? activeSession.id : null);
+      const targetId = rawScope || (activeSession ? activeSession.id : null);
       const session = (appDb.sessions || []).find(s => s.id === targetId);
       if (!session) {
-        showToast('Please select a specific session first.', 'error');
-        return;
+        showToast('Please select a locked session or choose "All Sessions".', 'error');
+        return null;
       }
       if (!isSessionLocked(session)) {
         showPowerBiLockRequiredToast(session.id);
-        return;
+        return null;
       }
+      return buildLockedSessionPowerBiData(session, appDb.items, appDb.logs);
+    }
 
-      const data = buildLockedSessionPowerBiData(session, appDb.items, appDb.logs);
-      if (data.fullRows.length === 0) {
-        showToast(`Session "${session.session_code}" has no items to export.`, 'warning');
-        return;
-      }
-
+    function buildStyledPowerBiWorkbook(data) {
       // Sheet 1: full details
       const fullAoa = [data.fullHeaders, ...data.fullRows];
       const wsFull = XLSX.utils.aoa_to_sheet(fullAoa);
@@ -12963,7 +13067,7 @@
 
       for (let r = 1; r < fullAoa.length; r++) {
         fullRh[r] = 20;
-        const isEven = (r % 2) === 0; // Row 2 (idx 1) dark zebra #FFF2F2F2 matches reference template!
+        const isEven = (r % 2) === 0;
         const row = fullAoa[r];
         for (let c = 0; c < 14; c++) {
           if (c === 6 || c === 7 || c === 8) {
@@ -13022,15 +13126,34 @@
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, wsFull, 'full details');
       XLSX.utils.book_append_sheet(wb, wsVar, 'Varience');
+      return wb;
+    }
 
+    async function downloadLockedSessionPowerBiExcel(sessionId) {
+      if (!currentUser || (currentUser.role !== 'ADMIN' && currentUser.role !== 'MANAGER' && !isExecutive(currentUser))) {
+        showToast('Access Denied: Only Administrators and Executives can download Power BI reports.', 'error');
+        playBeep(false);
+        return;
+      }
+
+      const data = resolvePowerBiScopeData(sessionId);
+      if (!data) return;
+      if (data.fullRows.length === 0) {
+        showToast(`"${data.session.session_code}" has no items to export.`, 'warning');
+        return;
+      }
+
+      const wb = buildStyledPowerBiWorkbook(data);
       const fileDate = new Date().toISOString().slice(0, 10);
-      const safeCode = String(session.session_code || session.id).replace(/[^a-zA-Z0-9_-]+/g, '_');
+      const safeCode = data.isAllLocked
+        ? 'ALL_LOCKED_SESSIONS'
+        : String(data.session.session_code || data.session.id).replace(/[^a-zA-Z0-9_-]+/g, '_');
       const filename = `Lina_PowerBI_Report_${safeCode}_${fileDate}.xlsx`;
 
       try {
         await saveWorkbookCrossPlatform(wb, filename, 'xlsx');
-        logAuditEvent('POWERBI_REPORT_DOWNLOADED', `Power BI 2-sheet Excel report downloaded for locked session ${session.session_code} by ${currentUser.username}`, session.session_code, 'AUDIT');
-        showToast(`Downloaded Power BI Excel (${data.fullRows.length} full details, ${data.varianceRows.length} Varience) for "${session.session_code}"!`, 'success');
+        logAuditEvent('POWERBI_REPORT_DOWNLOADED', `Power BI 2-sheet Excel report downloaded (${data.session.session_code}, ${data.varianceRows.length} variances) by ${currentUser.username}`, data.session.session_code, 'AUDIT');
+        showToast(`Downloaded Power BI Excel (${data.fullRows.length} full details, ${data.varianceRows.length} Varience) for "${data.session.title || data.session.session_code}"!`, 'success');
         playBeep(true);
       } catch (err) {
         showToast(`Power BI Excel download failed: ${err.message}`, 'error');
@@ -13045,19 +13168,8 @@
         return;
       }
 
-      appDb = loadDatabase();
-      const targetId = sessionId && sessionId !== 'ALL' ? sessionId : (activeSession ? activeSession.id : null);
-      const session = (appDb.sessions || []).find(s => s.id === targetId);
-      if (!session) {
-        showToast('Please select a locked session first.', 'error');
-        return;
-      }
-      if (!isSessionLocked(session)) {
-        showPowerBiLockRequiredToast(session.id);
-        return;
-      }
-
-      const data = buildLockedSessionPowerBiData(session, appDb.items, appDb.logs);
+      const data = resolvePowerBiScopeData(sessionId);
+      if (!data) return;
       const isVar = tableKey === 'variance';
       const tsvText = isVar ? data.varianceTsv : data.fullTsv;
       const rowCount = isVar ? data.varianceRows.length : data.fullRows.length;
@@ -13096,11 +13208,11 @@
       }
 
       if (copied) {
-        logAuditEvent('POWERBI_DATA_COPIED', `Copied "${tableLabel}" (${rowCount} rows) for Power BI from locked session ${session.session_code} by ${currentUser.username}`, session.session_code, 'AUDIT');
+        logAuditEvent('POWERBI_DATA_COPIED', `Copied "${tableLabel}" (${rowCount} rows) for Power BI (${data.session.session_code}) by ${currentUser.username}`, data.session.session_code, 'AUDIT');
         showToast(`Copied "${tableLabel}" (${rowCount} rows)! Open Power BI -> Enter Data & press Ctrl+V.`, 'success', 4500);
         playBeep(true);
       } else {
-        openPowerBiExportModal(session.id);
+        openPowerBiExportModal(data.isAllLocked ? 'ALL' : data.session.id);
         showToast(`Automatic clipboard blocked — use "Select All & Copy" below.`, 'warning', 4500);
         playBeep(false);
       }
@@ -13113,24 +13225,16 @@
         return;
       }
 
-      appDb = loadDatabase();
-      const targetId = sessionId && sessionId !== 'ALL' ? sessionId : (activeSession ? activeSession.id : null);
-      const session = (appDb.sessions || []).find(s => s.id === targetId);
-      if (!session) {
-        showToast('Please select a specific session first.', 'error');
-        return;
-      }
-      if (!isSessionLocked(session)) {
-        showPowerBiLockRequiredToast(session.id);
-        return;
-      }
+      const data = resolvePowerBiScopeData(sessionId);
+      if (!data) return;
 
-      _activePowerBiSessionId = session.id;
-      const data = buildLockedSessionPowerBiData(session, appDb.items, appDb.logs);
+      _activePowerBiSessionId = data.isAllLocked ? 'ALL' : data.session.id;
 
       const labelEl = document.getElementById('powerBiModalSessionLabel');
       if (labelEl) {
-        labelEl.textContent = `${session.session_code} · ${session.title || 'Stock Count'} (Closed & Locked)`;
+        labelEl.textContent = data.isAllLocked
+          ? `All Closed & Locked Sessions (${data.lockedSessions.length} session${data.lockedSessions.length === 1 ? '' : 's'})`
+          : `${data.session.session_code} · ${data.session.title || 'Stock Count'} (Closed & Locked)`;
       }
       const statsEl = document.getElementById('powerBiModalStatsBar');
       if (statsEl) {
@@ -14541,6 +14645,11 @@
       const sessionsTbl = document.getElementById('sessionsTable');
       const isManagerSes = currentUser && (currentUser.role === 'ADMIN' || currentUser.role === 'MANAGER');
       const isExecSes = currentUser && isExecutive(currentUser);
+      const allLockedBtn = document.getElementById('sessionsAllLockedPbiBtn');
+      if (allLockedBtn) {
+        const hasAnyLocked = (appDb.sessions || []).some(s => isSessionLocked(s));
+        allLockedBtn.style.display = ((isManagerSes || isExecSes) && hasAnyLocked) ? '' : 'none';
+      }
       if (sessionsTbl) {
         sessionsTbl.querySelectorAll('.admin-only').forEach(el => {
           el.style.display = (isManagerSes || isExecSes) ? '' : 'none';
@@ -15537,6 +15646,11 @@
       const sessionsTbl = document.getElementById('sessionsTable');
       const isManagerSes = currentUser && (currentUser.role === 'ADMIN' || currentUser.role === 'MANAGER');
       const isExecSes = currentUser && isExecutive(currentUser);
+      const allLockedBtn = document.getElementById('sessionsAllLockedPbiBtn');
+      if (allLockedBtn) {
+        const hasAnyLocked = (appDb.sessions || []).some(s => isSessionLocked(s));
+        allLockedBtn.style.display = ((isManagerSes || isExecSes) && hasAnyLocked) ? '' : 'none';
+      }
       if (sessionsTbl) {
         sessionsTbl.querySelectorAll('.admin-only').forEach(el => {
           el.style.display = (isManagerSes || isExecSes) ? '' : 'none';
@@ -17562,6 +17676,8 @@
     window.canUserExportPowerBiReport = canUserExportPowerBiReport;
     window.showPowerBiLockRequiredToast = showPowerBiLockRequiredToast;
     window.buildLockedSessionPowerBiData = buildLockedSessionPowerBiData;
+    window.buildAllLockedSessionsPowerBiData = buildAllLockedSessionsPowerBiData;
+    window.resolvePowerBiScopeData = resolvePowerBiScopeData;
     window.downloadLockedSessionPowerBiExcel = downloadLockedSessionPowerBiExcel;
     window.copyLockedSessionForPowerBi = copyLockedSessionForPowerBi;
     window.openPowerBiExportModal = openPowerBiExportModal;
@@ -17672,30 +17788,7 @@
       }
 
       const sessionItems = (appDb.items || []).filter(i => i.session_id === activeSession.id);
-      const matchedList = sessionItems.filter(item => {
-        const counted = parseFloat(item.total_counted_qty) || 0;
-        const sys = parseFloat(item.system_qty) || 0;
-        const isVer = Boolean(item.is_verified || item.last_counted_at || item.last_counted_by || counted > 0);
-        if (cardType === 'ALL') return true;
-        if (cardType === 'UNLISTED') return Boolean(item.is_unlisted);
-        if (cardType === 'COUNTED') return Boolean(item.is_unlisted ? isVer : isVer);
-        if (cardType === 'PENDING') return !isVer;
-        if (cardType === 'MATCHED') return !item.is_unlisted && isVer && counted === sys;
-        if (cardType === 'DISCREPANCY') return Boolean(item.is_unlisted) || (isVer && counted !== sys);
-        const days = computeItemDaysLeft(item.expiry_date);
-        if (days === null) return false;
-        if (cardType === 'EXPIRED') return days < 0;
-        if (cardType === 'CRITICAL') return days >= 0 && days <= 30;
-        if (cardType === 'WARNING') return days > 30 && days <= 90;
-        if (cardType === 'HEALTHY') return days > 90;
-        return true;
-      });
-
-      if (cardType === 'DISCREPANCY') {
-        matchedList.sort((a, b) => Math.abs((parseFloat(b.total_counted_qty) || 0) - (parseFloat(b.system_qty) || 0)) - Math.abs((parseFloat(a.total_counted_qty) || 0) - (parseFloat(a.system_qty) || 0)));
-      } else if (meta.expiry) {
-        matchedList.sort((a, b) => (computeItemDaysLeft(a.expiry_date) ?? 99999) - (computeItemDaysLeft(b.expiry_date) ?? 99999));
-      }
+      const matchedList = filterItemsForDashboardCard(sessionItems, cardType, meta);
 
       _dashCardModalState = { cardType, items: matchedList, limit: 250 };
 
@@ -17860,6 +17953,42 @@
       }, 60);
     }
 
+    function filterItemsForDashboardCard(sessionItems, cardType, meta = DASH_CARD_META[cardType] || {}) {
+      const list = (Array.isArray(sessionItems) ? sessionItems : []).filter(item => {
+        const counted = parseFloat(item.total_counted_qty) || 0;
+        const sys = parseFloat(item.system_qty) || 0;
+        const isVer = Boolean(item.is_verified || item.last_counted_at || item.last_counted_by || counted > 0);
+        if (cardType === 'ALL') return true;
+        if (cardType === 'UNLISTED') return Boolean(item.is_unlisted);
+        if (cardType === 'COUNTED') return Boolean(isVer);
+        if (cardType === 'PENDING') return !isVer;
+        if (cardType === 'MATCHED') return !item.is_unlisted && isVer && counted === sys;
+        if (cardType === 'DISCREPANCY') return Boolean(item.is_unlisted) || (isVer && counted !== sys);
+        const days = computeItemDaysLeft(item.expiry_date);
+        if (days === null) return false;
+        if (cardType === 'EXPIRED') return days < 0;
+        if (cardType === 'CRITICAL') return days >= 0 && days <= 30;
+        if (cardType === 'WARNING') return days > 30 && days <= 90;
+        if (cardType === 'HEALTHY') return days > 90;
+        return true;
+      });
+      if (cardType === 'DISCREPANCY') {
+        list.sort((a, b) => Math.abs((parseFloat(b.total_counted_qty) || 0) - (parseFloat(b.system_qty) || 0)) - Math.abs((parseFloat(a.total_counted_qty) || 0) - (parseFloat(a.system_qty) || 0)));
+      } else if (meta && meta.expiry) {
+        list.sort((a, b) => (computeItemDaysLeft(a.expiry_date) ?? 99999) - (computeItemDaysLeft(b.expiry_date) ?? 99999));
+      }
+      return list;
+    }
+
+    function refreshDashboardCardModalData() {
+      if (!activeSession || !_dashCardModalState || !_dashCardModalState.cardType) return;
+      appDb = loadDatabase();
+      const cardType = _dashCardModalState.cardType;
+      const sessionItems = (appDb.items || []).filter(i => i.session_id === activeSession.id);
+      _dashCardModalState.items = filterItemsForDashboardCard(sessionItems, cardType, DASH_CARD_META[cardType]);
+      renderDashboardCardModalRows();
+    }
+
     function closeDashboardCardModal() {
       const backdrop = document.getElementById('dashboardCardDetailModalBackdrop');
       if (backdrop) backdrop.style.display = 'none';
@@ -18011,6 +18140,17 @@
       } catch (_) { }
       setTimeout(checkForSystemUpdates, 2500);
       setInterval(checkForSystemUpdates, 180000);
+      // Periodic cloud sync keeps variances and unlisted items updated across all users
+      setInterval(() => {
+        if (!document.hidden && currentUser && navigator.onLine && typeof backgroundSyncCloudDb === 'function') {
+          backgroundSyncCloudDb(18000);
+        }
+      }, 20000);
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && currentUser && navigator.onLine && typeof backgroundSyncCloudDb === 'function') {
+          backgroundSyncCloudDb(5000);
+        }
+      });
       if (!navigator.onLine) {
         showNetworkRecoveryBanner('Offline Mode Active', 'Internet is disconnected. Your counts save locally until reconnected.');
       }
