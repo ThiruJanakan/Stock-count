@@ -818,7 +818,7 @@ describe('Lina Stock Count · Reconciliation & Blind Recount Suite', () => {
     }
   });
 
-  test('TST-REC-08: Pure domain rules, all 12 reason codes & synced UI contracts', () => {
+  test('TST-REC-08: Pure domain rules, all 12 reason codes & synced UI contracts', async () => {
     assert.strictEqual(RECONCILIATION_REASONS.length, 12);
     const compMatchBook = computeRecountComparison({ book_qty_snapshot: 50, first_count_qty_snapshot: 45, case_type: 'SHORTAGE' }, 50, 0);
     assert.strictEqual(compMatchBook.suggested_fixed, 'YES');
@@ -842,6 +842,37 @@ describe('Lina Stock Count · Reconciliation & Blind Recount Suite', () => {
     assert.strictEqual(stripped.first_count_qty_snapshot, undefined);
     assert.strictEqual(stripped.first_variance, undefined);
 
+    // Double-start protection & large-session batch freeze speed check (500 items)
+    const largeSesId = 'ses-recon-large-500';
+    const largeItems = Array.from({ length: 500 }, (_, idx) => ({
+      id: `itm-large-${idx}`,
+      sku: `SKU-L-${idx}`,
+      item_name: `Batch Item ${idx}`,
+      barcode: `BC-L-${idx}`,
+      batch_no: 'BL',
+      zone_location: idx % 2 === 0 ? 'ZONE-X' : 'ZONE-Y',
+      system_qty: 10,
+      total_counted_qty: idx % 10 === 0 ? 8 : 10,
+      is_verified: true,
+      uom: 'PCS'
+    }));
+    const createLarge = await apiRequest('/api/stock/session', {
+      method: 'POST',
+      token: adminAuth.token,
+      body: { session: { id: largeSesId, session_code: 'SC-LARGE-500', title: 'Large Batch Test', count_type: 'BLIND_COUNT', status: 'ACTIVE' }, items: largeItems }
+    });
+    assert.strictEqual(createLarge.status, 201);
+    const t0 = Date.now();
+    const startLarge = await apiRequest(`/api/sessions/${largeSesId}/reconciliation/start`, {
+      method: 'POST',
+      token: adminAuth.token,
+      body: {}
+    });
+    const elapsedMs = Date.now() - t0;
+    assert.strictEqual(startLarge.status, 200, `500-item start failed: ${startLarge.text}`);
+    assert.strictEqual(startLarge.json.created_cases_count, 50);
+    assert.ok(elapsedMs < 5000, `Expected 500-item batch freeze under 5000ms, took ${elapsedMs}ms`);
+
     const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
     for (const marker of [
       'id="view-recount-tasks"',
@@ -861,6 +892,242 @@ describe('Lina Stock Count · Reconciliation & Blind Recount Suite', () => {
       'UNRECORDED_RECEIPT'
     ]) {
       assert.ok(html.includes(marker), `public/index.html missing expected marker: ${marker}`);
+    }
+  });
+
+  test('TST-REC-09: Session staff assignment (multi-staff, Assign All, counter isolation & Executive ongoing reassignment)', async () => {
+    const sesMultiId = 'ses-staff-multi';
+    const sesC1OnlyId = 'ses-staff-c1-only';
+    const sesAllId = 'ses-staff-all';
+
+    // 1. Create session assigned to MULTIPLE counters (counter1 + counter2)
+    const createMulti = await apiRequest('/api/stock/session', {
+      method: 'POST',
+      token: execAuth.token,
+      body: {
+        session: {
+          id: sesMultiId,
+          session_code: 'SC-STAFF-MULTI',
+          title: 'Multi-Counter Session',
+          count_type: 'BLIND_COUNT',
+          status: 'ACTIVE',
+          assigned_all: false,
+          assigned_user_ids: [counter1Auth.user.id, counter2Auth.user.id]
+        },
+        items: [{
+          id: 'itm-staff-multi',
+          sku: 'STF-M1',
+          item_name: 'Multi Staff Item',
+          barcode: 'BC-STF-M1',
+          zone_location: 'ZONE-A',
+          system_qty: 20,
+          total_counted_qty: 0
+        }]
+      }
+    });
+    assert.strictEqual(createMulti.status, 201);
+
+    // 2. Create second session assigned ONLY to counter1 (tests counter1 assigned to >1 session & counter2 blocked)
+    const createC1Only = await apiRequest('/api/stock/session', {
+      method: 'POST',
+      token: adminAuth.token,
+      body: {
+        session: {
+          id: sesC1OnlyId,
+          session_code: 'SC-STAFF-C1',
+          title: 'Counter1 Exclusive Session',
+          count_type: 'BLIND_COUNT',
+          status: 'ACTIVE',
+          assigned_all: false,
+          assigned_user_ids: [counter1Auth.user.id]
+        },
+        items: [{
+          id: 'itm-staff-c1',
+          sku: 'STF-C1',
+          item_name: 'Counter1 Exclusive Item',
+          barcode: 'BC-STF-C1',
+          zone_location: 'ZONE-B',
+          system_qty: 15,
+          total_counted_qty: 0
+        }]
+      }
+    });
+    assert.strictEqual(createC1Only.status, 201);
+
+    // 3. Create session with Assign All option (assigned_all: true)
+    const createAll = await apiRequest('/api/stock/session', {
+      method: 'POST',
+      token: execAuth.token,
+      body: {
+        session: {
+          id: sesAllId,
+          session_code: 'SC-STAFF-ALL',
+          title: 'Assign All Session',
+          count_type: 'BLIND_COUNT',
+          status: 'ACTIVE',
+          assigned_all: true,
+          assigned_user_ids: []
+        },
+        items: [{
+          id: 'itm-staff-all',
+          sku: 'STF-ALL',
+          item_name: 'All Staff Item',
+          barcode: 'BC-STF-ALL',
+          zone_location: 'ZONE-C',
+          system_qty: 10,
+          total_counted_qty: 0
+        }]
+      }
+    });
+    assert.strictEqual(createAll.status, 201);
+
+    // Validation: assigned_all: false with empty array is rejected (400)
+    const badCreate = await apiRequest('/api/stock/session', {
+      method: 'POST',
+      token: execAuth.token,
+      body: {
+        session: {
+          id: 'ses-staff-invalid',
+          session_code: 'SC-STAFF-BAD',
+          title: 'No Staff Selected',
+          count_type: 'BLIND_COUNT',
+          status: 'ACTIVE',
+          assigned_all: false,
+          assigned_user_ids: []
+        },
+        items: []
+      }
+    });
+    assert.strictEqual(badCreate.status, 400);
+
+    // Visibility check in GET /api/stock/db:
+    // counter1 sees ALL three sessions (>1 session allowed for one counter)
+    const dbC1 = await apiRequest('/api/stock/db', { token: counter1Auth.token });
+    assert.strictEqual(dbC1.status, 200);
+    const c1SesIds = new Set((dbC1.json.sessions || []).map(s => s.id));
+    assert.ok(c1SesIds.has(sesMultiId), 'Counter 1 should see multi-counter session');
+    assert.ok(c1SesIds.has(sesC1OnlyId), 'Counter 1 should also see second assigned session');
+    assert.ok(c1SesIds.has(sesAllId), 'Counter 1 should see Assign All session');
+
+    // counter2 sees multi-counter + Assign All, NEVER counter1-only session or its items
+    const dbC2 = await apiRequest('/api/stock/db', { token: counter2Auth.token });
+    assert.strictEqual(dbC2.status, 200);
+    const c2SesIds = new Set((dbC2.json.sessions || []).map(s => s.id));
+    const c2ItemIds = new Set((dbC2.json.items || []).map(i => i.id));
+    assert.ok(c2SesIds.has(sesMultiId), 'Counter 2 should see multi-counter session');
+    assert.ok(c2SesIds.has(sesAllId), 'Counter 2 should see Assign All session');
+    assert.ok(!c2SesIds.has(sesC1OnlyId), 'Counter 2 must NOT see unassigned session');
+    assert.ok(!c2ItemIds.has('itm-staff-c1'), 'Counter 2 must NOT receive items from unassigned session');
+
+    // Executive, Manager, and Admin ALWAYS see all sessions regardless of staff assignment
+    for (const privAuth of [execAuth, managerAuth, adminAuth]) {
+      const dbPriv = await apiRequest('/api/stock/db', { token: privAuth.token });
+      assert.strictEqual(dbPriv.status, 200);
+      const privSesIds = new Set((dbPriv.json.sessions || []).map(s => s.id));
+      assert.ok(privSesIds.has(sesMultiId) && privSesIds.has(sesC1OnlyId) && privSesIds.has(sesAllId),
+        `${privAuth.user.role} must see all sessions regardless of staff assignment`);
+    }
+
+    // Server-side guard: Unassigned counter2 gets 403 on holds, count submit, and item edit
+    const c2HoldDenied = await apiRequest('/api/stock/holds', {
+      method: 'POST',
+      token: counter2Auth.token,
+      body: { action: 'ACQUIRE', itemId: 'itm-staff-c1', session_id: sesC1OnlyId, sku: 'STF-C1' }
+    });
+    assert.strictEqual(c2HoldDenied.status, 403);
+
+    const c2CountDenied = await apiRequest('/api/stock/count', {
+      method: 'POST',
+      token: counter2Auth.token,
+      body: { sku: 'STF-C1', counted_qty: 12, location: 'ZONE-B', session_id: sesC1OnlyId }
+    });
+    assert.strictEqual(c2CountDenied.status, 403);
+
+    const c2EditDenied = await apiRequest('/api/stock/item', {
+      method: 'PATCH',
+      token: counter2Auth.token,
+      body: { id: 'itm-staff-c1', batch_no: 'B99' }
+    });
+    assert.strictEqual(c2EditDenied.status, 403);
+
+    // Assigned counter1 CAN count across BOTH assigned sessions
+    const c1CountMulti = await apiRequest('/api/stock/count', {
+      method: 'POST',
+      token: counter1Auth.token,
+      body: { sku: 'STF-M1', counted_qty: 20, location: 'ZONE-A', session_id: sesMultiId }
+    });
+    assert.strictEqual(c1CountMulti.status, 200);
+
+    const c1CountSingle = await apiRequest('/api/stock/count', {
+      method: 'POST',
+      token: counter1Auth.token,
+      body: { sku: 'STF-C1', counted_qty: 14, location: 'ZONE-B', session_id: sesC1OnlyId }
+    });
+    assert.strictEqual(c1CountSingle.status, 200);
+
+    // Executive reassigns ongoing session from their end -> switch sesC1OnlyId to counter2 only
+    const badExecPatch = await apiRequest('/api/stock/session', {
+      method: 'PATCH',
+      token: execAuth.token,
+      body: { id: sesC1OnlyId, assigned_all: false, assigned_user_ids: [] }
+    });
+    assert.strictEqual(badExecPatch.status, 400);
+
+    const execReassign = await apiRequest('/api/stock/session', {
+      method: 'PATCH',
+      token: execAuth.token,
+      body: { id: sesC1OnlyId, assigned_all: false, assigned_user_ids: [counter2Auth.user.id] }
+    });
+    assert.strictEqual(execReassign.status, 200);
+    assert.strictEqual(execReassign.json.updated.assigned_all, false);
+    assert.deepStrictEqual(execReassign.json.updated.assigned_user_ids, [counter2Auth.user.id]);
+
+    // After reassignment: counter2 now sees and counts it; counter1 no longer sees it and gets 403
+    const dbC2After = await apiRequest('/api/stock/db', { token: counter2Auth.token });
+    assert.ok((dbC2After.json.sessions || []).some(s => s.id === sesC1OnlyId), 'Counter 2 should see reassigned session');
+    const c2CountNow = await apiRequest('/api/stock/count', {
+      method: 'POST',
+      token: counter2Auth.token,
+      body: { sku: 'STF-C1', counted_qty: 15, location: 'ZONE-B', session_id: sesC1OnlyId }
+    });
+    assert.strictEqual(c2CountNow.status, 200);
+
+    const dbC1After = await apiRequest('/api/stock/db', { token: counter1Auth.token });
+    assert.ok(!(dbC1After.json.sessions || []).some(s => s.id === sesC1OnlyId), 'Counter 1 should no longer see session after reassignment');
+    const c1CountNowDenied = await apiRequest('/api/stock/count', {
+      method: 'POST',
+      token: counter1Auth.token,
+      body: { sku: 'STF-C1', counted_qty: 16, location: 'ZONE-B', session_id: sesC1OnlyId }
+    });
+    assert.strictEqual(c1CountNowDenied.status, 403);
+
+    // Executive restores Assign All on ongoing session
+    const execAssignAll = await apiRequest('/api/stock/session', {
+      method: 'PATCH',
+      token: execAuth.token,
+      body: { id: sesC1OnlyId, assigned_all: true, assigned_user_ids: [] }
+    });
+    assert.strictEqual(execAssignAll.status, 200);
+    const dbC1Restored = await apiRequest('/api/stock/db', { token: counter1Auth.token });
+    assert.ok((dbC1Restored.json.sessions || []).some(s => s.id === sesC1OnlyId), 'Counter 1 should see session again after Assign All');
+
+    // Audit action logged
+    const auditRes = await apiRequest('/api/audit', { token: adminAuth.token });
+    assert.strictEqual(auditRes.status, 200);
+    const actions = new Set((auditRes.json.audit_trails || []).map(a => a.action));
+    assert.ok(actions.has('SESSION_STAFF_ASSIGNED'), 'Expected SESSION_STAFF_ASSIGNED audit entry');
+
+    // Synced UI markers check in public/index.html
+    const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+    for (const marker of [
+      'id="uploadSessionAssignAll"',
+      'id="newSessionAssignAll"',
+      'id="assignSessionStaffModalBackdrop"',
+      'id="bannerAssignStaffBtn"',
+      'openAssignSessionStaffModal',
+      'submitAssignSessionStaffForm'
+    ]) {
+      assert.ok(html.includes(marker), `public/index.html missing staff assignment marker: ${marker}`);
     }
   });
 });

@@ -46,6 +46,7 @@ An enterprise-grade, dual-mode stock verification platform designed for Lina Man
 ## Core Capabilities
 
 - **High-Speed Warehouse Physical Counting**: Instant barcode lookup, SKU matching, location grouping, and real-time quantity validation.
+- **Session Staff Assignment & Isolation**: Assign one, multiple, or all counters (`Assign All`) during session creation or reassign ongoing sessions live as an Executive, Manager, or Admin. Unassigned counters are blocked both in the UI and server-side while privileged oversight roles always retain full visibility.
 - **Server-Side Blind Count Enforcement**: Prevents count bias by strictly omitting system stock quantities and variances for operational `COUNTER` accounts.
 - **Authoritative Security & RBAC**:
   - Cryptographic **PBKDF2-HMAC-SHA256** password hashing with cryptographically secure per-user salts.

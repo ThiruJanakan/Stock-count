@@ -3733,6 +3733,14 @@
             <span id="bannerBlindBtnText">Blind Mode</span>
           </button>
 
+          <!-- Admin & Executive Counting Staff Assignment Control -->
+          <button class="btn btn-secondary btn-sm admin-only" id="bannerAssignStaffBtn"
+            onclick="openAssignSessionStaffModal(activeSession ? activeSession.id : '')"
+            title="Assign or reassign counting staff for this session">
+            <i data-lucide="users" style="width: 14px; height: 14px; color: var(--accent);"></i>
+            <span id="bannerAssignStaffText">Staff: All</span>
+          </button>
+
           <!-- Download Excel button (Governed by Admin approval for Executive) -->
           <button class="btn btn-secondary btn-sm admin-exclusive" id="bannerReplaceSheetBtn"
             onclick="openReplaceSheetForActiveSession()"
@@ -4498,7 +4506,7 @@
       <!-- Card 1: Reconciliation Cases Worklist & Governance -->
       <div class="card" id="reconWorklistCard" style="margin-bottom: 1.5rem;">
         <div class="card-title" style="flex-wrap: wrap; gap: 0.75rem; align-items: flex-start;">
-          <div>
+          <div style="flex: 1; min-width: 240px;">
             <div style="display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap;">
               <i data-lucide="folder-kanban" style="width: 18px; height: 18px; color: #8b5cf6;"></i>
               <span>Reconciliation Variance Case Worklist</span>
@@ -4511,6 +4519,14 @@
               id="reconWorklistSubtitle">
               Freeze first counts, auto-generate discrepancy cases, assign blind recounts, compare figures, and record
               final decisions.
+            </div>
+            <div style="margin-top: 0.55rem; display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap;">
+              <span style="font-size: 0.74rem; font-weight: 700; color: var(--text-muted);">Worklist Session:</span>
+              <select id="reconWorklistSessionSelect" class="form-select"
+                style="font-weight: 600; font-size: 0.8rem; height: 34px; max-width: 380px; flex: 1; min-width: 200px;"
+                onchange="onReconWorklistSessionSelectChange(this.value)">
+                <option value="ALL">🌐 All Sessions</option>
+              </select>
             </div>
           </div>
           <div style="display: flex; gap: 0.45rem; flex-wrap: wrap; align-items: center;">
@@ -5032,6 +5048,31 @@
               </button>
             </div>
           </div>
+
+          <div id="uploadSessionStaffConfigBox"
+            style="margin-top: 0.9rem; padding-top: 0.85rem; border-top: 1px dashed rgba(14, 165, 233, 0.25);">
+            <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.5rem;">
+              <label style="display: flex; align-items: center; gap: 0.5rem; font-weight: 700; font-size: 0.82rem; color: var(--text); cursor: pointer;">
+                <input type="checkbox" id="uploadSessionAssignAll" checked
+                  onchange="toggleStaffPickerMode('upload')" style="width: 16px; height: 16px;" />
+                <span>Assign All Active Counters (When Activating New Session)</span>
+                <span class="badge badge-matched" id="uploadSessionStaffCountBadge" style="font-size: 0.68rem;">All Counters</span>
+              </label>
+              <span style="font-size: 0.72rem; color: var(--text-dim);">Uncheck to assign one or more specific counters (Executives &amp; Admin always see all sessions).</span>
+            </div>
+            <div id="uploadSessionStaffSelectWrap"
+              style="display: none; background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 0.7rem;">
+              <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin-bottom: 0.5rem;">
+                <input type="text" id="uploadSessionStaffSearch" class="form-input"
+                  style="flex: 1 1 180px; height: 34px; font-size: 0.8rem;"
+                  placeholder="Filter counters by name or username..." oninput="renderStaffPickerList('upload')" />
+                <button type="button" class="btn btn-secondary btn-sm" onclick="selectAllInStaffPicker('upload', true)">Select All</button>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="selectAllInStaffPicker('upload', false)">Clear</button>
+              </div>
+              <div id="uploadSessionStaffList"
+                style="display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 0.45rem; max-height: 165px; overflow-y: auto;"></div>
+            </div>
+          </div>
         </div>
 
         <div class="table-container" style="max-height: 420px; overflow-y: auto;">
@@ -5104,6 +5145,7 @@
                 <th>Code</th>
                 <th>Title</th>
                 <th>Count Type</th>
+                <th>Assigned Staff</th>
                 <th>Status</th>
                 <th>Progress</th>
                 <th>Items Counted</th>
@@ -5113,7 +5155,7 @@
             </thead>
             <tbody id="sessionsTableBody">
               <tr>
-                <td colspan="8" style="text-align:center; padding: 2rem;">Loading sessions...</td>
+                <td colspan="9" style="text-align:center; padding: 2rem;">Loading sessions...</td>
               </tr>
             </tbody>
           </table>
@@ -5526,6 +5568,24 @@
             <option value="BLIND_ALL">Strict Blind (Hidden from Counters & Executives - Manager Only)</option>
             <option value="OPEN_COUNT">Open Count (System Qty visible to all users)</option>
           </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Assign Counting Staff</label>
+          <label style="display: flex; align-items: center; gap: 0.5rem; font-weight: 700; font-size: 0.82rem; cursor: pointer; margin-bottom: 0.45rem;">
+            <input type="checkbox" id="newSessionAssignAll" checked onchange="toggleStaffPickerMode('new')" style="width: 16px; height: 16px;" />
+            <span>Assign All Active Counters</span>
+            <span class="badge badge-matched" id="newSessionStaffCountBadge" style="font-size: 0.68rem;">All Counters</span>
+          </label>
+          <div id="newSessionStaffSelectWrap"
+            style="display: none; background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 0.65rem;">
+            <div style="display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; margin-bottom: 0.45rem;">
+              <input type="text" id="newSessionStaffSearch" class="form-input" style="flex: 1 1 150px; height: 32px; font-size: 0.78rem;"
+                placeholder="Filter counters..." oninput="renderStaffPickerList('new')" />
+              <button type="button" class="btn btn-secondary btn-sm" onclick="selectAllInStaffPicker('new', true)">All</button>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="selectAllInStaffPicker('new', false)">Clear</button>
+            </div>
+            <div id="newSessionStaffList" style="display: flex; flex-direction: column; gap: 0.35rem; max-height: 150px; overflow-y: auto;"></div>
+          </div>
         </div>
       </form>
     </div>
@@ -6893,6 +6953,50 @@
     </div>
   </div>
 
+  <!-- Assign / Reassign Counting Staff for Ongoing or New Session Modal -->
+  <div class="modal-backdrop" id="assignSessionStaffModalBackdrop" style="display: none;"
+    onclick="if(event.target === this) closeAssignSessionStaffModal()">
+    <div class="custom-modal-dialog" style="max-width: 560px; width: 95%; margin: auto; max-height: calc(100dvh - 2rem); overflow-y: auto;">
+      <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; margin-bottom: 0.9rem;">
+        <div>
+          <h3 style="margin: 0; font-size: 1.1rem; font-weight: 800;">Assign Counting Staff to Session</h3>
+          <div style="font-size: 0.78rem; color: var(--text-dim); margin-top: 2px;" id="assignSessionStaffSubtitle">Session: —</div>
+        </div>
+        <button class="btn btn-secondary btn-sm" onclick="closeAssignSessionStaffModal()"><i data-lucide="x" style="width: 16px; height: 16px;"></i></button>
+      </div>
+
+      <form onsubmit="submitAssignSessionStaffForm(event)">
+        <input type="hidden" id="assignSessionStaffTargetId" value="" />
+        <div style="background: rgba(14, 165, 233, 0.08); border: 1px solid rgba(14, 165, 233, 0.25); border-radius: var(--radius-md); padding: 0.75rem; margin-bottom: 0.9rem;">
+          <label style="display: flex; align-items: center; gap: 0.55rem; font-weight: 700; font-size: 0.86rem; cursor: pointer;">
+            <input type="checkbox" id="modalSessionAssignAll" checked onchange="toggleStaffPickerMode('modal')" style="width: 17px; height: 17px;" />
+            <span>Assign All Active Counters</span>
+            <span class="badge badge-matched" id="modalSessionStaffCountBadge" style="font-size: 0.68rem;">All Counters</span>
+          </label>
+          <div style="font-size: 0.74rem; color: var(--text-dim); margin-top: 0.35rem; line-height: 1.4;">
+            When specific counters are selected, this session will appear <strong>only for those assigned Counters</strong> (plus all Executives, Managers &amp; Admin). Counters can be assigned to multiple sessions at the same time.
+          </div>
+        </div>
+
+        <div id="modalSessionStaffSelectWrap" style="display: none; margin-bottom: 1rem;">
+          <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin-bottom: 0.55rem;">
+            <input type="text" id="modalSessionStaffSearch" class="form-input" style="flex: 1 1 190px; height: 36px; font-size: 0.82rem;"
+              placeholder="Search counters by name or username..." oninput="renderStaffPickerList('modal')" />
+            <button type="button" class="btn btn-secondary btn-sm" onclick="selectAllInStaffPicker('modal', true)">Select All</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="selectAllInStaffPicker('modal', false)">Clear</button>
+          </div>
+          <div id="modalSessionStaffList"
+            style="display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.5rem; max-height: 240px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius-md); padding: 0.65rem; background: var(--bg-subtle);"></div>
+        </div>
+
+        <div style="display: flex; justify-content: flex-end; gap: 0.5rem;">
+          <button type="button" class="btn btn-secondary" onclick="closeAssignSessionStaffModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="saveSessionStaffBtn">Save Staff Assignment</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Review Comparison, Count Entries & Close Case Decision Modal -->
   <div class="modal-backdrop" id="reconDecisionModalBackdrop" style="display: none;"
     onclick="if(event.target === this) closeReconDecisionModal()">
@@ -8229,6 +8333,12 @@
           console.log(`[Cloud Sync] Session ${session.session_code || session.id} successfully synced to Cloud.`);
         } else if (res.status === 403) {
           console.warn(`[Cloud Sync] Session ${session.session_code || session.id} sync skipped: Server permission restricted (403).`);
+        } else if (res.status === 503) {
+          const errData = await res.json().catch(() => ({}));
+          if (typeof showToast === 'function') {
+            showToast(errData.error || 'Database migration needed before saving staff-restricted sessions.', 'error', 7000);
+          }
+          console.warn('[Cloud Sync] Failed 503:', errData.error || res.status);
         } else {
           console.warn('[Cloud Sync] Failed to sync session to cloud:', res.status);
         }
@@ -8940,6 +9050,7 @@
 
         // 1. Resolve active session first so visible view renders immediately
         try { refreshActiveSession(); } catch (_) { }
+        try { renderSessionStaffPickers(); } catch (_) { }
 
         // 2. Switch to landing view & mark remaining tabs dirty (lazy-rendered on tab click)
         const landingView = (currentUser && currentUser.role === 'COUNTER') ? 'counting' : 'dashboard';
@@ -9429,11 +9540,53 @@
       return Boolean(session && (session.first_count_frozen || session.reconciliation_status === 'IN_PROGRESS' || session.reconciliation_status === 'COMPLETED'));
     }
 
+    function parseAssignedUserIdsClient(raw) {
+      let arr = [];
+      if (Array.isArray(raw)) {
+        arr = raw;
+      } else if (typeof raw === 'string' && raw.trim()) {
+        const s = raw.trim();
+        if (s.startsWith('[')) {
+          try {
+            const parsed = JSON.parse(s);
+            if (Array.isArray(parsed)) arr = parsed;
+          } catch (_) {
+            arr = [];
+          }
+        } else {
+          arr = s.split(',');
+        }
+      }
+      const seen = new Set();
+      const out = [];
+      arr.forEach(v => {
+        const str = String(v || '').trim();
+        if (str && !seen.has(str)) {
+          seen.add(str);
+          out.push(str);
+        }
+      });
+      return out;
+    }
+
+    function isCounterAssignedToSessionClient(user, session) {
+      if (!session) return false;
+      if (!user || user.role !== 'COUNTER') return true;
+      const assignedAll = (session.assigned_all === undefined || session.assigned_all === null)
+        ? true
+        : (session.assigned_all === true || session.assigned_all === 1 || String(session.assigned_all).toLowerCase() === 'true');
+      if (assignedAll) return true;
+      const ids = parseAssignedUserIdsClient(session.assigned_user_ids);
+      const uid = user.id ? String(user.id).trim() : '';
+      const uname = user.username ? String(user.username).trim().toLowerCase() : '';
+      return ids.some(id => (uid && id === uid) || (uname && id.toLowerCase() === uname));
+    }
+
     function getVisibleSessionsForUser(user = currentUser) {
       const db = (typeof loadDatabase === 'function') ? loadDatabase() : (appDb || {});
       const all = Array.isArray(db.sessions) ? db.sessions : [];
       if (user && user.role === 'COUNTER') {
-        return all.filter(s => !isSessionLocked(s));
+        return all.filter(s => !isSessionLocked(s) && isCounterAssignedToSessionClient(user, s));
       }
       return all;
     }
@@ -9558,27 +9711,33 @@
       if (!visibleSessions || visibleSessions.length === 0) {
         activeSession = null;
         localStorage.removeItem('LINA_ACTIVE_SESSION_ID');
-        const emptyOpt = (currentUser && currentUser.role === 'COUNTER' && (appDb.sessions || []).length > 0)
-          ? '<option value="">-- No Open Sessions Available --</option>'
+        const allSessionsList = appDb.sessions || [];
+        const isCounterBlocked = currentUser && currentUser.role === 'COUNTER' && allSessionsList.length > 0;
+        const hasOpenUnassigned = isCounterBlocked && allSessionsList.some(s => !isSessionLocked(s));
+        const emptyOpt = isCounterBlocked
+          ? (hasOpenUnassigned ? '<option value="">-- No Assigned Sessions Available --</option>' : '<option value="">-- No Open Sessions Available --</option>')
           : '<option value="">-- No Active Count Session --</option>';
         if (select) select.innerHTML = emptyOpt;
         if (dashSelect) dashSelect.innerHTML = emptyOpt;
 
-        const isCounterBlocked = currentUser && currentUser.role === 'COUNTER' && (appDb.sessions || []).length > 0;
         const titleEl = document.getElementById('activeSessionTitle');
-        if (titleEl) titleEl.textContent = isCounterBlocked ? 'No Open Counting Sessions' : 'No Active Session';
+        if (titleEl) titleEl.textContent = isCounterBlocked ? (hasOpenUnassigned ? 'No Assigned Counting Sessions' : 'No Open Counting Sessions') : 'No Active Session';
         const codeEl = document.getElementById('activeSessionCode');
         if (codeEl) {
           codeEl.innerHTML = isCounterBlocked
-            ? '<span class="badge badge-warning">All sessions are closed &amp; locked</span>'
+            ? (hasOpenUnassigned
+              ? '<span class="badge badge-warning">No active sessions are assigned to you</span>'
+              : '<span class="badge badge-warning">All sessions are closed &amp; locked</span>')
             : '<span class="badge badge-warning">Upload Datasheet to Start</span>';
         }
         const dTitle = document.getElementById('dashSessionHeaderTitle');
-        if (dTitle) dTitle.textContent = isCounterBlocked ? 'No Open Counting Sessions' : 'No Active Session';
+        if (dTitle) dTitle.textContent = isCounterBlocked ? (hasOpenUnassigned ? 'No Assigned Counting Sessions' : 'No Open Counting Sessions') : 'No Active Session';
         const dSub = document.getElementById('dashSessionHeaderSubtitle');
         if (dSub) {
           dSub.textContent = isCounterBlocked
-            ? 'All sessions are currently locked by supervisor/admin.'
+            ? (hasOpenUnassigned
+              ? 'Ask an Executive or Admin to assign your account to an active counting session.'
+              : 'All sessions are currently locked by supervisor/admin.')
             : 'Upload or create a count session to begin live monitoring.';
         }
         const lockedNotice = document.getElementById('sessionLockedNotice');
@@ -9632,8 +9791,16 @@
             ? ` · <span class="badge" style="background: rgba(245, 158, 11, 0.16); color: #b45309; border: 1px solid rgba(245, 158, 11, 0.35);">1st Count Frozen (${escapeHtml(activeSession.reconciliation_status || 'IN_PROGRESS')})</span>`
             : '';
 
+          const staffInfo = getSessionStaffSummaryClient(activeSession, appDb.users);
+          const staffBadge = ` · <span class="badge" style="background: rgba(14, 165, 233, 0.12); color: #0284c7; border: 1px solid rgba(14, 165, 233, 0.28);" title="${escapeHtml(staffInfo.title)}">${escapeHtml(staffInfo.shortLabel)}</span>`;
+          const bannerStaffTxt = document.getElementById('bannerAssignStaffText');
+          if (bannerStaffTxt) {
+            bannerStaffTxt.textContent = `Staff: ${staffInfo.shortLabel}`;
+          }
+
           codeEl.innerHTML = `${activeSession.session_code} · ${modeBadge} · ` +
             (isClosed ? `<span class="badge badge-danger">Closed & Locked</span>` : `<span class="badge badge-matched">Active</span>`) +
+            staffBadge +
             reconBadge +
             ((() => {
               const st = getSessionProgressStatsMap(appDb.items).get(activeSession.id);
@@ -9748,6 +9915,14 @@
         _floorRenderLimit = 150;
         _reconRenderLimit = 150;
         localStorage.setItem('LINA_ACTIVE_SESSION_ID', s.id);
+        const rSel = document.getElementById('reconSessionFilter');
+        if (rSel && rSel.value !== 'ALL') {
+          rSel.value = s.id;
+        }
+        const rwSel = document.getElementById('reconWorklistSessionSelect');
+        if (rwSel && rwSel.value !== 'ALL') {
+          rwSel.value = s.id;
+        }
         try { closeScannedItemCard(); } catch (_) { }
         showToast(`Active session changed to: ${s.session_code} - "${s.title}"`, 'info');
         refreshActiveSession();
@@ -11756,6 +11931,16 @@
         reconSelect.value = activeSession.id;
       } else {
         reconSelect.value = 'ALL';
+      }
+
+      const rwSelect = document.getElementById('reconWorklistSessionSelect');
+      if (rwSelect) {
+        rwSelect.innerHTML = `<option value="ALL">🌐 All Sessions (${sessions.length})</option>` +
+          sessions.map(s => {
+            const st = s.reconciliation_status && s.reconciliation_status !== 'NOT_STARTED' ? ` [${s.reconciliation_status}]` : '';
+            return `<option value="${s.id}">${escapeHtml((s.session_code ? s.session_code + ' · ' : '') + (s.title || s.session_code || s.id) + st)}</option>`;
+          }).join('');
+        rwSelect.value = reconSelect.value;
       }
     }
     window.populateReconSessionDropdown = populateReconSessionDropdown;
@@ -14529,6 +14714,14 @@
       if (!isManagerOrAdmin(currentUser) && requestedCountType === 'BLIND_ALL') {
         showToast('Executives cannot hide visibility from Executives. Session started in Blind Count (Counters Hidden).', 'warning');
       }
+      const assignAllChk = document.getElementById('uploadSessionAssignAll');
+      const assignedAll = assignAllChk ? Boolean(assignAllChk.checked) : true;
+      const assignedUserIds = assignedAll ? [] : getStaffPickerSelection('upload');
+      if (!assignedAll && assignedUserIds.length === 0) {
+        showToast('Please select at least one counter or check "Assign All Active Counters".', 'error');
+        return;
+      }
+
       appDb = loadDatabase();
       if (!Array.isArray(appDb.sessions)) appDb.sessions = [];
       if (!Array.isArray(appDb.items)) appDb.items = [];
@@ -14550,6 +14743,8 @@
         total_items: parsedSheetData.length,
         counted_items: 0,
         progress_percent: 0,
+        assigned_all: assignedAll,
+        assigned_user_ids: assignedUserIds,
         created_by: currentUser ? currentUser.id : 'system',
         created_at: new Date().toISOString(),
         _pendingCloudCreate: true
@@ -14571,7 +14766,8 @@
       localStorage.setItem('LINA_ACTIVE_SESSION_ID', newSession.id);
 
       saveDatabase(appDb);
-      logAuditEvent('SESSION_CREATED', `Created and activated count session "${newSession.session_code} - ${newSession.title}" with ${itemsToCommit.length} items by ${currentUser.username}`, newSession.session_code, 'SESSION');
+      const staffSummary = assignedAll ? 'All Counters' : `${assignedUserIds.length} assigned counter(s)`;
+      logAuditEvent('SESSION_CREATED', `Created and activated count session "${newSession.session_code} - ${newSession.title}" with ${itemsToCommit.length} items (${staffSummary}) by ${currentUser.username}`, newSession.session_code, 'SESSION');
 
       // Asynchronously persist new session and items to server / cloud
       syncSessionToServer(newSession, itemsToCommit);
@@ -14579,6 +14775,11 @@
       // Clear preview state
       parsedSheetData = [];
       previewSelectedItemIndices.clear();
+      if (assignAllChk) {
+        assignAllChk.checked = true;
+        toggleStaffPickerMode('upload');
+      }
+      if (titleInput) titleInput.value = '';
       const previewCard = document.getElementById('sheetPreviewCard');
       if (previewCard) previewCard.style.display = 'none';
       const progressBox = document.getElementById('uploadProgressBox');
@@ -15051,6 +15252,7 @@
 
       countEl.textContent = items.length;
       card.style.display = 'block';
+      try { renderSessionStaffPickers('upload'); } catch (_) { }
 
       // Pre-fill session title from uploaded file name if input is empty
       const titleInput = document.getElementById('uploadSessionTitleInput');
@@ -15904,6 +16106,7 @@
       showToast(`User "${escapeHtml(user.username)}" updated successfully!`, 'success');
       closeEditUserDrawer();
       renderUsersTable();
+      try { renderSessionStaffPickers(); } catch (_) { }
     }
 
     async function toggleUserSoftRemove(userId) {
@@ -15979,6 +16182,7 @@
       await logAuditEvent(actionName, actionDesc, user.username, 'USER_MGMT');
       showToast(user.is_active ? `User "${user.username}" reactivated!` : `User "${user.username}" soft-removed! Historical count data preserved.`, 'success');
       renderUsersTable();
+      try { renderSessionStaffPickers(); } catch (_) { }
     }
 
     function openNewUserDrawer() {
@@ -16123,6 +16327,7 @@
       closeUserDrawer();
       document.getElementById('newUserForm').reset();
       renderUsersTable();
+      try { renderSessionStaffPickers(); } catch (_) { }
     }
 
     // ==========================================
@@ -16608,7 +16813,7 @@
         const emptyMsg = visibleSessions.length > 0
           ? 'No sessions match the selected Year / Month filter.'
           : 'No count sessions found. Click &quot;+ Create Session&quot; or upload a datasheet to begin.';
-        tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; padding: 2.5rem; color: var(--text-dim);">
+        tbody.innerHTML = `<tr><td colspan="9" style="text-align: center; padding: 2.5rem; color: var(--text-dim);">
           <i data-lucide="calendar-x" style="width: 32px; height: 32px; margin: 0 auto 0.5rem; display: block; opacity: 0.4;"></i>
           ${emptyMsg}
         </td></tr>`;
@@ -16653,6 +16858,8 @@
                             </span>`;
         }
 
+        const assignedStaffBadge = formatSessionAssignedStaffBadge(s, appDb.users);
+
         return `
           <tr class="${isCompleted100 ? 'session-row-complete' : ''}" style="${!isCompleted100 && isCurrentActive ? 'background: rgba(2, 132, 199, 0.08);' : ''}">
             <td style="font-family: var(--font-mono); font-weight: 700; color: ${isCompleted100 ? '#059669' : 'var(--accent)'};">
@@ -16664,6 +16871,7 @@
               ${isCompleted100 ? `<span class="badge badge-complete-100" style="margin-left: 6px;">✓ 100% Complete</span>` : ''}
             </td>
             <td>${countModeBadge}</td>
+            <td>${assignedStaffBadge}</td>
             <td>
               <span class="badge ${isClosed ? 'badge-discrepancy' : 'badge-matched'}">
                 ${isClosed ? 'Closed & Locked' : 'Active'}
@@ -16683,6 +16891,10 @@
                 <button class="btn ${isCurrentActive ? 'btn-success' : 'btn-primary'} btn-sm" onclick="selectSessionAndStartCount('${s.id}')" title="${isCurrentActive ? 'Currently active session' : 'Select this session and begin floor count'}">
                   <i data-lucide="${isCurrentActive ? 'check' : 'play'}" style="width: 14px; height: 14px;"></i>
                   <span>${isCurrentActive ? 'Active (Counting)' : 'Select & Count'}</span>
+                </button>
+                <button class="btn btn-secondary btn-sm admin-only" onclick="openAssignSessionStaffModal('${s.id}')" title="Assign or reassign counting staff (supports multi-select & Assign All)">
+                  <i data-lucide="users" style="width: 14px; height: 14px; color: var(--accent);"></i>
+                  <span>Staff</span>
                 </button>
                 ${isManager ? `
                   <button class="btn btn-secondary btn-sm admin-exclusive" onclick="openReplaceSheetForSession('${s.id}')" title="Admin Control: Upload new or replacement datasheet for this session">
@@ -17044,6 +17256,14 @@
         return;
       }
 
+      const newAssignAllChk = document.getElementById('newSessionAssignAll');
+      const assignedAll = newAssignAllChk ? Boolean(newAssignAllChk.checked) : true;
+      const assignedUserIds = assignedAll ? [] : getStaffPickerSelection('new');
+      if (!assignedAll && assignedUserIds.length === 0) {
+        showToast('Please select at least one counter or check "Assign All Active Counters".', 'error');
+        return;
+      }
+
       appDb = loadDatabase();
       const newSes = {
         id: "ses-" + Date.now(),
@@ -17055,6 +17275,8 @@
         total_items: 0,
         counted_items: 0,
         progress_percent: 0,
+        assigned_all: assignedAll,
+        assigned_user_ids: assignedUserIds,
         created_by: currentUser ? currentUser.id : 'system',
         created_at: new Date().toISOString(),
         _pendingCloudCreate: true
@@ -17064,11 +17286,16 @@
       saveDatabase(appDb);
       syncSessionToServer(newSes, []);
 
-      logAuditEvent('SESSION_CREATED', `Count session started: ${code} - "${title}" (Type: ${countType}) by ${currentUser.username}`, code, 'SESSION');
+      const staffSummary = assignedAll ? 'All Counters' : `${assignedUserIds.length} assigned counter(s)`;
+      logAuditEvent('SESSION_CREATED', `Count session started: ${code} - "${title}" (Type: ${countType}, Staff: ${staffSummary}) by ${currentUser.username}`, code, 'SESSION');
 
       showToast(`Session "${code}" started!`, 'success');
       closeSessionDrawer();
       document.getElementById('newSessionForm').reset();
+      if (newAssignAllChk) {
+        newAssignAllChk.checked = true;
+        toggleStaffPickerMode('new');
+      }
       refreshActiveSession();
       renderSessionsTable();
     }
@@ -19252,14 +19479,31 @@
       if (txt) txt.textContent = `${pendQ.length} recount submission(s)`;
     }
 
+    function onReconWorklistSessionSelectChange(val) {
+      const rSel = document.getElementById('reconSessionFilter');
+      if (rSel) rSel.value = val;
+      onReconSessionChange();
+    }
+    window.onReconWorklistSessionSelectChange = onReconWorklistSessionSelectChange;
+
     function renderReconciliationWorklist() {
       const tbody = document.getElementById('reconWorklistTableBody');
       if (!tbody || !currentUser || currentUser.role === 'COUNTER') return;
       appDb = loadDatabase();
 
       const scopeId = getReconScopeSessionId();
+      const rwSel = document.getElementById('reconWorklistSessionSelect');
+      if (rwSel && rwSel.value !== scopeId) {
+        rwSel.value = scopeId;
+      }
       const sessionsMap = new Map((appDb.sessions || []).map(s => [s.id, s]));
       const targetSes = scopeId !== 'ALL' ? sessionsMap.get(scopeId) : null;
+      const subEl = document.getElementById('reconWorklistSubtitle');
+      if (subEl) {
+        subEl.textContent = targetSes
+          ? `Session: ${targetSes.session_code || targetSes.id} · ${targetSes.title || ''} (${targetSes.total_items || 0} items)`
+          : 'Consolidated across All Sessions — select a specific session above to Start or Complete reconciliation.';
+      }
 
       let allScopeCases = (appDb.reconciliation_cases || []).slice();
       if (scopeId !== 'ALL') {
@@ -19488,9 +19732,13 @@
       renderReconciliationWorklist();
     }
 
+    let _reconActionInFlight = false;
+
     async function handleBannerReconciliationAction() {
       if (!activeSession) return;
       if (isFirstCountFrozen(activeSession)) {
+        const rSel = document.getElementById('reconSessionFilter');
+        if (rSel) rSel.value = activeSession.id;
         switchView('reconciliation');
         return;
       }
@@ -19498,37 +19746,71 @@
     }
 
     async function startSessionReconciliation(sessionIdOverride) {
+      if (_reconActionInFlight) {
+        showToast('Reconciliation generation is already in progress. Please wait...', 'info');
+        return;
+      }
       const scopeId = sessionIdOverride || getReconScopeSessionId();
       if (!scopeId || scopeId === 'ALL') {
         showToast('Please select a specific session first to start reconciliation.', 'error');
         return;
       }
-      const res = await reconApiFetch(`/api/sessions/${encodeURIComponent(scopeId)}/reconciliation/start`, { method: 'POST', body: JSON.stringify({}) });
-      if (!res.ok) {
-        showToast((res.data && res.data.error) || 'Failed to start reconciliation.', 'error');
-        return;
+      _reconActionInFlight = true;
+      const startBtn = document.getElementById('btnStartReconciliation');
+      const bannerBtn = document.getElementById('bannerStartReconBtn');
+      const origStartHtml = startBtn ? startBtn.innerHTML : '';
+      if (startBtn) {
+        startBtn.disabled = true;
+        startBtn.innerHTML = '<span>Freezing &amp; Generating...</span>';
       }
-      showToast(`Reconciliation started! First count frozen. Generated ${res.data.created_cases_count || 0} variance case(s).`, 'success');
-      await backgroundSyncCloudDb(0);
-      renderReconciliationWorklist();
-      renderSessionsTable();
-      switchView('reconciliation');
+      if (bannerBtn) bannerBtn.disabled = true;
+
+      try {
+        const res = await reconApiFetch(`/api/sessions/${encodeURIComponent(scopeId)}/reconciliation/start`, { method: 'POST', body: JSON.stringify({}) });
+        if (!res.ok) {
+          showToast((res.data && res.data.error) || 'Failed to start reconciliation.', 'error');
+          return;
+        }
+        const rSel = document.getElementById('reconSessionFilter');
+        if (rSel) rSel.value = scopeId;
+        showToast(`Reconciliation started! First count frozen. Generated ${res.data.created_cases_count || 0} variance case(s).`, 'success');
+        await backgroundSyncCloudDb(0);
+        renderReconciliationWorklist();
+        renderSessionsTable();
+        switchView('reconciliation');
+      } finally {
+        _reconActionInFlight = false;
+        if (startBtn) {
+          startBtn.disabled = false;
+          startBtn.innerHTML = origStartHtml;
+        }
+        if (bannerBtn) bannerBtn.disabled = false;
+      }
     }
 
     async function regenerateSessionReconciliation() {
+      if (_reconActionInFlight) return;
       const scopeId = getReconScopeSessionId();
       if (!scopeId || scopeId === 'ALL') {
         showToast('Select a specific session to regenerate missing cases.', 'error');
         return;
       }
-      const res = await reconApiFetch(`/api/sessions/${encodeURIComponent(scopeId)}/reconciliation/regenerate`, { method: 'POST', body: JSON.stringify({}) });
-      if (!res.ok) {
-        showToast((res.data && res.data.error) || 'Failed to regenerate cases.', 'error');
-        return;
+      _reconActionInFlight = true;
+      const regenBtn = document.getElementById('btnRegenReconciliation');
+      if (regenBtn) regenBtn.disabled = true;
+      try {
+        const res = await reconApiFetch(`/api/sessions/${encodeURIComponent(scopeId)}/reconciliation/regenerate`, { method: 'POST', body: JSON.stringify({}) });
+        if (!res.ok) {
+          showToast((res.data && res.data.error) || 'Failed to regenerate cases.', 'error');
+          return;
+        }
+        showToast(`Idempotent check complete: ${res.data.created_cases_count || 0} new case(s) added; existing cases preserved.`, 'success');
+        await backgroundSyncCloudDb(0);
+        renderReconciliationWorklist();
+      } finally {
+        _reconActionInFlight = false;
+        if (regenBtn) regenBtn.disabled = false;
       }
-      showToast(`Idempotent check complete: ${res.data.created_cases_count || 0} new case(s) added; existing cases preserved.`, 'success');
-      await backgroundSyncCloudDb(0);
-      renderReconciliationWorklist();
     }
 
     async function saveReconciliationTolerance() {
@@ -20308,6 +20590,318 @@
     window.downloadReconciliationPowerBi = downloadReconciliationPowerBi;
     window.flushPendingRecountQueue = flushPendingRecountQueue;
     window.getPendingRecountQueue = getPendingRecountQueue;
+
+    // ==========================================
+    // SESSION COUNTING STAFF ASSIGNMENT (MULTI-STAFF + ASSIGN ALL + ONGOING REASSIGNMENT)
+    // ==========================================
+    const _staffPickerSelectedIds = {
+      upload: new Set(),
+      new: new Set(),
+      modal: new Set()
+    };
+
+    const _staffPickerDomIds = {
+      upload: {
+        allChk: 'uploadSessionAssignAll',
+        wrap: 'uploadSessionStaffSelectWrap',
+        search: 'uploadSessionStaffSearch',
+        list: 'uploadSessionStaffList',
+        badge: 'uploadSessionStaffCountBadge'
+      },
+      new: {
+        allChk: 'newSessionAssignAll',
+        wrap: 'newSessionStaffSelectWrap',
+        search: 'newSessionStaffSearch',
+        list: 'newSessionStaffList',
+        badge: 'newSessionStaffCountBadge'
+      },
+      modal: {
+        allChk: 'modalSessionAssignAll',
+        wrap: 'modalSessionStaffSelectWrap',
+        search: 'modalSessionStaffSearch',
+        list: 'modalSessionStaffList',
+        badge: 'modalSessionStaffCountBadge'
+      }
+    };
+
+    function getAssignableCountersClient() {
+      const db = (typeof loadDatabase === 'function') ? loadDatabase() : (appDb || {});
+      const users = Array.isArray(db.users) ? db.users : [];
+      return users
+        .filter(u => u && u.is_active !== false && u.role === 'COUNTER')
+        .sort((a, b) => String(a.full_name || a.username || '').localeCompare(String(b.full_name || b.username || '')));
+    }
+
+    function getSessionStaffSummaryClient(session, usersList) {
+      if (!session) {
+        return { assignedAll: true, ids: [], names: [], shortLabel: 'All Counters', title: 'All Active Counters' };
+      }
+      const assignedAll = (session.assigned_all === undefined || session.assigned_all === null)
+        ? true
+        : (session.assigned_all === true || session.assigned_all === 1 || String(session.assigned_all).toLowerCase() === 'true');
+      if (assignedAll) {
+        return { assignedAll: true, ids: [], names: [], shortLabel: 'All Counters', title: 'Visible to all active Counters' };
+      }
+      const ids = parseAssignedUserIdsClient(session.assigned_user_ids);
+      const users = Array.isArray(usersList) ? usersList : ((appDb && appDb.users) || []);
+      const names = ids.map(id => {
+        const u = users.find(x => x && (x.id === id || String(x.username || '').toLowerCase() === id.toLowerCase()));
+        return u ? (u.full_name || u.username) : id;
+      });
+      if (ids.length === 0) {
+        return { assignedAll: false, ids, names, shortLabel: '0 Counters', title: 'No Counter assigned yet' };
+      }
+      const shortLabel = ids.length <= 2 ? names.join(', ') : `${ids.length} Counters`;
+      return {
+        assignedAll: false,
+        ids,
+        names,
+        shortLabel,
+        title: `Assigned Counters: ${names.join(', ')}`
+      };
+    }
+
+    function formatSessionAssignedStaffBadge(session, usersList) {
+      const info = getSessionStaffSummaryClient(session, usersList);
+      if (info.assignedAll) {
+        return `<span class="badge" style="background: rgba(16, 185, 129, 0.12); color: #059669; border: 1px solid rgba(16, 185, 129, 0.3);" title="${escapeHtml(info.title)}">All Counters</span>`;
+      }
+      if (info.ids.length === 0) {
+        return `<span class="badge badge-danger" title="${escapeHtml(info.title)}">Unassigned (0)</span>`;
+      }
+      return `<span class="badge" style="background: rgba(14, 165, 233, 0.12); color: #0284c7; border: 1px solid rgba(14, 165, 233, 0.3);" title="${escapeHtml(info.title)}">${escapeHtml(info.shortLabel)}</span>`;
+    }
+
+    function getStaffPickerSelection(scope) {
+      const set = _staffPickerSelectedIds[scope];
+      return set ? Array.from(set) : [];
+    }
+
+    function updateStaffPickerBadge(scope) {
+      const cfg = _staffPickerDomIds[scope];
+      if (!cfg) return;
+      const allChk = document.getElementById(cfg.allChk);
+      const badge = document.getElementById(cfg.badge);
+      if (!badge) return;
+      if (allChk && allChk.checked) {
+        badge.className = 'badge badge-matched';
+        badge.textContent = 'All Counters';
+      } else {
+        const cnt = (_staffPickerSelectedIds[scope] && _staffPickerSelectedIds[scope].size) || 0;
+        badge.className = cnt > 0 ? 'badge' : 'badge badge-danger';
+        if (cnt > 0) {
+          badge.style.background = 'rgba(14, 165, 233, 0.14)';
+          badge.style.color = '#0284c7';
+          badge.style.border = '1px solid rgba(14, 165, 233, 0.32)';
+        } else {
+          badge.style.background = '';
+          badge.style.color = '';
+          badge.style.border = '';
+        }
+        badge.textContent = `${cnt} Selected`;
+      }
+    }
+
+    function renderStaffPickerList(scope) {
+      const cfg = _staffPickerDomIds[scope];
+      if (!cfg) return;
+      const listEl = document.getElementById(cfg.list);
+      if (!listEl) return;
+      const searchEl = document.getElementById(cfg.search);
+      const q = searchEl ? String(searchEl.value || '').trim().toLowerCase() : '';
+      const counters = getAssignableCountersClient().filter(u => {
+        if (!q) return true;
+        return String(u.full_name || '').toLowerCase().includes(q) || String(u.username || '').toLowerCase().includes(q);
+      });
+      const selSet = _staffPickerSelectedIds[scope] || (_staffPickerSelectedIds[scope] = new Set());
+      if (counters.length === 0) {
+        listEl.innerHTML = `<div style="font-size: 0.78rem; color: var(--text-dim); padding: 0.4rem;">No active Counter users match your filter.</div>`;
+        updateStaffPickerBadge(scope);
+        return;
+      }
+      listEl.innerHTML = counters.map(u => {
+        const checked = selSet.has(u.id);
+        return `
+          <label style="display: flex; align-items: center; gap: 0.5rem; padding: 0.45rem 0.6rem; border-radius: var(--radius-sm); border: 1px solid ${checked ? 'rgba(14, 165, 233, 0.45)' : 'var(--border)'}; background: ${checked ? 'rgba(14, 165, 233, 0.08)' : 'var(--bg-card)'}; cursor: pointer; font-size: 0.8rem;">
+            <input type="checkbox" ${checked ? 'checked' : ''} onchange="onStaffPickerItemToggle('${scope}', '${escapeHtml(u.id)}', this.checked)" style="width: 15px; height: 15px; flex-shrink: 0;" />
+            <div style="min-width: 0;">
+              <div style="font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(u.full_name || u.username)}</div>
+              <div style="font-size: 0.7rem; color: var(--text-dim); font-family: var(--font-mono);">@${escapeHtml(u.username)}</div>
+            </div>
+          </label>
+        `;
+      }).join('');
+      updateStaffPickerBadge(scope);
+    }
+
+    function onStaffPickerItemToggle(scope, userId, isChecked) {
+      const set = _staffPickerSelectedIds[scope] || (_staffPickerSelectedIds[scope] = new Set());
+      if (isChecked) {
+        set.add(userId);
+      } else {
+        set.delete(userId);
+      }
+      renderStaffPickerList(scope);
+    }
+
+    function toggleStaffPickerMode(scope) {
+      const cfg = _staffPickerDomIds[scope];
+      if (!cfg) return;
+      const allChk = document.getElementById(cfg.allChk);
+      const wrap = document.getElementById(cfg.wrap);
+      const isAll = allChk ? Boolean(allChk.checked) : true;
+      if (isAll) {
+        if (_staffPickerSelectedIds[scope]) _staffPickerSelectedIds[scope].clear();
+        if (wrap) wrap.style.display = 'none';
+      } else {
+        if (wrap) wrap.style.display = 'block';
+        renderStaffPickerList(scope);
+      }
+      updateStaffPickerBadge(scope);
+    }
+
+    function selectAllInStaffPicker(scope, selectAll) {
+      const set = _staffPickerSelectedIds[scope] || (_staffPickerSelectedIds[scope] = new Set());
+      set.clear();
+      if (selectAll) {
+        getAssignableCountersClient().forEach(u => set.add(u.id));
+      }
+      renderStaffPickerList(scope);
+    }
+
+    function renderSessionStaffPickers(targetScope) {
+      const scopes = targetScope ? [targetScope] : ['upload', 'new'];
+      scopes.forEach(scope => toggleStaffPickerMode(scope));
+    }
+
+    function openAssignSessionStaffModal(sessionId) {
+      if (!currentUser || (currentUser.role !== 'ADMIN' && currentUser.role !== 'MANAGER' && !isExecutive(currentUser))) {
+        showToast('Unauthorized: Only Executives, Managers, and Administrators can assign session staff.', 'error');
+        return;
+      }
+      appDb = loadDatabase();
+      const targetId = sessionId || (activeSession && activeSession.id);
+      const ses = (appDb.sessions || []).find(s => s.id === targetId);
+      if (!ses) {
+        showToast('Please select a session first.', 'error');
+        return;
+      }
+      document.getElementById('assignSessionStaffTargetId').value = ses.id;
+      const sub = document.getElementById('assignSessionStaffSubtitle');
+      if (sub) sub.textContent = `Session: ${ses.session_code || ses.id} — ${ses.title || ''}`;
+
+      const assignedAll = (ses.assigned_all === undefined || ses.assigned_all === null)
+        ? true
+        : (ses.assigned_all === true || ses.assigned_all === 1 || String(ses.assigned_all).toLowerCase() === 'true');
+      const ids = assignedAll ? [] : parseAssignedUserIdsClient(ses.assigned_user_ids);
+
+      _staffPickerSelectedIds.modal = new Set(ids);
+      const allChk = document.getElementById('modalSessionAssignAll');
+      const wrap = document.getElementById('modalSessionStaffSelectWrap');
+      const searchEl = document.getElementById('modalSessionStaffSearch');
+      if (searchEl) searchEl.value = '';
+      if (allChk) allChk.checked = assignedAll;
+      if (wrap) wrap.style.display = assignedAll ? 'none' : 'block';
+      renderStaffPickerList('modal');
+
+      const backdrop = document.getElementById('assignSessionStaffModalBackdrop');
+      if (backdrop) {
+        backdrop.style.display = 'flex';
+        refreshLucideIcons(backdrop);
+      }
+    }
+
+    function closeAssignSessionStaffModal() {
+      const backdrop = document.getElementById('assignSessionStaffModalBackdrop');
+      if (backdrop) backdrop.style.display = 'none';
+    }
+
+    async function submitAssignSessionStaffForm(e) {
+      e.preventDefault();
+      if (!currentUser || (currentUser.role !== 'ADMIN' && currentUser.role !== 'MANAGER' && !isExecutive(currentUser))) {
+        showToast('Unauthorized: Only Executives, Managers, and Administrators can assign session staff.', 'error');
+        return;
+      }
+      const sessionId = document.getElementById('assignSessionStaffTargetId').value;
+      const allChk = document.getElementById('modalSessionAssignAll');
+      const assignedAll = allChk ? Boolean(allChk.checked) : true;
+      const assignedUserIds = assignedAll ? [] : getStaffPickerSelection('modal');
+
+      if (!assignedAll && assignedUserIds.length === 0) {
+        showToast('Select at least one counter or choose "Assign All Active Counters".', 'error');
+        return;
+      }
+
+      const saveBtn = document.getElementById('saveSessionStaffBtn');
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.textContent = 'Saving...';
+      }
+
+      try {
+        const token = getAuthToken();
+        const res = await fetch('/api/stock/session', {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { 'Authorization': 'Bearer ' + token } : {})
+          },
+          credentials: 'same-origin',
+          body: JSON.stringify({
+            id: sessionId,
+            assigned_all: assignedAll,
+            assigned_user_ids: assignedUserIds
+          })
+        });
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showToast(data.error || `Failed to save session staff assignment (${res.status}).`, 'error', 6000);
+          return;
+        }
+
+        appDb = loadDatabase();
+        const idx = (appDb.sessions || []).findIndex(s => s.id === sessionId);
+        if (idx !== -1) {
+          appDb.sessions[idx].assigned_all = assignedAll;
+          appDb.sessions[idx].assigned_user_ids = assignedUserIds;
+          saveDatabase(appDb);
+        }
+        if (activeSession && activeSession.id === sessionId) {
+          activeSession.assigned_all = assignedAll;
+          activeSession.assigned_user_ids = assignedUserIds;
+        }
+
+        const sesRef = (idx !== -1 && appDb.sessions[idx]) || { session_code: sessionId, assigned_all: assignedAll, assigned_user_ids: assignedUserIds };
+        const summaryInfo = getSessionStaffSummaryClient(sesRef, appDb.users);
+        logAuditEvent('SESSION_STAFF_ASSIGNED', `Updated counting staff for session ${sesRef.session_code || sessionId}: ${summaryInfo.shortLabel}`, sesRef.session_code || sessionId, 'SESSION');
+        showToast(`Session staff updated: ${summaryInfo.shortLabel}`, 'success');
+        closeAssignSessionStaffModal();
+        refreshActiveSession();
+        renderSessionsTable();
+      } catch (err) {
+        showToast('Network error saving session staff: ' + (err.message || err), 'error');
+      } finally {
+        if (saveBtn) {
+          saveBtn.disabled = false;
+          saveBtn.textContent = 'Save Staff Assignment';
+        }
+      }
+    }
+
+    window.parseAssignedUserIdsClient = parseAssignedUserIdsClient;
+    window.isCounterAssignedToSessionClient = isCounterAssignedToSessionClient;
+    window.getSessionStaffSummaryClient = getSessionStaffSummaryClient;
+    window.formatSessionAssignedStaffBadge = formatSessionAssignedStaffBadge;
+    window.getStaffPickerSelection = getStaffPickerSelection;
+    window.renderStaffPickerList = renderStaffPickerList;
+    window.onStaffPickerItemToggle = onStaffPickerItemToggle;
+    window.toggleStaffPickerMode = toggleStaffPickerMode;
+    window.selectAllInStaffPicker = selectAllInStaffPicker;
+    window.renderSessionStaffPickers = renderSessionStaffPickers;
+    window.openAssignSessionStaffModal = openAssignSessionStaffModal;
+    window.closeAssignSessionStaffModal = closeAssignSessionStaffModal;
+    window.submitAssignSessionStaffForm = submitAssignSessionStaffForm;
 
     // ==========================================
     // LIVE APP UPDATE NOTIFICATION & NETWORK RECOVERY

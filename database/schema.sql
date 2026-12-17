@@ -37,6 +37,8 @@ CREATE TABLE IF NOT EXISTS count_sessions (
     reconciliation_force_completed INTEGER NOT NULL DEFAULT 0 CHECK (reconciliation_force_completed IN (0, 1)),
     reconciliation_force_reason TEXT DEFAULT '',
     reconciliation_tolerance NUMERIC(12, 4) NOT NULL DEFAULT 0,
+    assigned_all INTEGER NOT NULL DEFAULT 1 CHECK (assigned_all IN (0, 1)),
+    assigned_user_ids TEXT NOT NULL DEFAULT '[]',
     created_by VARCHAR(64) REFERENCES users(id),
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     closed_at TIMESTAMP WITH TIME ZONE

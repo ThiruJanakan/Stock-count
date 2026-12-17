@@ -66,6 +66,9 @@ const {
   verifyCountSubmission,
   verifyItemMutationPermission,
   verifyReconciliationPermission,
+  parseAssignedUserIds,
+  isCounterAssignedToSession,
+  validateSessionStaffAssignmentPayload,
   logSecurityEvent,
   getSecurityHeaders,
   buildItemRemarkAuditRow,
@@ -777,10 +780,10 @@ module.exports = async function handler(req, res) {
     const sessionById = new Map(sessionsList.map(s => [s.id, s]));
     const isLockedStatus = (st) => st === 'CLOSED' || st === 'LOCKED';
 
-    // Hide locked/closed sessions & their items/logs from Counter operators
+    // Hide locked/closed & unassigned sessions + their items/logs from Counter operators
     let visibleSessions = sessionsList;
     if (authUser.role === 'COUNTER') {
-      visibleSessions = sessionsList.filter(s => !isLockedStatus(s.status));
+      visibleSessions = sessionsList.filter(s => !isLockedStatus(s.status) && isCounterAssignedToSession(authUser, s));
       const allowedIds = new Set(visibleSessions.map(s => s.id));
       items = items.filter(item => allowedIds.has(item.session_id));
     }
@@ -971,6 +974,11 @@ module.exports = async function handler(req, res) {
       return sendJson(400, { error: 'Batch items limit exceeded (maximum 50,000 items)' });
     }
 
+    const staffCheck = validateSessionStaffAssignmentPayload(session.assigned_all, session.assigned_user_ids, null);
+    if (!staffCheck.valid) return sendJson(400, { error: staffCheck.error });
+    const assignedAll = staffCheck.assigned_all;
+    const assignedUserIds = staffCheck.assigned_user_ids;
+
     // Enforce ownership: assign session creator
     const now = new Date().toISOString();
     const sessionRow = {
@@ -1007,6 +1015,15 @@ module.exports = async function handler(req, res) {
         await supabaseRequest(`count_sessions?id=eq.${encodeURIComponent(session.id)}`, 'PATCH', sessionRow);
       } else {
         await supabaseRequest('count_sessions', 'POST', sessionRow);
+      }
+      const staffRes = await supabaseRequest(`count_sessions?id=eq.${encodeURIComponent(session.id)}`, 'PATCH', {
+        assigned_all: assignedAll,
+        assigned_user_ids: assignedUserIds
+      });
+      if (staffRes && staffRes.status >= 400 && isSupabaseMissingSchema(staffRes) && !assignedAll) {
+        return sendJson(503, {
+          error: 'Session staff assignment columns are not yet initialized in Supabase. Run database/migrations/20261217_session_staff_assignment_supabase.sql first.'
+        });
       }
 
       if (items.length > 0) {
@@ -1111,14 +1128,22 @@ module.exports = async function handler(req, res) {
       if (!tolCheck.valid) return sendJson(400, { error: tolCheck.error });
       updateFields.reconciliation_tolerance = tolCheck.value;
     }
+    const patchStaffCheck = validateSessionStaffAssignmentPayload(body.assigned_all, body.assigned_user_ids, targetSession);
+    if (!patchStaffCheck.valid) return sendJson(400, { error: patchStaffCheck.error });
+    if (patchStaffCheck.touched) {
+      updateFields.assigned_all = patchStaffCheck.assigned_all;
+      updateFields.assigned_user_ids = patchStaffCheck.assigned_user_ids;
+    }
     if (body.status === 'CLOSED' || body.status === 'LOCKED') updateFields.closed_at = new Date().toISOString();
     if (body.status === 'ACTIVE') updateFields.closed_at = null;
 
     if (SUPABASE_HOST && SUPABASE_SECRET_KEY && Object.keys(updateFields).length > 0) {
       const coreFields = {};
       const reconFields = {};
+      const staffFields = {};
       for (const [k, v] of Object.entries(updateFields)) {
         if (k === 'executive_report_approved' || k === 'reconciliation_tolerance') reconFields[k] = v;
+        else if (k === 'assigned_all' || k === 'assigned_user_ids') staffFields[k] = v;
         else coreFields[k] = v;
       }
       if (Object.keys(coreFields).length > 0) {
@@ -1127,9 +1152,22 @@ module.exports = async function handler(req, res) {
       if (Object.keys(reconFields).length > 0) {
         await supabaseRequest(`count_sessions?id=eq.${encodeURIComponent(sessionId)}`, 'PATCH', reconFields).catch(() => {});
       }
+      if (Object.keys(staffFields).length > 0) {
+        const staffPatchRes = await supabaseRequest(`count_sessions?id=eq.${encodeURIComponent(sessionId)}`, 'PATCH', staffFields);
+        if (staffPatchRes && staffPatchRes.status >= 400 && isSupabaseMissingSchema(staffPatchRes)) {
+          return sendJson(503, {
+            error: 'Session staff assignment columns are not yet initialized in Supabase. Run database/migrations/20261217_session_staff_assignment_supabase.sql first.'
+          });
+        }
+      }
     }
 
-    logSecurityEvent('SESSION_UPDATED', `Session ${sessionId} updated by ${authUser.username}`, req, { fields: Object.keys(updateFields) });
+    logSecurityEvent(
+      (body.assigned_all !== undefined || body.assigned_user_ids !== undefined) ? 'SESSION_STAFF_ASSIGNED' : 'SESSION_UPDATED',
+      `Session ${sessionId} updated by ${authUser.username}`,
+      req,
+      { fields: Object.keys(updateFields) }
+    );
     return sendJson(200, { success: true, sessionId, updated: updateFields });
   }
 
@@ -1353,6 +1391,22 @@ module.exports = async function handler(req, res) {
     }
 
     // ACQUIRE
+    if (authUser.role === 'COUNTER' && SUPABASE_HOST && SUPABASE_SECRET_KEY) {
+      let holdSesId = body.session_id ? String(body.session_id).trim() : '';
+      if (!holdSesId) {
+        const itemRes = await supabaseRequest(`stock_items?id=eq.${encodeURIComponent(itemId)}&select=session_id`);
+        if (itemRes && itemRes.status === 200 && Array.isArray(itemRes.data) && itemRes.data[0]) {
+          holdSesId = itemRes.data[0].session_id || '';
+        }
+      }
+      if (holdSesId) {
+        const sesRes = await supabaseRequest(`count_sessions?id=eq.${encodeURIComponent(holdSesId)}&select=*`);
+        const holdSes = sesRes && sesRes.status === 200 && Array.isArray(sesRes.data) ? sesRes.data[0] : null;
+        if (holdSes && !isCounterAssignedToSession(authUser, holdSes)) {
+          return sendJson(403, { error: 'Forbidden: You are not assigned to this counting session.' });
+        }
+      }
+    }
     const now = Date.now();
     const existing = activeItemHolds.get(itemId);
     const isConflict = existing && existing.userId !== authUser.id && existing.expiresAt > now;

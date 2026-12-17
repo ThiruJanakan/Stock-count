@@ -358,7 +358,8 @@ Both the **Standard 8-Column Format** and **Legacy 6-Column Format** (as well as
 1. After selecting or dropping your file, inspect the **Spreadsheet Ready** preview table (shows Row, SKU, Item Name, Barcode, Batch / Lot No, Zone / Location, Book Stock, UOM, and Expiry Date).
 2. *(Optional)* Use checkboxes + **Remove Selected** or **Remove Zone from Preview** to trim rows before committing.
 3. Choose how to commit:
-   * **Activate as Active Session:** Creates a brand-new counting session using the **Session Name** and **Count Mode** (`Blind Count`, `Strict Blind`, or `Open Count`) and makes it active.
+   * **Assign Counting Staff *(Optional)*:** By default, **Assign All Active Counters** is checked so every active Counter can join the session. Uncheck it to pick **one or more specific Counters** (search by name/username). Executives, Managers, and Admins always see every session, and one Counter can belong to multiple sessions simultaneously. You can also reassign staff on any ongoing session anytime using the **Staff** button in the **Active Session Banner** or **Count Sessions** table.
+   * **Activate as Active Session:** Creates a brand-new counting session using the **Session Name**, **Count Mode** (`Blind Count`, `Strict Blind`, or `Open Count`), and **Counting Staff** selection, and makes it active.
    * **Append to / Replace Active Session:** If the target session already contains items, the **Smart Sheet Replacement & Reconciliation** modal opens automatically:
      * Shows counts of **Already Counted & Matched**, **Uncounted & Updated**, **New SKUs to Add**, and **Missing from New Sheet** (warning if any missing items were already counted on the floor!).
      * Matches items cleanly by **`SKU + Batch`** so multiple batches of the same SKU do not overwrite one another.
