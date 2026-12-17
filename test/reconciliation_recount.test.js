@@ -1117,6 +1117,23 @@ describe('Lina Stock Count · Reconciliation & Blind Recount Suite', () => {
     const actions = new Set((auditRes.json.audit_trails || []).map(a => a.action));
     assert.ok(actions.has('SESSION_STAFF_ASSIGNED'), 'Expected SESSION_STAFF_ASSIGNED audit entry');
 
+    // Counter username / display name preserves exact casing on creation & retrieval
+    const caseUserRes = await apiRequest('/api/auth/users', {
+      method: 'POST',
+      token: adminAuth.token,
+      body: {
+        username: 'Counter_Kasun1',
+        full_name: 'Kasun Perera',
+        role: 'COUNTER',
+        password: 'K@sunPerm94!x'
+      }
+    });
+    assert.ok(caseUserRes.status === 200 || caseUserRes.status === 201, `Expected 200/201 creating mixed-case counter, got ${caseUserRes.text}`);
+    assert.strictEqual(caseUserRes.json.user.username, 'Counter_Kasun1');
+    const caseLogin = await loginAs('counter_kasun1', 'K@sunPerm94!x');
+    assert.strictEqual(caseLogin.user.username, 'Counter_Kasun1');
+    assert.strictEqual(caseLogin.user.full_name, 'Kasun Perera');
+
     // Synced UI markers check in public/index.html
     const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
     for (const marker of [
@@ -1124,10 +1141,19 @@ describe('Lina Stock Count · Reconciliation & Blind Recount Suite', () => {
       'id="newSessionAssignAll"',
       'id="assignSessionStaffModalBackdrop"',
       'id="bannerAssignStaffBtn"',
+      'id="bannerMoreMenuBtn"',
+      'id="reconLiveRecounterStrip"',
+      'id="dashReconRecounterStrip"',
       'openAssignSessionStaffModal',
-      'submitAssignSessionStaffForm'
+      'submitAssignSessionStaffForm',
+      'findSameCounterConflicts',
+      'autoFitSelectWidth',
+      'toggleSessionRowActionMenu',
+      'toggleBannerMoreMenu',
+      'badge-preserve-case',
+      'counter-name-exact'
     ]) {
-      assert.ok(html.includes(marker), `public/index.html missing staff assignment marker: ${marker}`);
+      assert.ok(html.includes(marker), `public/index.html missing expected marker: ${marker}`);
     }
   });
 });

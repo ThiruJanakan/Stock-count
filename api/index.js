@@ -1268,10 +1268,15 @@ module.exports = async function handler(req, res) {
     const salt = generateSecureSalt(16);
     const hash = await hashPasswordPbkdf2(rawPass, salt);
 
+    const userCheck = validateAndSanitizeInput('USERNAME', username, { required: true });
+    if (!userCheck.valid) return sendJson(400, { error: userCheck.error });
+    const nameCheck = validateAndSanitizeInput('FULL_NAME', full_name || userCheck.value, { required: true });
+    if (!nameCheck.valid) return sendJson(400, { error: nameCheck.error });
+
     const userRow = {
       id: userId,
-      username: String(username).trim().toLowerCase(),
-      full_name: String(full_name || username).trim(),
+      username: userCheck.value,
+      full_name: nameCheck.value,
       role: role.toUpperCase(),
       password_salt: salt,
       password_hash: hash,
@@ -1281,7 +1286,7 @@ module.exports = async function handler(req, res) {
     };
 
     if (SUPABASE_HOST && SUPABASE_SECRET_KEY) {
-      const existCheck = await supabaseRequest('stock_users?username=eq.' + encodeURIComponent(userRow.username) + '&select=id');
+      const existCheck = await supabaseRequest('stock_users?username=ilike.' + encodeURIComponent(userRow.username) + '&select=id');
       if (existCheck && existCheck.status === 200 && Array.isArray(existCheck.data) && existCheck.data.length > 0) {
         return sendJson(400, { error: 'Username is already taken' });
       }
