@@ -78,7 +78,8 @@ const {
   isSessionFirstCountFrozen,
   isStrictBlindMode,
   sanitizeReconciliationCaseForRole,
-  sanitizeCountEntryForRole
+  sanitizeCountEntryForRole,
+  buildMyRecountTasksForUser
 } = require('../lib/reconciliation');
 const {
   createReconciliationStore,
@@ -743,17 +744,28 @@ module.exports = async function handler(req, res) {
       const logsQuery = targetIds.length > 0
         ? `count_logs?session_id=in.(${targetIds.map(id => encodeURIComponent(id)).join(',')})&select=*&order=timestamp.desc,id.asc&limit=1000`
         : 'count_logs?select=*&order=timestamp.desc,id.asc&limit=250';
+      const uidEnc = encodeURIComponent(authUser.id);
+      const orFilter = `(assigned_to_user_id.eq.${uidEnc},assigned_to_user_ids.cs.${encodeURIComponent(JSON.stringify([String(authUser.id)]))})`;
       const casesQuery = authUser.role === 'COUNTER'
-        ? `reconciliation_cases?assigned_to_user_id=eq.${encodeURIComponent(authUser.id)}&select=*&order=updated_at.desc,id.asc`
+        ? `reconciliation_cases?or=${orFilter}&select=*&order=updated_at.desc,id.asc`
         : 'reconciliation_cases?select=*&order=updated_at.desc,id.asc';
-      [itemsRes, logsRes, remarksRes, casesRes] = await Promise.all([
+      const myEntriesQuery = authUser.role === 'COUNTER'
+        ? `count_entries?counted_by_user_id=eq.${uidEnc}&count_type=eq.RECOUNT&is_voided=eq.false&select=*&order=counted_at.desc,id.asc`
+        : null;
+      [itemsRes, logsRes, remarksRes, casesRes, entriesRes] = await Promise.all([
         supabaseRequestAll(itemsQuery, { maxRows: 5000 }),
         supabaseRequest(logsQuery, 'GET'),
         supabaseRequest('audit_trails?action=eq.ITEM_REMARK&select=id,timestamp,username,action,target,details&order=timestamp.desc,id.asc&limit=1000', 'GET'),
-        supabaseRequestAll(casesQuery, { maxRows: 5000 })
+        supabaseRequestAll(casesQuery, { maxRows: 5000 }),
+        myEntriesQuery ? supabaseRequestAll(myEntriesQuery, { maxRows: 5000 }) : Promise.resolve({ status: 200, data: [] })
       ]);
+      if (authUser.role === 'COUNTER' && casesRes && casesRes.status >= 400 && isSupabaseMissingSchema(casesRes)) {
+        casesRes = await supabaseRequestAll(
+          `reconciliation_cases?assigned_to_user_id=eq.${uidEnc}&select=*&order=updated_at.desc,id.asc`,
+          { maxRows: 5000 }
+        );
+      }
       auditRes = { data: [] };
-      entriesRes = { data: [] };
     } else {
       [usersRes, sesRes, itemsRes, logsRes, auditRes, remarksRes, casesRes, entriesRes] = await Promise.all([
         supabaseRequestAll('stock_users?select=id,username,full_name,role,is_active,created_at&order=id.asc'),
@@ -896,17 +908,7 @@ module.exports = async function handler(req, res) {
       ? entriesRes.data.map(normalizeEntryRow)
       : [];
 
-    const myRecountTasks = rawCasesList
-      .filter(c => c.assigned_to_user_id && String(c.assigned_to_user_id) === String(authUser.id) && c.status !== 'CLOSED')
-      .map(c => {
-        const ses = sessionById.get(c.session_id) || null;
-        return {
-          ...sanitizeReconciliationCaseForRole(c, authUser, ses),
-          session_code: ses ? ses.session_code : c.session_id,
-          session_title: ses ? ses.title : '',
-          recount_show_qtys: Boolean(ses && ses.recount_show_qtys)
-        };
-      });
+    const myRecountTasks = buildMyRecountTasksForUser(rawCasesList, rawEntriesList, sessionById, authUser);
 
     const reconciliationCases = (authUser.role === 'COUNTER')
       ? []

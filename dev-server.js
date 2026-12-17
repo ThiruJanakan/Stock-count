@@ -68,6 +68,7 @@ const {
   isStrictBlindMode,
   sanitizeReconciliationCaseForRole,
   sanitizeCountEntryForRole,
+  buildMyRecountTasksForUser,
   resolveItemFirstCountInfo,
   canUserSeeReconciliationNumbers
 } = require('./lib/reconciliation');
@@ -245,6 +246,10 @@ function initSqliteDatabase() {
     try { db.exec("ALTER TABLE count_sessions ADD COLUMN assigned_all INTEGER NOT NULL DEFAULT 1"); } catch (_) {}
     try { db.exec("ALTER TABLE count_sessions ADD COLUMN assigned_user_ids TEXT NOT NULL DEFAULT '[]'"); } catch (_) {}
     try { db.exec("ALTER TABLE count_sessions ADD COLUMN recount_show_qtys INTEGER NOT NULL DEFAULT 0"); } catch (_) {}
+    try { db.exec("ALTER TABLE reconciliation_cases ADD COLUMN assigned_to_user_ids TEXT NOT NULL DEFAULT '[]'"); } catch (_) {}
+    try {
+      db.exec("UPDATE reconciliation_cases SET assigned_to_user_ids = json_array(assigned_to_user_id) WHERE assigned_to_user_id IS NOT NULL AND TRIM(assigned_to_user_id) != '' AND (assigned_to_user_ids IS NULL OR assigned_to_user_ids = '[]')");
+    } catch (_) {}
     try { db.exec("ALTER TABLE stock_items ADD COLUMN is_verified INTEGER NOT NULL DEFAULT 0"); } catch (_) {}
     try { db.exec("ALTER TABLE stock_items ADD COLUMN last_counted_by TEXT DEFAULT ''"); } catch (_) {}
     try { db.exec("ALTER TABLE stock_items ADD COLUMN last_counted_at TEXT"); } catch (_) {}
@@ -479,19 +484,7 @@ async function dbGetFullDatabase(authUser) {
     }
 
     const role = authUser ? String(authUser.role || '').toUpperCase() : '';
-    const myRecountTasks = authUser
-      ? allCasesRaw
-          .filter(c => c.assigned_to_user_id && String(c.assigned_to_user_id) === String(authUser.id) && c.status !== 'CLOSED')
-          .map(c => {
-            const ses = sessionById.get(c.session_id) || null;
-            return {
-              ...sanitizeReconciliationCaseForRole(c, authUser, ses),
-              session_code: ses ? ses.session_code : c.session_id,
-              session_title: ses ? ses.title : '',
-              recount_show_qtys: Boolean(ses && ses.recount_show_qtys)
-            };
-          })
-      : [];
+    const myRecountTasks = buildMyRecountTasksForUser(allCasesRaw, allEntriesRaw, sessionById, authUser);
 
     const reconciliationCases = (role === 'COUNTER')
       ? []
@@ -618,19 +611,7 @@ async function dbGetFullDatabase(authUser) {
   } catch (_) {}
 
   const role = authUser ? String(authUser.role || '').toUpperCase() : '';
-  const myRecountTasks = authUser
-    ? sqliteCases
-        .filter(c => c.assigned_to_user_id && String(c.assigned_to_user_id) === String(authUser.id) && c.status !== 'CLOSED')
-        .map(c => {
-          const ses = sessionById.get(c.session_id) || null;
-          return {
-            ...sanitizeReconciliationCaseForRole(c, authUser, ses),
-            session_code: ses ? ses.session_code : c.session_id,
-            session_title: ses ? ses.title : '',
-            recount_show_qtys: Boolean(ses && ses.recount_show_qtys)
-          };
-        })
-    : [];
+  const myRecountTasks = buildMyRecountTasksForUser(sqliteCases, sqliteEntries, sessionById, authUser);
 
   const reconciliationCases = (role === 'COUNTER')
     ? []

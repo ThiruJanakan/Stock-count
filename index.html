@@ -7200,9 +7200,19 @@
           <select id="assignZoneSelect" class="form-select" onchange="checkAssignSameCounterWarning()"></select>
         </div>
         <div class="form-group">
-          <label class="form-label">Assign Recounter To <span style="color: var(--accent-rose);">*</span></label>
-          <select id="assignTargetUserSelect" class="form-select" required
-            onchange="checkAssignSameCounterWarning()"></select>
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.45rem;">
+            <label class="form-label" style="margin: 0;">Assign Recounter(s) To <span style="color: var(--accent-rose);">*</span>
+              <span class="badge" id="assignSelectedUsersBadge" style="margin-left: 4px; font-size: 0.68rem;">0 selected</span>
+            </label>
+            <div style="display: flex; gap: 0.35rem;">
+              <button type="button" class="btn btn-secondary btn-sm" onclick="selectAllCountersInAssignModal(true)">All Counters</button>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="selectAllCountersInAssignModal(false)">Clear</button>
+            </div>
+          </div>
+          <input type="text" id="assignUserSearchInput" class="form-input" style="height: 36px; font-size: 0.82rem; margin-bottom: 0.5rem;"
+            placeholder="Search staff by name, username, or role..." oninput="filterAssignRecountUsers()" />
+          <div id="assignTargetUsersList"
+            style="display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 0.45rem; max-height: 220px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius-md); padding: 0.55rem; background: var(--bg-subtle);"></div>
         </div>
 
         <div id="assignSameCounterWarning"
@@ -19932,7 +19942,7 @@
       }
 
       // Populate dynamic per-recounter filter options while preserving current selection
-      const liveSummary = buildRecounterLiveSummary(allScopeCases, appDb.users);
+      const liveSummary = buildRecounterLiveSummary(allScopeCases, appDb.users, appDb.count_entries);
       const assignedSel = document.getElementById('reconWorklistAssignedFilter');
       if (assignedSel) {
         const prevA = window._pendingReconAssignedFilter || assignedSel.value || 'ALL';
@@ -19978,10 +19988,11 @@
         if (qFixed === 'YES' && c.variance_fixed !== 'YES') return false;
         if (qFixed === 'NO' && c.variance_fixed !== 'NO') return false;
         if (qFixed === 'PENDING' && c.variance_fixed) return false;
-        if (qAssigned === 'UNASSIGNED' && c.assigned_to_user_id) return false;
-        if (qAssigned === 'ASSIGNED' && !c.assigned_to_user_id) return false;
-        if (qAssigned === 'ME' && String(c.assigned_to_user_id || '') !== String(currentUser.id || '')) return false;
-        if (qAssigned.startsWith('USER:') && String(c.assigned_to_user_id || '') !== qAssigned.slice(5)) return false;
+        const assignedIds = getCaseAssignedUserIdsClient(c);
+        if (qAssigned === 'UNASSIGNED' && assignedIds.length > 0) return false;
+        if (qAssigned === 'ASSIGNED' && assignedIds.length === 0) return false;
+        if (qAssigned === 'ME' && !assignedIds.includes(String(currentUser.id || ''))) return false;
+        if (qAssigned.startsWith('USER:') && !assignedIds.includes(qAssigned.slice(5))) return false;
         if (qSearch) {
           const hay = [c.sku, c.item_name, c.batch_no, c.zone_location, c.barcode, c.assigned_to_name]
             .map(v => String(v || '').toLowerCase()).join(' ');
@@ -20005,6 +20016,13 @@
         return;
       }
 
+      const entriesByCaseId = new Map();
+      (appDb.count_entries || []).forEach(e => {
+        if (!e || !e.reconciliation_case_id || e.is_voided || e.count_type !== 'RECOUNT') return;
+        if (!entriesByCaseId.has(e.reconciliation_case_id)) entriesByCaseId.set(e.reconciliation_case_id, []);
+        entriesByCaseId.get(e.reconciliation_case_id).push(e);
+      });
+
       tbody.innerHTML = filtered.slice(0, 300).map(c => {
         const ses = sessionsMap.get(c.session_id) || null;
         const sesCode = c.session_code || (ses ? ses.session_code : c.session_id);
@@ -20015,16 +20033,29 @@
         const varStr = blindHidden ? 'Hidden' : `${varNum > 0 ? '+' : ''}${varNum}`;
         const varColor = blindHidden ? 'var(--text-dim)' : (varNum === 0 ? 'var(--text-muted)' : (varNum > 0 ? '#10b981' : '#ef4444'));
         const firstNameExact = resolveExactUserDisplayName(c.first_counter_user_id, c.first_counter_name, appDb.users);
-        const recounterExact = resolveExactUserDisplayName(c.recounted_by_user_id, c.recounted_by_name, appDb.users);
-        const assignedExact = resolveExactUserDisplayName(c.assigned_to_user_id, c.assigned_to_name, appDb.users);
-        const recDisplay = (c.recount_qty !== null && c.recount_qty !== undefined)
-          ? `<div style="font-family: var(--font-mono); font-weight: 700;">${c.recount_qty}</div><div class="counter-name-exact" style="font-size: 0.68rem; color: var(--text-dim);">${escapeHtml(recounterExact)}</div>`
-          : '<span style="color: var(--text-dim); font-size: 0.76rem;">—</span>';
+        const assignedIds = getCaseAssignedUserIdsClient(c);
+        const assignedNamesList = assignedIds.length > 0
+          ? assignedIds.map(uid => resolveExactUserDisplayName(uid, uid, appDb.users))
+          : (c.assigned_to_name ? String(c.assigned_to_name).split(',').map(x => x.trim()).filter(Boolean) : []);
+        const assignedExact = assignedNamesList.join(', ');
+
+        const activeRecs = entriesByCaseId.get(c.id) || [];
+        let recDisplay = '<span style="color: var(--text-dim); font-size: 0.76rem;">—</span>';
+        if (activeRecs.length > 1) {
+          recDisplay = activeRecs.slice(0, 3).map(e => {
+            const nm = resolveExactUserDisplayName(e.counted_by_user_id, e.counted_by_name, appDb.users);
+            return `<div style="font-size: 0.72rem; line-height: 1.35;"><span style="font-family: var(--font-mono); font-weight: 700;">${e.counted_qty}</span> <span class="counter-name-exact" style="color: var(--text-dim);">(${escapeHtml(nm)})</span></div>`;
+          }).join('') + (activeRecs.length > 3 ? `<div style="font-size: 0.66rem; color: var(--text-dim);">+${activeRecs.length - 3} more</div>` : '');
+        } else if (c.recount_qty !== null && c.recount_qty !== undefined) {
+          const recounterExact = resolveExactUserDisplayName(c.recounted_by_user_id, c.recounted_by_name, appDb.users);
+          recDisplay = `<div style="font-family: var(--font-mono); font-weight: 700;">${c.recount_qty}</div><div class="counter-name-exact" style="font-size: 0.68rem; color: var(--text-dim);">${escapeHtml(recounterExact)}</div>`;
+        }
         const thirdDisplay = (c.final_count_qty !== null && c.final_count_qty !== undefined)
           ? `<div style="font-size: 0.68rem; color: var(--accent); font-family: var(--font-mono);">3rd: ${c.final_count_qty}</div>` : '';
         const flagBadge = c.comparison_flag === 'THIRD_COUNT_REQUIRED'
           ? '<div style="margin-top: 2px;"><span class="badge badge-discrepancy" style="font-size: 0.64rem;">3rd Count Needed</span></div>'
           : '';
+        const isCurrentUserAssigned = assignedIds.includes(String(currentUser.id || ''));
 
         return `
           <tr>
@@ -20046,7 +20077,7 @@
             <td>${recDisplay}${thirdDisplay}${flagBadge}</td>
             <td>${getReconStatusBadgeHtml(c.status)}</td>
             <td>
-              ${assignedExact ? `<div class="counter-name-exact" style="font-weight: 600; font-size: 0.8rem;">${escapeHtml(assignedExact)}</div>` : '<span style="color: var(--text-dim); font-size: 0.76rem;">Unassigned</span>'}
+              ${assignedExact ? `<div class="counter-name-exact" style="font-weight: 600; font-size: 0.8rem;">${escapeHtml(assignedExact)}</div>${assignedIds.length > 1 ? `<div style="font-size: 0.66rem; color: var(--accent); font-weight: 700;">${assignedIds.length} recounters</div>` : ''}` : '<span style="color: var(--text-dim); font-size: 0.76rem;">Unassigned</span>'}
               ${c.same_counter_override ? '<div style="font-size: 0.66rem; color: #d97706;">⚠ Admin Override</div>' : ''}
             </td>
             <td>
@@ -20056,7 +20087,7 @@
             <td style="white-space: nowrap;">
               <div style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
                 ${!isClosed ? `<button class="btn btn-secondary btn-sm" onclick="openAssignRecountModal('SINGLE', '${escapeHtml(c.id)}')" title="Assign Recount"><i data-lucide="user-plus" style="width: 13px; height: 13px;"></i><span>Assign</span></button>` : ''}
-                ${(!isClosed && String(c.assigned_to_user_id || '') === String(currentUser.id || '')) ? `<button class="btn btn-secondary btn-sm" onclick="openBlindRecountModal('${escapeHtml(c.id)}')" title="Perform Blind Recount"><i data-lucide="clipboard-check" style="width: 13px; height: 13px; color: #8b5cf6;"></i><span>Recount</span></button>` : ''}
+                ${(!isClosed && isCurrentUserAssigned) ? `<button class="btn btn-secondary btn-sm" onclick="openBlindRecountModal('${escapeHtml(c.id)}')" title="Perform Recount"><i data-lucide="clipboard-check" style="width: 13px; height: 13px; color: #8b5cf6;"></i><span>Recount</span></button>` : ''}
                 <button class="btn ${isClosed ? 'btn-secondary' : 'btn-primary'} btn-sm" onclick="openReconDecisionModal('${escapeHtml(c.id)}')">
                   <span>${isClosed ? 'View / Audit' : 'Review & Close'}</span>
                 </button>
@@ -20328,6 +20359,31 @@
       });
     }
 
+    function getCaseAssignedUserIdsClient(c) {
+      if (!c || typeof c !== 'object') return [];
+      const ids = [];
+      const push = (val) => {
+        if (val === null || val === undefined) return;
+        const s = String(val).trim();
+        if (s && !ids.includes(s)) ids.push(s);
+      };
+      if (Array.isArray(c.assigned_to_user_ids)) {
+        c.assigned_to_user_ids.forEach(push);
+      } else if (typeof c.assigned_to_user_ids === 'string' && c.assigned_to_user_ids.trim()) {
+        try {
+          const parsed = JSON.parse(c.assigned_to_user_ids);
+          if (Array.isArray(parsed)) parsed.forEach(push);
+        } catch (_) {
+          c.assigned_to_user_ids.split(',').forEach(push);
+        }
+      }
+      push(c.assigned_to_user_id);
+      return ids;
+    }
+
+    const _assignRecountSelectedIds = new Set();
+    let _assignRecountInFlight = false;
+
     function getAssignTargetCases() {
       appDb = loadDatabase();
       const mode = document.getElementById('assignModalMode')?.value || 'SINGLE';
@@ -20354,6 +20410,88 @@
         );
       }
       return [];
+    }
+
+    function updateAssignSelectedBadge() {
+      const el = document.getElementById('assignSelectedUsersBadge');
+      if (el) el.textContent = `${_assignRecountSelectedIds.size} selected`;
+    }
+
+    function renderAssignTargetUsersList() {
+      const listEl = document.getElementById('assignTargetUsersList');
+      if (!listEl) return;
+      appDb = loadDatabase();
+      const targetCases = getAssignTargetCases();
+      const q = (document.getElementById('assignUserSearchInput')?.value || '').trim().toLowerCase();
+      const roleRank = { COUNTER: 0, EXECUTIVE: 1, SUPERVISOR: 2, MANAGER: 3, ADMIN: 4 };
+      const activeUsers = (appDb.users || [])
+        .filter(u => u.is_active !== false)
+        .slice()
+        .sort((a, b) => {
+          const rDiff = (roleRank[a.role] ?? 9) - (roleRank[b.role] ?? 9);
+          if (rDiff !== 0) return rDiff;
+          return String(a.full_name || a.username).localeCompare(String(b.full_name || b.username));
+        });
+
+      const filtered = activeUsers.filter(u => {
+        if (!q) return true;
+        return `${u.full_name || ''} ${u.username || ''} ${u.role || ''}`.toLowerCase().includes(q);
+      });
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = '<div style="grid-column: 1 / -1; text-align: center; padding: 0.75rem; color: var(--text-dim); font-size: 0.8rem;">No matching staff found.</div>';
+        updateAssignSelectedBadge();
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(u => {
+        const uid = String(u.id);
+        const isChecked = _assignRecountSelectedIds.has(uid);
+        const confCount = findSameCounterConflicts(u, targetCases).length;
+        const display = u.full_name || u.username;
+        return `
+          <label style="display: flex; align-items: flex-start; gap: 0.45rem; padding: 0.45rem 0.55rem; border-radius: var(--radius-sm); border: 1px solid ${isChecked ? 'var(--accent)' : 'var(--border)'}; background: ${isChecked ? 'rgba(59, 130, 246, 0.08)' : 'var(--bg-surface)'}; cursor: pointer; font-size: 0.8rem;">
+            <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="toggleAssignRecountUser('${escapeHtml(uid)}', this.checked)" style="margin-top: 2px; accent-color: var(--accent);" />
+            <div style="min-width: 0; flex: 1;">
+              <div class="counter-name-exact" style="font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(display)}</div>
+              <div style="font-size: 0.68rem; color: var(--text-dim); display: flex; gap: 0.35rem; flex-wrap: wrap;">
+                <span>${escapeHtml(u.role)}</span>
+                ${confCount > 0 ? `<span style="color: #d97706; font-weight: 700;">· ⚠ 1st Counter (${confCount})</span>` : ''}
+              </div>
+            </div>
+          </label>
+        `;
+      }).join('');
+      updateAssignSelectedBadge();
+    }
+
+    function filterAssignRecountUsers() {
+      renderAssignTargetUsersList();
+    }
+
+    function toggleAssignRecountUser(userId, checked) {
+      const uid = String(userId || '').trim();
+      if (!uid) return;
+      if (checked) _assignRecountSelectedIds.add(uid);
+      else _assignRecountSelectedIds.delete(uid);
+      updateAssignSelectedBadge();
+      renderAssignTargetUsersList();
+      checkAssignSameCounterWarning();
+    }
+
+    function selectAllCountersInAssignModal(selectAll) {
+      if (!selectAll) {
+        _assignRecountSelectedIds.clear();
+      } else {
+        appDb = loadDatabase();
+        const targetCases = getAssignTargetCases();
+        const counters = (appDb.users || []).filter(u => u.is_active !== false && u.role === 'COUNTER');
+        const safeCounters = counters.filter(u => findSameCounterConflicts(u, targetCases).length === 0);
+        const pool = safeCounters.length > 0 ? safeCounters : counters;
+        pool.forEach(u => _assignRecountSelectedIds.add(String(u.id)));
+      }
+      renderAssignTargetUsersList();
+      checkAssignSameCounterWarning();
     }
 
     function openAssignRecountModal(mode = 'SINGLE', singleCaseId = '') {
@@ -20383,22 +20521,15 @@
         zoneGroup.style.display = 'none';
       }
 
+      _assignRecountSelectedIds.clear();
       const targetCases = getAssignTargetCases();
-      const activeUsers = (appDb.users || []).filter(u => u.is_active !== false);
-      const userSel = document.getElementById('assignTargetUserSelect');
-      userSel.innerHTML = activeUsers.map(u => {
-        const confCount = findSameCounterConflicts(u, targetCases).length;
-        const confTag = confCount > 0 ? ` · ⚠ 1st Counter (${confCount})` : '';
-        return `<option value="${escapeHtml(u.id)}">${escapeHtml(u.full_name || u.username)} (${escapeHtml(u.role)}${escapeHtml(confTag)})</option>`;
-      }).join('');
-
-      // Default to an active non-conflicting Counter when available so Admin doesn't hit accidental 409s
-      const preferredCounter = activeUsers.find(u => u.role === 'COUNTER' && findSameCounterConflicts(u, targetCases).length === 0)
-        || activeUsers.find(u => findSameCounterConflicts(u, targetCases).length === 0)
-        || activeUsers.find(u => u.role === 'COUNTER');
-      if (preferredCounter) {
-        userSel.value = preferredCounter.id;
+      if (mode === 'SINGLE' && targetCases[0]) {
+        getCaseAssignedUserIdsClient(targetCases[0]).forEach(uid => _assignRecountSelectedIds.add(uid));
       }
+
+      const searchEl = document.getElementById('assignUserSearchInput');
+      if (searchEl) searchEl.value = '';
+      renderAssignTargetUsersList();
 
       document.getElementById('assignAdminOverrideCheck').checked = false;
       document.getElementById('assignAdminOverrideReason').value = '';
@@ -20411,10 +20542,10 @@
         if (subEl) subEl.textContent = c ? `${c.item_name} · Zone: ${c.zone_location || 'General'}` : '';
       } else if (mode === 'BULK') {
         if (titleEl) titleEl.textContent = `Bulk Assign ${selectedReconCaseIds.size} Case(s)`;
-        if (subEl) subEl.textContent = 'Assign all selected non-closed cases together';
+        if (subEl) subEl.textContent = 'Select 1 or more recounters to allocate all selected cases together';
       } else {
         if (titleEl) titleEl.textContent = 'Assign All Cases in Zone';
-        if (subEl) subEl.textContent = 'Assigns all non-closed cases inside the selected zone';
+        if (subEl) subEl.textContent = 'Select 1 or more recounters for all non-closed cases in the selected zone';
       }
 
       checkAssignSameCounterWarning();
@@ -20426,8 +20557,8 @@
     }
 
     function checkAssignSameCounterWarning() {
-      const targetUserId = document.getElementById('assignTargetUserSelect')?.value;
-      const targetUser = (appDb.users || []).find(u => String(u.id) === String(targetUserId));
+      const selectedIds = Array.from(_assignRecountSelectedIds);
+      const selectedUsers = (appDb.users || []).filter(u => selectedIds.includes(String(u.id)));
       const targetCases = getAssignTargetCases();
 
       const warnBox = document.getElementById('assignSameCounterWarning');
@@ -20436,13 +20567,14 @@
       const nonAdminNote = document.getElementById('assignNonAdminBlockedNote');
       const submitBtn = document.getElementById('assignSubmitBtn');
 
-      if (!targetUser || targetCases.length === 0) {
+      if (selectedUsers.length === 0 || targetCases.length === 0) {
         if (warnBox) warnBox.style.display = 'none';
         if (submitBtn) submitBtn.disabled = false;
         return;
       }
 
-      const conflicts = findSameCounterConflicts(targetUser, targetCases);
+      const conflicts = targetCases.filter(c => selectedUsers.some(u => findSameCounterConflicts(u, [c]).length > 0));
+      const conflictUsers = selectedUsers.filter(u => findSameCounterConflicts(u, targetCases).length > 0);
 
       if (conflicts.length === 0) {
         warnBox.style.display = 'none';
@@ -20450,8 +20582,9 @@
         return;
       }
 
+      const conflictNames = conflictUsers.map(u => u.full_name || u.username).join(', ');
       warnBox.style.display = '';
-      warnMsg.textContent = `${targetUser.full_name || targetUser.username} performed the first count on ${conflicts.length} selected SKU(s) (${conflicts.slice(0, 3).map(c => c.sku).join(', ')}). Independent second counter is strongly recommended.`;
+      warnMsg.textContent = `${conflictNames} performed the first count on ${conflicts.length} selected SKU(s) (${conflicts.slice(0, 3).map(c => c.sku).join(', ')}). Independent counter(s) recommended.`;
 
       if (currentUser && currentUser.role === 'ADMIN') {
         adminBox.style.display = '';
@@ -20466,22 +20599,27 @@
 
     async function submitAssignRecountForm(e) {
       e.preventDefault();
+      if (_assignRecountInFlight) return;
       const mode = document.getElementById('assignModalMode')?.value || 'SINGLE';
-      const targetUserId = document.getElementById('assignTargetUserSelect')?.value;
-      const targetUser = (appDb.users || []).find(u => String(u.id) === String(targetUserId));
+      const selectedIds = Array.from(_assignRecountSelectedIds);
+      if (selectedIds.length === 0) {
+        showToast('Select at least one recounter to assign.', 'error');
+        return;
+      }
+      const selectedUsers = (appDb.users || []).filter(u => selectedIds.includes(String(u.id)));
       const targetCases = getAssignTargetCases();
-      const conflicts = findSameCounterConflicts(targetUser, targetCases);
+      const conflicts = targetCases.filter(c => selectedUsers.some(u => findSameCounterConflicts(u, [c]).length > 0));
       const overrideConfirmed = document.getElementById('assignAdminOverrideCheck')?.checked === true;
       const overrideReason = (document.getElementById('assignAdminOverrideReason')?.value || '').trim();
 
       if (conflicts.length > 0) {
         checkAssignSameCounterWarning();
         if (!currentUser || currentUser.role !== 'ADMIN') {
-          showToast('Only an Administrator can override assigning a recount to the same first counter. Please select another user.', 'error', 5000);
+          showToast('Only an Administrator can override assigning a recount to the same first counter. Please deselect that user.', 'error', 5000);
           return;
         }
         if (!overrideConfirmed || !overrideReason) {
-          showToast(`Segregation warning: Check "Admin Override" and enter a written reason (${conflicts.length} case(s) counted by this operator), or choose another counter.`, 'warning', 6000);
+          showToast(`Segregation warning: Check "Admin Override" and enter a written reason (${conflicts.length} case(s) counted by selected operator), or choose other counters.`, 'warning', 6000);
           const chk = document.getElementById('assignAdminOverrideCheck');
           const reasonInp = document.getElementById('assignAdminOverrideReason');
           if (!overrideConfirmed && chk) chk.focus();
@@ -20490,68 +20628,113 @@
         }
       }
 
-      const scopeId = getReconScopeSessionId();
-      let res;
-      if (mode === 'SINGLE') {
-        const cid = document.getElementById('assignSingleCaseId')?.value;
-        res = await reconApiFetch(`/api/reconciliation/cases/${encodeURIComponent(cid)}/assign`, {
-          method: 'POST',
-          body: JSON.stringify({
-            assigned_to_user_id: targetUserId,
-            override_same_counter: overrideConfirmed,
-            override_reason: overrideReason
-          })
-        });
-      } else if (mode === 'BULK') {
-        res = await reconApiFetch('/api/reconciliation/cases/bulk-assign', {
-          method: 'POST',
-          body: JSON.stringify({
-            session_id: scopeId === 'ALL' ? '' : scopeId,
-            case_ids: Array.from(selectedReconCaseIds),
-            assigned_to_user_id: targetUserId,
-            override_same_counter: overrideConfirmed,
-            override_reason: overrideReason
-          })
-        });
-      } else {
-        const zone = document.getElementById('assignZoneSelect')?.value || '';
-        res = await reconApiFetch('/api/reconciliation/cases/bulk-assign', {
-          method: 'POST',
-          body: JSON.stringify({
-            session_id: scopeId === 'ALL' ? '' : scopeId,
-            zone,
-            assigned_to_user_id: targetUserId,
-            override_same_counter: overrideConfirmed,
-            override_reason: overrideReason
-          })
-        });
+      const submitBtn = document.getElementById('assignSubmitBtn');
+      const origBtnText = submitBtn ? submitBtn.textContent : 'Assign Case(s)';
+      _assignRecountInFlight = true;
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Assigning...';
       }
 
-      if (!res.ok) {
-        if (res.status === 409 && res.data && res.data.requires_override) {
-          const warnBox = document.getElementById('assignSameCounterWarning');
-          const warnMsg = document.getElementById('assignSameCounterMsg');
-          const adminBox = document.getElementById('assignAdminOverrideBox');
-          const nonAdminNote = document.getElementById('assignNonAdminBlockedNote');
-          if (warnBox) warnBox.style.display = '';
-          if (warnMsg) warnMsg.textContent = res.data.error || 'Segregation of Duties conflict detected.';
-          if (currentUser && currentUser.role === 'ADMIN') {
-            if (adminBox) adminBox.style.display = '';
-            if (nonAdminNote) nonAdminNote.style.display = 'none';
-            const reasonInp = document.getElementById('assignAdminOverrideReason');
-            if (reasonInp) reasonInp.focus();
-          }
+      try {
+        const scopeId = getReconScopeSessionId();
+        const payload = {
+          assigned_to_user_id: selectedIds[0],
+          assigned_to_user_ids: selectedIds,
+          override_same_counter: overrideConfirmed,
+          override_reason: overrideReason
+        };
+        let res;
+        if (mode === 'SINGLE') {
+          const cid = document.getElementById('assignSingleCaseId')?.value;
+          res = await reconApiFetch(`/api/reconciliation/cases/${encodeURIComponent(cid)}/assign`, {
+            method: 'POST',
+            body: JSON.stringify(payload)
+          });
+        } else if (mode === 'BULK') {
+          res = await reconApiFetch('/api/reconciliation/cases/bulk-assign', {
+            method: 'POST',
+            body: JSON.stringify({
+              ...payload,
+              session_id: scopeId === 'ALL' ? '' : scopeId,
+              case_ids: Array.from(selectedReconCaseIds)
+            })
+          });
+        } else {
+          const zone = document.getElementById('assignZoneSelect')?.value || '';
+          res = await reconApiFetch('/api/reconciliation/cases/bulk-assign', {
+            method: 'POST',
+            body: JSON.stringify({
+              ...payload,
+              session_id: scopeId === 'ALL' ? '' : scopeId,
+              zone
+            })
+          });
         }
-        showToast((res.data && res.data.error) || 'Failed to assign recount task.', 'error', 6000);
-        return;
-      }
 
-      closeAssignRecountModal();
-      selectedReconCaseIds.clear();
-      showToast(`Assigned ${res.data.assigned_count || 1} recount task(s) successfully.`, 'success');
-      await backgroundSyncCloudDb(0);
-      renderReconciliationWorklist();
-      updateMyRecountBadges();
+        if (!res.ok) {
+          if (res.status === 409 && res.data && res.data.requires_override) {
+            const warnBox = document.getElementById('assignSameCounterWarning');
+            const warnMsg = document.getElementById('assignSameCounterMsg');
+            const adminBox = document.getElementById('assignAdminOverrideBox');
+            const nonAdminNote = document.getElementById('assignNonAdminBlockedNote');
+            if (warnBox) warnBox.style.display = '';
+            if (warnMsg) warnMsg.textContent = res.data.error || 'Segregation of Duties conflict detected.';
+            if (currentUser && currentUser.role === 'ADMIN') {
+              if (adminBox) adminBox.style.display = '';
+              if (nonAdminNote) nonAdminNote.style.display = 'none';
+              const reasonInp = document.getElementById('assignAdminOverrideReason');
+              if (reasonInp) reasonInp.focus();
+            }
+          }
+          showToast((res.data && res.data.error) || 'Failed to assign recount task.', 'error', 6000);
+          return;
+        }
+
+        // Instant optimistic local state merge — no blocking UI wait on full cloud download
+        const returnedCases = Array.isArray(res.data && res.data.cases)
+          ? res.data.cases
+          : ((res.data && res.data.case) ? [res.data.case] : []);
+        if (returnedCases.length > 0) {
+          appDb = loadDatabase();
+          const caseMap = new Map((appDb.reconciliation_cases || []).map(c => [c.id, c]));
+          const myTaskMap = new Map((appDb.my_recount_tasks || []).map(t => [t.id, t]));
+          const uidStr = String(currentUser ? currentUser.id : '');
+          for (const upd of returnedCases) {
+            if (!upd || !upd.id) continue;
+            caseMap.set(upd.id, { ...(caseMap.get(upd.id) || {}), ...upd });
+            const assignedNow = getCaseAssignedUserIdsClient(upd).includes(uidStr);
+            if (assignedNow && upd.status !== 'CLOSED') {
+              const prevTask = myTaskMap.get(upd.id) || {};
+              myTaskMap.set(upd.id, { ...prevTask, ...upd });
+            } else {
+              myTaskMap.delete(upd.id);
+            }
+          }
+          appDb.reconciliation_cases = Array.from(caseMap.values());
+          appDb.my_recount_tasks = Array.from(myTaskMap.values());
+          saveDatabase(appDb, true);
+        }
+
+        closeAssignRecountModal();
+        selectedReconCaseIds.clear();
+        showToast(`Assigned ${res.data.assigned_count || 1} recount task(s) to ${selectedIds.length} recounter(s).`, 'success');
+        renderReconciliationWorklist();
+        updateMyRecountBadges();
+        // Refresh full cloud snapshot quietly in the background
+        backgroundSyncCloudDb(0).then(() => {
+          try {
+            renderReconciliationWorklist();
+            updateMyRecountBadges();
+          } catch (_) { }
+        }).catch(() => { });
+      } finally {
+        _assignRecountInFlight = false;
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = origBtnText;
+        }
+      }
     }
 
     function openRecountTaskSession(sessionId) {
@@ -20625,8 +20808,10 @@
         }
 
         groups.sort((a, b) => {
-          const aPend = a.tasks.filter(t => t.recount_qty === null || t.recount_qty === undefined).length;
-          const bPend = b.tasks.filter(t => t.recount_qty === null || t.recount_qty === undefined).length;
+          const hasMine = (t) => (t.my_recount_qty !== null && t.my_recount_qty !== undefined)
+            || (t.recount_qty !== null && t.recount_qty !== undefined && (!t.recounted_by_user_id || String(t.recounted_by_user_id) === String(currentUser.id)));
+          const aPend = a.tasks.filter(t => !hasMine(t)).length;
+          const bPend = b.tasks.filter(t => !hasMine(t)).length;
           if (bPend !== aPend) return bPend - aPend;
           return String(b.sessionCode).localeCompare(String(a.sessionCode));
         });
@@ -20648,8 +20833,11 @@
           return;
         }
 
+        const hasMineTask = (t) => (t.my_recount_qty !== null && t.my_recount_qty !== undefined)
+          || (t.recount_qty !== null && t.recount_qty !== undefined && (!t.recounted_by_user_id || String(t.recounted_by_user_id) === String(currentUser.id)));
+
         container.innerHTML = groups.map(g => {
-          const pendingCnt = g.tasks.filter(t => t.recount_qty === null || t.recount_qty === undefined).length;
+          const pendingCnt = g.tasks.filter(t => !hasMineTask(t)).length;
           const submittedCnt = g.tasks.length - pendingCnt;
           const queuedCnt = g.tasks.filter(t => t._pendingSync).length;
           const zones = Array.from(new Set(g.tasks.map(t => t.zone_location || 'General')));
@@ -20744,7 +20932,9 @@
       }
 
       container.innerHTML = filtered.map(t => {
-        const hasRecount = t.recount_qty !== null && t.recount_qty !== undefined;
+        const hasRecount = (t.my_recount_qty !== null && t.my_recount_qty !== undefined)
+          || (t.recount_qty !== null && t.recount_qty !== undefined && (!t.recounted_by_user_id || String(t.recounted_by_user_id) === String(currentUser.id)));
+        const myShownQty = (t.my_recount_qty !== null && t.my_recount_qty !== undefined) ? t.my_recount_qty : t.recount_qty;
         const canShowRefQtys = Boolean(t.recount_show_qtys) && t.book_qty_snapshot !== undefined;
         const refQtyHtml = canShowRefQtys
           ? `<div class="recon-ref-qty-row">
@@ -20757,7 +20947,7 @@
             <div style="flex: 1; min-width: 240px;">
               <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; margin-bottom: 4px;">
                 <span class="badge" style="font-family: var(--font-mono);">${escapeHtml(t.session_code || t.session_id)}</span>
-                ${getReconStatusBadgeHtml(t.status)}
+                ${getReconStatusBadgeHtml(hasRecount ? t.status : 'ASSIGNED')}
                 ${t._pendingSync ? '<span class="badge badge-recon-open">Queued Offline</span>' : ''}
               </div>
               <div style="font-weight: 800; font-size: 0.96rem;">${escapeHtml(t.item_name)}</div>
@@ -20769,7 +20959,7 @@
                 Expiry: <strong>${escapeHtml(t.expiry_date || '—')}</strong>
               </div>
               ${refQtyHtml}
-              ${hasRecount ? `<div style="font-size: 0.75rem; color: #7c3aed; font-weight: 700; margin-top: 4px;">Submitted Recount: ${t.recount_qty} ${escapeHtml(t.uom || 'PCS')}</div>` : ''}
+              ${hasRecount ? `<div style="font-size: 0.75rem; color: #7c3aed; font-weight: 700; margin-top: 4px;">Submitted Recount: ${myShownQty} ${escapeHtml(t.uom || 'PCS')}</div>` : ''}
             </div>
             <div>
               <button class="btn btn-primary" onclick="openBlindRecountModal('${escapeHtml(t.id)}')">
@@ -20885,7 +21075,10 @@
       appDb = loadDatabase();
       const tIdx = (appDb.my_recount_tasks || []).findIndex(t => t.id === caseId);
       if (tIdx !== -1) {
+        appDb.my_recount_tasks[tIdx].my_recount_qty = qty;
+        appDb.my_recount_tasks[tIdx].my_recounted_at = queuePayload.counted_at;
         appDb.my_recount_tasks[tIdx].recount_qty = qty;
+        appDb.my_recount_tasks[tIdx].recounted_by_user_id = currentUser ? currentUser.id : null;
         appDb.my_recount_tasks[tIdx].status = 'PENDING_APPROVAL';
         appDb.my_recount_tasks[tIdx].recounted_at = queuePayload.counted_at;
         appDb.my_recount_tasks[tIdx]._pendingSync = true;
@@ -20895,8 +21088,21 @@
       const syncRes = await postSingleRecountToCloud(queuePayload);
       if (syncRes.ok) {
         removePendingRecountSync(idempotencyKey);
-        showToast('Blind recount recorded successfully as new RECOUNT entry!', 'success');
-        await backgroundSyncCloudDb(0);
+        showToast('Recount recorded successfully as new RECOUNT entry!', 'success');
+        if (tIdx !== -1) {
+          appDb = loadDatabase();
+          const idx2 = (appDb.my_recount_tasks || []).findIndex(t => t.id === caseId);
+          if (idx2 !== -1) {
+            appDb.my_recount_tasks[idx2]._pendingSync = false;
+            saveDatabase(appDb, true);
+          }
+        }
+        backgroundSyncCloudDb(0).then(() => {
+          try {
+            renderMyRecountTasks();
+            renderReconciliationWorklist();
+          } catch (_) { }
+        }).catch(() => { });
       } else if (syncRes.status >= 400 && syncRes.status < 500 && syncRes.status !== 401 && syncRes.status !== 429) {
         removePendingRecountSync(idempotencyKey);
         showToast(syncRes.error || 'Recount rejected by server.', 'error');
@@ -20912,9 +21118,12 @@
 
       if (openNext) {
         appDb = loadDatabase();
+        const isPendingForMe = (t) => (t.my_recount_qty === null || t.my_recount_qty === undefined)
+          && (t.recount_qty === null || t.recount_qty === undefined || (t.recounted_by_user_id && String(t.recounted_by_user_id) !== String(currentUser.id)));
         const nextTask = (appDb.my_recount_tasks || []).find(t =>
           t.id !== caseId
-          && t.status === 'ASSIGNED'
+          && t.status !== 'CLOSED'
+          && isPendingForMe(t)
           && (!_activeRecountTaskSessionId || t.session_id === _activeRecountTaskSessionId)
         );
         if (nextTask) {
@@ -21244,6 +21453,9 @@
     window.submitForceCompleteReconciliation = submitForceCompleteReconciliation;
     window.openAssignRecountModal = openAssignRecountModal;
     window.closeAssignRecountModal = closeAssignRecountModal;
+    window.toggleAssignRecountUser = toggleAssignRecountUser;
+    window.selectAllCountersInAssignModal = selectAllCountersInAssignModal;
+    window.filterAssignRecountUsers = filterAssignRecountUsers;
     window.checkAssignSameCounterWarning = checkAssignSameCounterWarning;
     window.submitAssignRecountForm = submitAssignRecountForm;
     window.openRecountTaskSession = openRecountTaskSession;
@@ -21641,8 +21853,16 @@
       if (rwSel) autoFitSelectWidth(rwSel, 220, 580, false);
     }
 
-    function buildRecounterLiveSummary(casesList, usersList) {
+    function buildRecounterLiveSummary(casesList, usersList, entriesList) {
       const arr = Array.isArray(casesList) ? casesList : [];
+      const recEntries = Array.isArray(entriesList)
+        ? entriesList
+        : ((typeof appDb !== 'undefined' && appDb && Array.isArray(appDb.count_entries)) ? appDb.count_entries : []);
+      const entryDoneSetByCaseUser = new Set();
+      for (const e of recEntries) {
+        if (!e || e.is_voided || e.count_type !== 'RECOUNT' || !e.reconciliation_case_id || !e.counted_by_user_id) continue;
+        entryDoneSetByCaseUser.add(`${e.reconciliation_case_id}::${String(e.counted_by_user_id)}`);
+      }
       const byRecounter = new Map();
       let unassigned = 0;
       let closed = 0;
@@ -21653,21 +21873,30 @@
         const tsCandidate = c.recounted_at || c.assigned_at || c.updated_at || '';
         if (tsCandidate && tsCandidate > latestIso) latestIso = tsCandidate;
 
-        if (!c.assigned_to_user_id) {
+        const assignedIds = getCaseAssignedUserIdsClient(c);
+        if (assignedIds.length === 0) {
           if (c.status !== 'CLOSED') unassigned++;
           continue;
         }
-        const uid = String(c.assigned_to_user_id);
-        const displayName = resolveExactUserDisplayName(uid, c.assigned_to_name || uid, usersList);
-        let entry = byRecounter.get(uid);
-        if (!entry) {
-          entry = { userId: uid, name: displayName, total: 0, pending: 0, done: 0, thirdNeeded: 0 };
-          byRecounter.set(uid, entry);
+        for (const uid of assignedIds) {
+          const fallbackName = (c.assigned_to_user_id && String(c.assigned_to_user_id) === uid && c.assigned_to_name)
+            ? c.assigned_to_name
+            : uid;
+          const displayName = resolveExactUserDisplayName(uid, fallbackName, usersList);
+          let entry = byRecounter.get(uid);
+          if (!entry) {
+            entry = { userId: uid, name: displayName, total: 0, pending: 0, done: 0, thirdNeeded: 0 };
+            byRecounter.set(uid, entry);
+          }
+          entry.total++;
+          const userCompleted = entryDoneSetByCaseUser.has(`${c.id}::${uid}`)
+            || (c.recounted_by_user_id && String(c.recounted_by_user_id) === uid && (c.recount_qty !== null && c.recount_qty !== undefined))
+            || c.status === 'CLOSED'
+            || (assignedIds.length === 1 && (c.status === 'RECOUNTED' || c.status === 'PENDING_APPROVAL'));
+          if (userCompleted) entry.done++;
+          else entry.pending++;
+          if (c.comparison_flag === 'THIRD_COUNT_REQUIRED' && c.status !== 'CLOSED') entry.thirdNeeded++;
         }
-        entry.total++;
-        if (c.status === 'ASSIGNED') entry.pending++;
-        if (c.status === 'RECOUNTED' || c.status === 'PENDING_APPROVAL' || c.status === 'CLOSED') entry.done++;
-        if (c.comparison_flag === 'THIRD_COUNT_REQUIRED' && c.status !== 'CLOSED') entry.thirdNeeded++;
       }
 
       const recounters = Array.from(byRecounter.values()).sort((a, b) => a.name.localeCompare(b.name));

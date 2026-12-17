@@ -1393,4 +1393,187 @@ describe('Lina Stock Count · Reconciliation & Blind Recount Suite', () => {
       assert.ok(html.includes(marker), `public/index.html missing recount visibility marker: ${marker}`);
     }
   });
+
+  test('TST-REC-11: Multi-person recount allocation per item, blind peer isolation & fast batch assignment', async () => {
+    // Create a 3rd counter so we test 2 co-assigned counters + 1 unassigned counter
+    const c3Create = await apiRequest('/api/auth/users', {
+      method: 'POST',
+      token: adminAuth.token,
+      body: {
+        action: 'CREATE',
+        username: 'cnt_three',
+        full_name: 'Third Counter Test',
+        role: 'COUNTER',
+        password: 'CntThreePass#2026'
+      }
+    });
+    assert.ok(c3Create.status === 200 || c3Create.status === 201, `Create counter3 failed: ${c3Create.text}`);
+    const counter3Auth = await loginAs('cnt_three', 'CntThreePass#2026');
+
+    const sesMultiRecId = 'ses-multi-recounter';
+    const items = [];
+    for (let i = 1; i <= 25; i++) {
+      const code = String(i).padStart(2, '0');
+      items.push({
+        id: `itm-mr-${code}`,
+        sku: `SKU-MR-${code}`,
+        item_name: `Multi Recount Item ${code}`,
+        barcode: `BC-MR-${code}`,
+        batch_no: `BMR${code}`,
+        zone_location: i <= 15 ? 'ZONE-M1' : 'ZONE-M2',
+        system_qty: 20,
+        total_counted_qty: 0,
+        uom: 'PCS'
+      });
+    }
+
+    const mkSes = await apiRequest('/api/stock/session', {
+      method: 'POST',
+      token: adminAuth.token,
+      body: {
+        session: {
+          id: sesMultiRecId,
+          session_code: 'SC-MULTI-REC',
+          title: 'Multi-Recounter Batch Session',
+          count_type: 'BLIND_COUNT',
+          status: 'ACTIVE',
+          assigned_all: true
+        },
+        items
+      }
+    });
+    assert.strictEqual(mkSes.status, 201, mkSes.text);
+
+    // Log 1st count by counter1 on first item (so item 01 has counter1 as 1st counter)
+    const cnt1 = await apiRequest('/api/stock/count', {
+      method: 'POST',
+      token: counter1Auth.token,
+      body: { session_id: sesMultiRecId, item_id: 'itm-mr-01', sku: 'SKU-MR-01', counted_qty: 16, mode: 'REPLACE' }
+    });
+    assert.strictEqual(cnt1.status, 200, cnt1.text);
+
+    // Start reconciliation (25 variance cases: 1 shortage + 24 uncounted)
+    const startRes = await apiRequest(`/api/sessions/${sesMultiRecId}/reconciliation/start`, {
+      method: 'POST',
+      token: adminAuth.token,
+      body: {}
+    });
+    assert.strictEqual(startRes.status, 200, startRes.text);
+    assert.strictEqual(startRes.json.cases.length, 25);
+    const case01 = startRes.json.cases.find(c => c.sku === 'SKU-MR-01');
+    assert.ok(case01);
+
+    // 1. Segregation warning must trigger even when assigning multiple people if ONE of them was 1st counter
+    const conflictMultiExec = await apiRequest(`/api/reconciliation/cases/${case01.id}/assign`, {
+      method: 'POST',
+      token: execAuth.token,
+      body: { assigned_to_user_ids: [counter2Auth.user.id, counter1Auth.user.id] }
+    });
+    assert.strictEqual(conflictMultiExec.status, 403);
+
+    // 2. Single-case multi-person assignment (Counter 2 + Counter 3) succeeds cleanly
+    const assignDual = await apiRequest(`/api/reconciliation/cases/${case01.id}/assign`, {
+      method: 'POST',
+      token: execAuth.token,
+      body: { assigned_to_user_ids: [counter2Auth.user.id, counter3Auth.user.id] }
+    });
+    assert.strictEqual(assignDual.status, 200, assignDual.text);
+    assert.deepStrictEqual(assignDual.json.case.assigned_to_user_ids, [counter2Auth.user.id, counter3Auth.user.id]);
+    assert.ok(assignDual.json.case.assigned_to_name.includes('Second Counter Test'));
+    assert.ok(assignDual.json.case.assigned_to_name.includes('Third Counter Test'));
+
+    // 3. Fast batch bulk-assign across 24 remaining cases for BOTH counters in 1 batched call
+    const otherCaseIds = startRes.json.cases.filter(c => c.id !== case01.id).map(c => c.id);
+    const t0 = Date.now();
+    const bulkDual = await apiRequest('/api/reconciliation/cases/bulk-assign', {
+      method: 'POST',
+      token: execAuth.token,
+      body: {
+        session_id: sesMultiRecId,
+        case_ids: otherCaseIds,
+        assigned_to_user_ids: [counter2Auth.user.id, counter3Auth.user.id]
+      }
+    });
+    const elapsedMs = Date.now() - t0;
+    assert.strictEqual(bulkDual.status, 200, bulkDual.text);
+    assert.strictEqual(bulkDual.json.assigned_count, 24);
+    assert.ok(elapsedMs < 3000, `Expected fast batch assign (<3000ms), took ${elapsedMs}ms`);
+
+    // 4. Both Counter 2 AND Counter 3 see case01 in my-tasks and /api/stock/db; Counter 1 does NOT (403)
+    const [tasksC2Before, tasksC3Before, dbC3Before] = await Promise.all([
+      apiRequest('/api/reconciliation/my-tasks', { token: counter2Auth.token }),
+      apiRequest('/api/reconciliation/my-tasks', { token: counter3Auth.token }),
+      apiRequest('/api/stock/db', { token: counter3Auth.token })
+    ]);
+    assert.ok(tasksC2Before.json.tasks.some(t => t.id === case01.id), 'Counter 2 should receive shared case01');
+    assert.ok(tasksC3Before.json.tasks.some(t => t.id === case01.id), 'Counter 3 should receive shared case01');
+    assert.ok((dbC3Before.json.my_recount_tasks || []).some(t => t.id === case01.id), 'Counter 3 stock/db should include shared case01');
+
+    const c1Denied = await apiRequest(`/api/reconciliation/cases/${case01.id}/recount`, {
+      method: 'POST',
+      token: counter1Auth.token,
+      body: { counted_qty: 20, idempotency_key: 'idem-mr-unassigned-c1' }
+    });
+    assert.strictEqual(c1Denied.status, 403);
+
+    // 5. Counter 2 submits recount (18) -> Counter 2 sees own recount, while Counter 3 MUST NOT see Counter 2's recount and CAN submit their own (19)!
+    const recC2 = await apiRequest(`/api/reconciliation/cases/${case01.id}/recount`, {
+      method: 'POST',
+      token: counter2Auth.token,
+      body: { counted_qty: 18, note: 'C2 physical shelf check', idempotency_key: 'idem-mr-c2-001' }
+    });
+    assert.strictEqual(recC2.status, 201, recC2.text);
+
+    // Same counter cannot duplicate without void
+    const recC2Dup = await apiRequest(`/api/reconciliation/cases/${case01.id}/recount`, {
+      method: 'POST',
+      token: counter2Auth.token,
+      body: { counted_qty: 19, idempotency_key: 'idem-mr-c2-002' }
+    });
+    assert.strictEqual(recC2Dup.status, 409);
+
+    // Blind peer isolation: Counter 3 does NOT see Counter 2's recount_qty on my-tasks or stock/db
+    const [tasksC2After, tasksC3StillPending, dbC3StillPending] = await Promise.all([
+      apiRequest('/api/reconciliation/my-tasks', { token: counter2Auth.token }),
+      apiRequest('/api/reconciliation/my-tasks', { token: counter3Auth.token }),
+      apiRequest('/api/stock/db', { token: counter3Auth.token })
+    ]);
+    const t2View = tasksC2After.json.tasks.find(t => t.id === case01.id);
+    const t3View = tasksC3StillPending.json.tasks.find(t => t.id === case01.id);
+    const t3DbView = (dbC3StillPending.json.my_recount_tasks || []).find(t => t.id === case01.id);
+    assert.strictEqual(t2View.my_recount_qty, 18);
+    assert.strictEqual(t3View.my_recount_qty, null, 'Counter 3 must not see Counter 2 recount qty');
+    assert.strictEqual(t3View.recount_qty, null, 'Counter 3 must see pending recount_qty before submitting');
+    assert.strictEqual(t3DbView.recount_qty, null);
+
+    // Counter 3 submits independent recount (20) on same case01!
+    const recC3 = await apiRequest(`/api/reconciliation/cases/${case01.id}/recount`, {
+      method: 'POST',
+      token: counter3Auth.token,
+      body: { counted_qty: 20, note: 'C3 found 2nd carton', idempotency_key: 'idem-mr-c3-001' }
+    });
+    assert.strictEqual(recC3.status, 201, recC3.text);
+
+    // Manager inspects case01 -> BOTH append-only RECOUNT entries preserved with both recounter names
+    const mgrView = await apiRequest(`/api/reconciliation/cases/${case01.id}`, { token: managerAuth.token });
+    assert.strictEqual(mgrView.status, 200);
+    const activeRecs = mgrView.json.entries.filter(e => e.count_type === 'RECOUNT' && !e.is_voided);
+    assert.strictEqual(activeRecs.length, 2, 'Expected both co-recounters independent RECOUNT entries');
+    assert.ok(activeRecs.some(e => e.counted_by_user_id === counter2Auth.user.id && e.counted_qty === 18));
+    assert.ok(activeRecs.some(e => e.counted_by_user_id === counter3Auth.user.id && e.counted_qty === 20));
+    assert.ok(mgrView.json.case.recounted_by_name.includes('Second Counter Test'));
+    assert.ok(mgrView.json.case.recounted_by_name.includes('Third Counter Test'));
+
+    // Verify synced UI markers for multi-assignee picker exist in public/index.html
+    const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+    for (const marker of [
+      'id="assignTargetUsersList"',
+      'id="assignUserSearchInput"',
+      'id="assignSelectedUsersBadge"',
+      'toggleAssignRecountUser',
+      'selectAllCountersInAssignModal'
+    ]) {
+      assert.ok(html.includes(marker), `public/index.html missing multi-assignee marker: ${marker}`);
+    }
+  });
 });

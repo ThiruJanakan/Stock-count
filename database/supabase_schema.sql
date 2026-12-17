@@ -120,6 +120,7 @@ CREATE TABLE public.reconciliation_cases (
     case_type TEXT NOT NULL CHECK (case_type IN ('SHORTAGE', 'SURPLUS', 'UNLISTED', 'UNCOUNTED')),
     status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN', 'ASSIGNED', 'RECOUNTED', 'PENDING_APPROVAL', 'CLOSED')),
     assigned_to_user_id TEXT,
+    assigned_to_user_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
     assigned_to_name TEXT DEFAULT '',
     assigned_by_user_id TEXT,
     assigned_by_name TEXT DEFAULT '',
@@ -203,6 +204,7 @@ CREATE INDEX idx_count_logs_timestamp ON public.count_logs(timestamp);
 CREATE INDEX idx_recon_cases_session ON public.reconciliation_cases(session_id);
 CREATE INDEX idx_recon_cases_status ON public.reconciliation_cases(status);
 CREATE INDEX idx_recon_cases_assigned ON public.reconciliation_cases(assigned_to_user_id);
+CREATE INDEX idx_recon_cases_assigned_user_ids ON public.reconciliation_cases USING GIN (assigned_to_user_ids);
 CREATE INDEX idx_recon_cases_fixed ON public.reconciliation_cases(variance_fixed);
 CREATE INDEX idx_recon_cases_zone ON public.reconciliation_cases(zone_location);
 CREATE INDEX idx_count_entries_session ON public.count_entries(session_id);
