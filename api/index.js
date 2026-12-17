@@ -26,7 +26,7 @@ try {
       }
     });
   }
-} catch (_) {}
+} catch (_) { }
 
 const {
   hashPasswordPbkdf2,
@@ -68,7 +68,6 @@ const {
   verifyReconciliationPermission,
   parseAssignedUserIds,
   isCounterAssignedToSession,
-  validateSessionStaffAssignmentPayload,
   logSecurityEvent,
   getSecurityHeaders,
   buildItemRemarkAuditRow,
@@ -96,7 +95,7 @@ const SUPABASE_PUBLISHABLE_KEY = SKIP_SUPABASE ? '' : (process.env.SUPABASE_PUBL
 let SUPABASE_HOST = '';
 try {
   SUPABASE_HOST = new URL(SUPABASE_URL).hostname;
-} catch (_) {}
+} catch (_) { }
 
 // Active Soft Holds Registry for Concurrent Item Counting (auto-expires in 90 seconds)
 const activeItemHolds = new Map();
@@ -359,7 +358,7 @@ module.exports = async function handler(req, res) {
         return sendJson(400, { error: 'Malicious query parameter detected. Request rejected by security filter.' });
       }
     }
-  } catch (_) {}
+  } catch (_) { }
 
   if (reqMethod === 'OPTIONS') {
     res.writeHead(204, {
@@ -661,7 +660,7 @@ module.exports = async function handler(req, res) {
       }
 
       return sendJson(401, {
-        error: failureStats.remaining > 0 
+        error: failureStats.remaining > 0
           ? `Invalid credentials. ${failureStats.remaining} attempt(s) remaining.`
           : 'Account locked due to excessive failed attempts.',
         attemptsRemaining: failureStats.remaining
@@ -909,13 +908,13 @@ module.exports = async function handler(req, res) {
     const reconciliationCases = (authUser.role === 'COUNTER')
       ? []
       : rawCasesList.map(c => {
-          const ses = sessionById.get(c.session_id) || null;
-          return {
-            ...sanitizeReconciliationCaseForRole(c, authUser, ses),
-            session_code: ses ? ses.session_code : c.session_id,
-            session_title: ses ? ses.title : ''
-          };
-        });
+        const ses = sessionById.get(c.session_id) || null;
+        return {
+          ...sanitizeReconciliationCaseForRole(c, authUser, ses),
+          session_code: ses ? ses.session_code : c.session_id,
+          session_title: ses ? ses.title : ''
+        };
+      });
 
     const sanitizedEntries = rawEntriesList
       .map(e => sanitizeCountEntryForRole(e, authUser, sessionById.get(e.session_id) || null))
@@ -974,10 +973,18 @@ module.exports = async function handler(req, res) {
       return sendJson(400, { error: 'Batch items limit exceeded (maximum 50,000 items)' });
     }
 
-    const staffCheck = validateSessionStaffAssignmentPayload(session.assigned_all, session.assigned_user_ids, null);
-    if (!staffCheck.valid) return sendJson(400, { error: staffCheck.error });
-    const assignedAll = staffCheck.assigned_all;
-    const assignedUserIds = staffCheck.assigned_user_ids;
+    const hasAssignedAllFlag = session.assigned_all !== undefined && session.assigned_all !== null;
+    const assignedAll = hasAssignedAllFlag
+      ? (session.assigned_all === true || session.assigned_all === 1 || session.assigned_all === '1' || session.assigned_all === 'true')
+      : true;
+    const assignedUserIds = assignedAll ? [] : parseAssignedUserIds(session.assigned_user_ids).slice(0, 500);
+    if (!assignedAll && assignedUserIds.length === 0) {
+      return sendJson(400, { error: 'Select at least one counting staff member or enable Assign All.' });
+    }
+    for (const uid of assignedUserIds) {
+      const uCheck = validateIdentifier(uid, 1, 64, 'Assigned Staff ID');
+      if (!uCheck.valid) return sendJson(400, { error: uCheck.error });
+    }
 
     // Enforce ownership: assign session creator
     const now = new Date().toISOString();
@@ -1128,11 +1135,16 @@ module.exports = async function handler(req, res) {
       if (!tolCheck.valid) return sendJson(400, { error: tolCheck.error });
       updateFields.reconciliation_tolerance = tolCheck.value;
     }
-    const patchStaffCheck = validateSessionStaffAssignmentPayload(body.assigned_all, body.assigned_user_ids, targetSession);
-    if (!patchStaffCheck.valid) return sendJson(400, { error: patchStaffCheck.error });
-    if (patchStaffCheck.touched) {
-      updateFields.assigned_all = patchStaffCheck.assigned_all;
-      updateFields.assigned_user_ids = patchStaffCheck.assigned_user_ids;
+    if (body.assigned_all !== undefined) {
+      updateFields.assigned_all = (body.assigned_all === true || body.assigned_all === 1 || body.assigned_all === '1' || body.assigned_all === 'true');
+    }
+    if (body.assigned_user_ids !== undefined) {
+      const parsedIds = parseAssignedUserIds(body.assigned_user_ids).slice(0, 500);
+      for (const uid of parsedIds) {
+        const uCheck = validateIdentifier(uid, 1, 64, 'Assigned Staff ID');
+        if (!uCheck.valid) return sendJson(400, { error: uCheck.error });
+      }
+      updateFields.assigned_user_ids = parsedIds;
     }
     if (body.status === 'CLOSED' || body.status === 'LOCKED') updateFields.closed_at = new Date().toISOString();
     if (body.status === 'ACTIVE') updateFields.closed_at = null;
@@ -1150,7 +1162,7 @@ module.exports = async function handler(req, res) {
         await supabaseRequest(`count_sessions?id=eq.${encodeURIComponent(sessionId)}`, 'PATCH', coreFields);
       }
       if (Object.keys(reconFields).length > 0) {
-        await supabaseRequest(`count_sessions?id=eq.${encodeURIComponent(sessionId)}`, 'PATCH', reconFields).catch(() => {});
+        await supabaseRequest(`count_sessions?id=eq.${encodeURIComponent(sessionId)}`, 'PATCH', reconFields).catch(() => { });
       }
       if (Object.keys(staffFields).length > 0) {
         const staffPatchRes = await supabaseRequest(`count_sessions?id=eq.${encodeURIComponent(sessionId)}`, 'PATCH', staffFields);
@@ -1197,8 +1209,8 @@ module.exports = async function handler(req, res) {
         }
       }
 
-      await supabaseRequest(`count_entries?session_id=eq.${encodeURIComponent(sessionId)}`, 'DELETE').catch(() => {});
-      await supabaseRequest(`reconciliation_cases?session_id=eq.${encodeURIComponent(sessionId)}`, 'DELETE').catch(() => {});
+      await supabaseRequest(`count_entries?session_id=eq.${encodeURIComponent(sessionId)}`, 'DELETE').catch(() => { });
+      await supabaseRequest(`reconciliation_cases?session_id=eq.${encodeURIComponent(sessionId)}`, 'DELETE').catch(() => { });
       const delLogsRes = await supabaseRequest(`count_logs?session_id=eq.${encodeURIComponent(sessionId)}`, 'DELETE');
       const delItemsRes = await supabaseRequest(`stock_items?session_id=eq.${encodeURIComponent(sessionId)}`, 'DELETE');
       const delSesRes = await supabaseRequest(`count_sessions?id=eq.${encodeURIComponent(sessionId)}`, 'DELETE');
@@ -1607,7 +1619,7 @@ module.exports = async function handler(req, res) {
         is_verified: true,
         last_counted_by: authUser.full_name || authUser.username,
         last_counted_at: now
-      }).catch(() => {});
+      }).catch(() => { });
     }
 
     return sendJson(200, { success: true, item });
