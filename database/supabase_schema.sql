@@ -51,6 +51,7 @@ CREATE TABLE public.count_sessions (
     reconciliation_tolerance NUMERIC(12, 4) NOT NULL DEFAULT 0,
     assigned_all BOOLEAN NOT NULL DEFAULT true,
     assigned_user_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+    recount_show_qtys BOOLEAN NOT NULL DEFAULT false,
     created_by TEXT REFERENCES public.stock_users(id) ON DELETE SET NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
     closed_at TIMESTAMPTZ

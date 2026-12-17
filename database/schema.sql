@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS count_sessions (
     reconciliation_tolerance NUMERIC(12, 4) NOT NULL DEFAULT 0,
     assigned_all INTEGER NOT NULL DEFAULT 1 CHECK (assigned_all IN (0, 1)),
     assigned_user_ids TEXT NOT NULL DEFAULT '[]',
+    recount_show_qtys INTEGER NOT NULL DEFAULT 0 CHECK (recount_show_qtys IN (0, 1)),
     created_by VARCHAR(64) REFERENCES users(id),
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     closed_at TIMESTAMP WITH TIME ZONE

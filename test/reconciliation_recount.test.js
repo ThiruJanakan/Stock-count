@@ -1156,4 +1156,241 @@ describe('Lina Stock Count · Reconciliation & Blind Recount Suite', () => {
       assert.ok(html.includes(marker), `public/index.html missing expected marker: ${marker}`);
     }
   });
+
+  test('TST-REC-10: Per-session recount qty visibility toggle & multi-session grouping support', async () => {
+    const sesVisA = 'ses-recvis-a';
+    const sesVisB = 'ses-recvis-b';
+    const sesVisStrict = 'ses-recvis-strict';
+
+    const mkSesA = await apiRequest('/api/stock/session', {
+      method: 'POST',
+      token: adminAuth.token,
+      body: {
+        session: {
+          id: sesVisA,
+          session_code: 'SC-VIS-A',
+          title: 'Visibility Session A',
+          count_type: 'BLIND_COUNT',
+          status: 'ACTIVE',
+          assigned_all: true
+        },
+        items: [{
+          id: 'itm-vis-a',
+          sku: 'SKU-VIS-A',
+          item_name: 'Visibility Alpha Tablet',
+          barcode: 'BC-VIS-A',
+          batch_no: 'BVA1',
+          zone_location: 'ZONE-V1',
+          system_qty: 40,
+          total_counted_qty: 0,
+          uom: 'BOX'
+        }]
+      }
+    });
+    assert.strictEqual(mkSesA.status, 201, mkSesA.text);
+
+    const mkSesB = await apiRequest('/api/stock/session', {
+      method: 'POST',
+      token: adminAuth.token,
+      body: {
+        session: {
+          id: sesVisB,
+          session_code: 'SC-VIS-B',
+          title: 'Visibility Session B',
+          count_type: 'BLIND_COUNT',
+          status: 'ACTIVE',
+          assigned_all: true
+        },
+        items: [{
+          id: 'itm-vis-b',
+          sku: 'SKU-VIS-B',
+          item_name: 'Visibility Beta Vial',
+          barcode: 'BC-VIS-B',
+          batch_no: 'BVB1',
+          zone_location: 'ZONE-V2',
+          system_qty: 25,
+          total_counted_qty: 0,
+          uom: 'VIAL'
+        }]
+      }
+    });
+    assert.strictEqual(mkSesB.status, 201, mkSesB.text);
+
+    const mkSesStrict = await apiRequest('/api/stock/session', {
+      method: 'POST',
+      token: adminAuth.token,
+      body: {
+        session: {
+          id: sesVisStrict,
+          session_code: 'SC-VIS-STRICT',
+          title: 'Pre-Recon Strict Blind Session',
+          count_type: 'BLIND_ALL',
+          status: 'ACTIVE',
+          assigned_all: true
+        },
+        items: []
+      }
+    });
+    assert.strictEqual(mkSesStrict.status, 201, mkSesStrict.text);
+
+    // Log 1st counts by counter1 on both sessions to produce variance cases
+    const cntA = await apiRequest('/api/stock/count', {
+      method: 'POST',
+      token: counter1Auth.token,
+      body: { session_id: sesVisA, item_id: 'itm-vis-a', sku: 'SKU-VIS-A', counted_qty: 35, mode: 'REPLACE' }
+    });
+    assert.strictEqual(cntA.status, 200, cntA.text);
+    const cntB = await apiRequest('/api/stock/count', {
+      method: 'POST',
+      token: counter1Auth.token,
+      body: { session_id: sesVisB, item_id: 'itm-vis-b', sku: 'SKU-VIS-B', counted_qty: 20, mode: 'REPLACE' }
+    });
+    assert.strictEqual(cntB.status, 200, cntB.text);
+
+    // Start reconciliation on both sessions
+    const startA = await apiRequest(`/api/sessions/${sesVisA}/reconciliation/start`, {
+      method: 'POST',
+      token: adminAuth.token,
+      body: {}
+    });
+    assert.strictEqual(startA.status, 200, startA.text);
+    const caseVisA = (startA.json.cases || []).find(c => c.sku === 'SKU-VIS-A');
+    assert.ok(caseVisA, 'Expected variance case on Session A');
+
+    const startB = await apiRequest(`/api/sessions/${sesVisB}/reconciliation/start`, {
+      method: 'POST',
+      token: adminAuth.token,
+      body: {}
+    });
+    assert.strictEqual(startB.status, 200, startB.text);
+    const caseVisB = (startB.json.cases || []).find(c => c.sku === 'SKU-VIS-B');
+    assert.ok(caseVisB, 'Expected variance case on Session B');
+
+    // Assign both cases to counter2 (two different sessions for same counter)
+    for (const cid of [caseVisA.id, caseVisB.id]) {
+      const asg = await apiRequest(`/api/reconciliation/cases/${cid}/assign`, {
+        method: 'POST',
+        token: execAuth.token,
+        body: { assigned_to_user_id: counter2Auth.user.id }
+      });
+      assert.strictEqual(asg.status, 200, asg.text);
+    }
+
+    // Default must remain Strict Blind (recount_show_qtys = false) for both sessions
+    const myTasksDefault = await apiRequest('/api/reconciliation/my-tasks', { token: counter2Auth.token });
+    assert.strictEqual(myTasksDefault.status, 200);
+    const defA = (myTasksDefault.json.tasks || []).find(t => t.id === caseVisA.id);
+    const defB = (myTasksDefault.json.tasks || []).find(t => t.id === caseVisB.id);
+    assert.ok(defA && defB, 'Counter2 should receive assigned tasks from both sessions');
+    assert.strictEqual(defA.recount_show_qtys, false);
+    assert.strictEqual(defA.book_qty_snapshot, undefined);
+    assert.strictEqual(defA.first_count_qty_snapshot, undefined);
+    assert.strictEqual(defB.recount_show_qtys, false);
+    assert.strictEqual(defB.book_qty_snapshot, undefined);
+    assert.strictEqual(defB.first_count_qty_snapshot, undefined);
+
+    // Security guards:
+    // 1. Counter cannot toggle recount_show_qtys
+    const counterToggleDenied = await apiRequest('/api/stock/session', {
+      method: 'PATCH',
+      token: counter2Auth.token,
+      body: { id: sesVisA, recount_show_qtys: true }
+    });
+    assert.strictEqual(counterToggleDenied.status, 403);
+
+    // 2. Executive cannot reveal quantities on BLIND_ALL before reconciliation/freeze
+    const execStrictDenied = await apiRequest('/api/stock/session', {
+      method: 'PATCH',
+      token: execAuth.token,
+      body: { id: sesVisStrict, recount_show_qtys: true }
+    });
+    assert.strictEqual(execStrictDenied.status, 403);
+
+    // Executive enables System & 1st Qty visibility ONLY for Session A (Session B stays Blind)
+    const execEnableA = await apiRequest('/api/stock/session', {
+      method: 'PATCH',
+      token: execAuth.token,
+      body: { id: sesVisA, recount_show_qtys: true }
+    });
+    assert.strictEqual(execEnableA.status, 200, execEnableA.text);
+    assert.strictEqual(execEnableA.json.updated.recount_show_qtys, true);
+
+    // Verify GET /api/reconciliation/my-tasks reveals System & 1st Qty ONLY on Session A
+    const myTasksSplit = await apiRequest('/api/reconciliation/my-tasks', { token: counter2Auth.token });
+    assert.strictEqual(myTasksSplit.status, 200);
+    const taskAOn = (myTasksSplit.json.tasks || []).find(t => t.id === caseVisA.id);
+    const taskBOff = (myTasksSplit.json.tasks || []).find(t => t.id === caseVisB.id);
+    assert.strictEqual(taskAOn.session_code, 'SC-VIS-A');
+    assert.strictEqual(taskAOn.session_title, 'Visibility Session A');
+    assert.strictEqual(taskAOn.recount_show_qtys, true);
+    assert.strictEqual(taskAOn.book_qty_snapshot, 40);
+    assert.strictEqual(taskAOn.first_count_qty_snapshot, 35);
+    assert.strictEqual(taskAOn.first_variance, undefined, 'Variance must remain hidden from counter');
+    assert.strictEqual(taskAOn.first_counter_name, undefined, 'First counter identity must remain hidden from counter');
+    assert.strictEqual(taskAOn.suggested_reason, undefined, 'System suggestion must remain hidden from counter');
+
+    assert.strictEqual(taskBOff.recount_show_qtys, false);
+    assert.strictEqual(taskBOff.book_qty_snapshot, undefined, 'Session B must remain strictly blind');
+    assert.strictEqual(taskBOff.first_count_qty_snapshot, undefined);
+
+    // Verify GET /api/stock/db carries per-session recount_show_qtys on my_recount_tasks
+    const dbC2Vis = await apiRequest('/api/stock/db', { token: counter2Auth.token });
+    assert.strictEqual(dbC2Vis.status, 200);
+    const dbTaskA = (dbC2Vis.json.my_recount_tasks || []).find(t => t.id === caseVisA.id);
+    const dbTaskB = (dbC2Vis.json.my_recount_tasks || []).find(t => t.id === caseVisB.id);
+    assert.strictEqual(dbTaskA.recount_show_qtys, true);
+    assert.strictEqual(dbTaskA.book_qty_snapshot, 40);
+    assert.strictEqual(dbTaskA.first_count_qty_snapshot, 35);
+    assert.strictEqual(dbTaskB.recount_show_qtys, false);
+    assert.strictEqual(dbTaskB.book_qty_snapshot, undefined);
+    assert.strictEqual(dbTaskB.first_count_qty_snapshot, undefined);
+
+    // Verify GET /api/reconciliation/cases/:id respects per-session toggle for counter
+    const detailA = await apiRequest(`/api/reconciliation/cases/${caseVisA.id}`, { token: counter2Auth.token });
+    assert.strictEqual(detailA.status, 200);
+    assert.strictEqual(detailA.json.case.book_qty_snapshot, 40);
+    assert.strictEqual(detailA.json.case.first_count_qty_snapshot, 35);
+    assert.strictEqual(detailA.json.case.first_variance, undefined);
+
+    const detailB = await apiRequest(`/api/reconciliation/cases/${caseVisB.id}`, { token: counter2Auth.token });
+    assert.strictEqual(detailB.status, 200);
+    assert.strictEqual(detailB.json.case.book_qty_snapshot, undefined);
+    assert.strictEqual(detailB.json.case.first_count_qty_snapshot, undefined);
+
+    // Admin disables visibility back to Blind on Session A -> quantities immediately hidden again
+    const adminDisableA = await apiRequest('/api/stock/session', {
+      method: 'PATCH',
+      token: adminAuth.token,
+      body: { id: sesVisA, recount_show_qtys: false }
+    });
+    assert.strictEqual(adminDisableA.status, 200);
+    assert.strictEqual(adminDisableA.json.updated.recount_show_qtys, false);
+
+    const myTasksAfterOff = await apiRequest('/api/reconciliation/my-tasks', { token: counter2Auth.token });
+    const taskAOff = (myTasksAfterOff.json.tasks || []).find(t => t.id === caseVisA.id);
+    assert.strictEqual(taskAOff.recount_show_qtys, false);
+    assert.strictEqual(taskAOff.book_qty_snapshot, undefined);
+    assert.strictEqual(taskAOff.first_count_qty_snapshot, undefined);
+
+    // Verify RECOUNT_VISIBILITY_UPDATED audit entry logged
+    const auditVisRes = await apiRequest('/api/audit', { token: adminAuth.token });
+    assert.strictEqual(auditVisRes.status, 200);
+    const visActions = new Set((auditVisRes.json.audit_trails || []).map(a => a.action));
+    assert.ok(visActions.has('RECOUNT_VISIBILITY_UPDATED'), 'Expected RECOUNT_VISIBILITY_UPDATED audit log');
+
+    // Verify synced UI markers for session-grouped recount & toggle exist in public/index.html
+    const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+    for (const marker of [
+      'id="reconQtyVisControlWrap"',
+      'id="reconShowQtysToggle"',
+      'id="reconShowQtysStatusPill"',
+      'id="myRecountSessionNavBar"',
+      'id="blindRecountRefQtyBox"',
+      'openRecountTaskSession',
+      'closeRecountTaskSession',
+      'toggleSessionRecountQtyVisibility'
+    ]) {
+      assert.ok(html.includes(marker), `public/index.html missing recount visibility marker: ${marker}`);
+    }
+  });
 });

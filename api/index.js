@@ -68,6 +68,7 @@ const {
   verifyReconciliationPermission,
   parseAssignedUserIds,
   isCounterAssignedToSession,
+  validateSessionStaffAssignmentPayload,
   logSecurityEvent,
   getSecurityHeaders,
   buildItemRemarkAuditRow,
@@ -75,6 +76,7 @@ const {
 } = require('../lib/security');
 const {
   isSessionFirstCountFrozen,
+  isStrictBlindMode,
   sanitizeReconciliationCaseForRole,
   sanitizeCountEntryForRole
 } = require('../lib/reconciliation');
@@ -901,7 +903,8 @@ module.exports = async function handler(req, res) {
         return {
           ...sanitizeReconciliationCaseForRole(c, authUser, ses),
           session_code: ses ? ses.session_code : c.session_id,
-          session_title: ses ? ses.title : ''
+          session_title: ses ? ses.title : '',
+          recount_show_qtys: Boolean(ses && ses.recount_show_qtys)
         };
       });
 
@@ -912,7 +915,8 @@ module.exports = async function handler(req, res) {
         return {
           ...sanitizeReconciliationCaseForRole(c, authUser, ses),
           session_code: ses ? ses.session_code : c.session_id,
-          session_title: ses ? ses.title : ''
+          session_title: ses ? ses.title : '',
+          recount_show_qtys: Boolean(ses && ses.recount_show_qtys)
         };
       });
 
@@ -1135,16 +1139,23 @@ module.exports = async function handler(req, res) {
       if (!tolCheck.valid) return sendJson(400, { error: tolCheck.error });
       updateFields.reconciliation_tolerance = tolCheck.value;
     }
-    if (body.assigned_all !== undefined) {
-      updateFields.assigned_all = (body.assigned_all === true || body.assigned_all === 1 || body.assigned_all === '1' || body.assigned_all === 'true');
-    }
-    if (body.assigned_user_ids !== undefined) {
-      const parsedIds = parseAssignedUserIds(body.assigned_user_ids).slice(0, 500);
-      for (const uid of parsedIds) {
-        const uCheck = validateIdentifier(uid, 1, 64, 'Assigned Staff ID');
-        if (!uCheck.valid) return sendJson(400, { error: uCheck.error });
+    if (body.recount_show_qtys !== undefined) {
+      if (
+        targetSession &&
+        isStrictBlindMode(targetSession.count_type) &&
+        !isSessionFirstCountFrozen(targetSession) &&
+        authUser.role !== 'ADMIN' &&
+        authUser.role !== 'MANAGER'
+      ) {
+        return sendJson(403, { error: 'Forbidden: Only Administrators or Managers can reveal quantities while Strict Blind is active before reconciliation starts.' });
       }
-      updateFields.assigned_user_ids = parsedIds;
+      updateFields.recount_show_qtys = (body.recount_show_qtys === true || body.recount_show_qtys === 1 || body.recount_show_qtys === '1' || body.recount_show_qtys === 'true');
+    }
+    const patchStaffCheck = validateSessionStaffAssignmentPayload(body.assigned_all, body.assigned_user_ids, targetSession);
+    if (!patchStaffCheck.valid) return sendJson(400, { error: patchStaffCheck.error });
+    if (patchStaffCheck.touched) {
+      updateFields.assigned_all = patchStaffCheck.assigned_all;
+      updateFields.assigned_user_ids = patchStaffCheck.assigned_user_ids;
     }
     if (body.status === 'CLOSED' || body.status === 'LOCKED') updateFields.closed_at = new Date().toISOString();
     if (body.status === 'ACTIVE') updateFields.closed_at = null;
@@ -1155,7 +1166,7 @@ module.exports = async function handler(req, res) {
       const staffFields = {};
       for (const [k, v] of Object.entries(updateFields)) {
         if (k === 'executive_report_approved' || k === 'reconciliation_tolerance') reconFields[k] = v;
-        else if (k === 'assigned_all' || k === 'assigned_user_ids') staffFields[k] = v;
+        else if (k === 'assigned_all' || k === 'assigned_user_ids' || k === 'recount_show_qtys') staffFields[k] = v;
         else coreFields[k] = v;
       }
       if (Object.keys(coreFields).length > 0) {
@@ -1167,15 +1178,20 @@ module.exports = async function handler(req, res) {
       if (Object.keys(staffFields).length > 0) {
         const staffPatchRes = await supabaseRequest(`count_sessions?id=eq.${encodeURIComponent(sessionId)}`, 'PATCH', staffFields);
         if (staffPatchRes && staffPatchRes.status >= 400 && isSupabaseMissingSchema(staffPatchRes)) {
+          const migHint = staffFields.recount_show_qtys !== undefined
+            ? 'database/migrations/20261217_recount_qty_visibility_supabase.sql'
+            : 'database/migrations/20261217_session_staff_assignment_supabase.sql';
           return sendJson(503, {
-            error: 'Session staff assignment columns are not yet initialized in Supabase. Run database/migrations/20261217_session_staff_assignment_supabase.sql first.'
+            error: `Session visibility / staff columns are not yet initialized in Supabase. Run ${migHint} first.`
           });
         }
       }
     }
 
     logSecurityEvent(
-      (body.assigned_all !== undefined || body.assigned_user_ids !== undefined) ? 'SESSION_STAFF_ASSIGNED' : 'SESSION_UPDATED',
+      body.recount_show_qtys !== undefined
+        ? 'RECOUNT_VISIBILITY_UPDATED'
+        : ((body.assigned_all !== undefined || body.assigned_user_ids !== undefined) ? 'SESSION_STAFF_ASSIGNED' : 'SESSION_UPDATED'),
       `Session ${sessionId} updated by ${authUser.username}`,
       req,
       { fields: Object.keys(updateFields) }

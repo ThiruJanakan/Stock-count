@@ -2452,6 +2452,82 @@
       box-shadow: var(--shadow-sm);
     }
 
+    .recon-session-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 0.95rem 1.05rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      flex-wrap: wrap;
+      cursor: pointer;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .recon-session-card:hover {
+      border-color: var(--accent);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .recon-session-nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+      padding: 0.65rem 0.9rem;
+      margin-bottom: 0.9rem;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+    }
+
+    .recon-qty-toggle-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      cursor: pointer;
+      user-select: none;
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .recon-qty-toggle-label input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .recon-ref-qty-row {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+      margin-top: 0.4rem;
+      padding: 0.35rem 0.6rem;
+      border-radius: var(--radius-sm);
+      background: rgba(14, 165, 233, 0.08);
+      border: 1px solid rgba(14, 165, 233, 0.25);
+      font-size: 0.76rem;
+      font-family: var(--font-mono);
+    }
+
+    .recon-ref-qty-modal-box {
+      display: none;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.55rem;
+      margin-bottom: 1rem;
+      padding: 0.75rem;
+      background: rgba(14, 165, 233, 0.08);
+      border: 1px solid rgba(14, 165, 233, 0.28);
+      border-radius: var(--radius-md);
+      font-size: 0.8rem;
+    }
+
     .recon-entry-row {
       padding: 0.6rem 0.75rem;
       border: 1px solid var(--border);
@@ -4749,6 +4825,16 @@
                 style="width: 0%; background: linear-gradient(90deg, #8b5cf6, #10b981);"></div>
             </div>
           </div>
+          <div class="admin-only" id="reconQtyVisControlWrap"
+            style="display: none; align-items: center; gap: 0.5rem; flex-wrap: wrap; padding: 0.25rem 0.6rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-surface);">
+            <label class="recon-qty-toggle-label" for="reconShowQtysToggle"
+              title="Enable or disable showing System Qty and 1st Counted Qty to assigned recounters for this session">
+              <input type="checkbox" id="reconShowQtysToggle"
+                onchange="toggleSessionRecountQtyVisibility(null, this.checked)" />
+              <span>Show System &amp; 1st Qty to Recounters</span>
+            </label>
+            <span id="reconShowQtysStatusPill" class="vis-tag vis-tag-blind">Blind Recount</span>
+          </div>
           <div class="admin-exclusive" id="reconToleranceWrap"
             style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap;">
             <span style="font-size: 0.74rem; font-weight: 700; color: var(--text-dim);">Variance Tolerance
@@ -4999,10 +5085,10 @@
           <div>
             <span style="display: flex; align-items: center; gap: 0.5rem;">
               <i data-lucide="clipboard-check" style="width: 18px; height: 18px; color: #8b5cf6;"></i>
-              My Blind Recount Tasks
+              My Recount Tasks
             </span>
-            <div style="font-size: 0.76rem; color: var(--text-dim); font-weight: 400; margin-top: 2px;">
-              Strict Blind Verification: Only SKU, Item Name, Batch, Zone/Location, UOM, and Expiry are visible.
+            <div id="myRecountTasksSubtitle" style="font-size: 0.76rem; color: var(--text-dim); font-weight: 400; margin-top: 2px;">
+              Select a counting session to view and submit your assigned recount items.
             </div>
           </div>
           <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
@@ -5024,11 +5110,25 @@
             onclick="flushPendingRecountQueue().then(() => renderMyRecountTasks())">Sync Queue Now</button>
         </div>
 
+        <div id="myRecountSessionNavBar" class="recon-session-nav" style="display: none;">
+          <div style="display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;">
+            <button type="button" class="btn btn-secondary btn-sm" onclick="closeRecountTaskSession()">
+              <i data-lucide="arrow-left" style="width: 14px; height: 14px;"></i>
+              <span>All Recount Sessions</span>
+            </button>
+            <div>
+              <span class="badge" id="myRecountActiveSessionCode" style="font-family: var(--font-mono); margin-right: 4px;">—</span>
+              <strong id="myRecountActiveSessionTitle" style="font-size: 0.88rem;">Session</strong>
+            </div>
+          </div>
+          <span id="myRecountActiveSessionVisTag" class="vis-tag vis-tag-blind">Blind Recount</span>
+        </div>
+
         <div style="display: flex; gap: 0.65rem; flex-wrap: wrap; margin-bottom: 1rem;">
           <input type="text" id="myRecountSearchInput" class="form-input" style="flex: 1; min-width: 200px;"
-            placeholder="Search assigned task by SKU, Barcode, Item Name, Batch, Zone..."
+            placeholder="Search session or item by Session Code, Title, SKU, Barcode, Batch, Zone..."
             oninput="renderMyRecountTasks()" />
-          <select id="myRecountZoneFilter" class="form-select" style="max-width: 190px;"
+          <select id="myRecountZoneFilter" class="form-select" style="max-width: 190px; display: none;"
             onchange="renderMyRecountTasks()">
             <option value="ALL">All Zones</option>
           </select>
@@ -7009,7 +7109,7 @@
       <div
         style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; margin-bottom: 0.9rem;">
         <div>
-          <span class="badge" style="background: rgba(139, 92, 246, 0.14); color: #7c3aed; margin-bottom: 4px;">STRICT
+          <span class="badge" id="blindRecountModeTag" style="background: rgba(139, 92, 246, 0.14); color: #7c3aed; margin-bottom: 4px;">STRICT
             BLIND RECOUNT</span>
           <h3 style="margin: 0; font-size: 1.1rem; font-weight: 800;" id="blindRecountItemName">Item Name</h3>
           <div style="font-size: 0.78rem; color: var(--text-dim); margin-top: 2px;" id="blindRecountItemMeta">SKU ·
@@ -7017,6 +7117,13 @@
         </div>
         <button class="btn btn-secondary btn-sm" onclick="closeBlindRecountModal()"><i data-lucide="x"
             style="width: 16px; height: 16px;"></i></button>
+      </div>
+
+      <div id="blindRecountRefQtyBox" class="recon-ref-qty-modal-box">
+        <div><span style="color: var(--text-dim);">System Qty:</span> <strong id="blindRecountBookQty"
+            style="font-family: var(--font-mono);">—</strong></div>
+        <div><span style="color: var(--text-dim);">1st Count Qty:</span> <strong id="blindRecountFirstQty"
+            style="font-family: var(--font-mono);">—</strong></div>
       </div>
 
       <div
@@ -9520,6 +9627,7 @@
       }
       localStorage.removeItem("LINA_AUTH_USER");
       currentUser = null;
+      _activeRecountTaskSessionId = null;
       chatbotConversationHistory = [];
       const chatContainer = document.getElementById('chatbotMessagesContainer');
       if (chatContainer) chatContainer.innerHTML = '';
@@ -19567,6 +19675,7 @@
     let _activeDecisionCase = null;
     let _activeDecisionEntries = [];
     let _activeBlindRecountTask = null;
+    let _activeRecountTaskSessionId = null;
 
     async function reconApiFetch(url, options = {}) {
       const token = getAuthToken();
@@ -19743,6 +19852,10 @@
       const barEl = document.getElementById('reconClosureProgressBar');
       if (barEl) barEl.style.width = `${sum.pct}%`;
 
+      const qVisWrap = document.getElementById('reconQtyVisControlWrap');
+      const qVisChk = document.getElementById('reconShowQtysToggle');
+      const qVisPill = document.getElementById('reconShowQtysStatusPill');
+
       if (targetSes) {
         const rs = targetSes.reconciliation_status || 'NOT_STARTED';
         if (stPill) {
@@ -19751,6 +19864,21 @@
         }
         if (tolInput && document.activeElement !== tolInput) {
           tolInput.value = Number(targetSes.reconciliation_tolerance || 0);
+        }
+        if (qVisWrap) qVisWrap.style.display = (isMgrAdmin || isExecutive(currentUser)) ? 'inline-flex' : 'none';
+        if (qVisChk) {
+          const showQtys = Boolean(targetSes.recount_show_qtys);
+          qVisChk.checked = showQtys;
+          const strictPreReconLocked = !isMgrAdmin && (targetSes.count_type === 'BLIND_ALL') && !isFirstCountFrozen(targetSes);
+          qVisChk.disabled = strictPreReconLocked;
+          qVisChk.title = strictPreReconLocked
+            ? 'Locked by Strict Blind mode until first count is frozen or Admin starts reconciliation'
+            : 'Toggle showing System Qty & 1st Count Qty to assigned recounters for this session';
+        }
+        if (qVisPill) {
+          const showQtys = Boolean(targetSes.recount_show_qtys);
+          qVisPill.textContent = showQtys ? 'System & 1st Qty Visible' : 'Blind Recount';
+          qVisPill.className = showQtys ? 'vis-tag vis-tag-open' : 'vis-tag vis-tag-blind';
         }
         if (startBtn) startBtn.style.display = (isMgrAdmin && rs === 'NOT_STARTED') ? '' : 'none';
         if (regenBtn) regenBtn.style.display = (isMgrAdmin && rs !== 'NOT_STARTED') ? '' : 'none';
@@ -19761,6 +19889,7 @@
           stPill.textContent = 'ALL SESSIONS';
           stPill.className = 'badge badge-recon-assigned';
         }
+        if (qVisWrap) qVisWrap.style.display = 'none';
         if (startBtn) startBtn.style.display = 'none';
         if (regenBtn) regenBtn.style.display = 'none';
         if (compBtn) compBtn.style.display = 'none';
@@ -20085,6 +20214,55 @@
       await backgroundSyncCloudDb(0);
     }
 
+    async function toggleSessionRecountQtyVisibility(sessionIdOverride, desiredState) {
+      closeSessionRowActionMenu();
+      if (!currentUser || (!isManagerOrAdmin(currentUser) && !isExecutive(currentUser))) {
+        showToast('Only Executives, Managers, or Administrators can change recount qty visibility.', 'error');
+        renderReconciliationWorklist();
+        return;
+      }
+      const scopeId = sessionIdOverride || getReconScopeSessionId();
+      if (!scopeId || scopeId === 'ALL') {
+        showToast('Select a specific session first to toggle recount qty visibility.', 'info');
+        renderReconciliationWorklist();
+        return;
+      }
+      appDb = loadDatabase();
+      const s = (appDb.sessions || []).find(x => x.id === scopeId);
+      if (!s) return;
+
+      const currentShow = Boolean(s.recount_show_qtys);
+      const nextShow = typeof desiredState === 'boolean' ? desiredState : !currentShow;
+      if (nextShow && !isManagerOrAdmin(currentUser) && s.count_type === 'BLIND_ALL' && !isFirstCountFrozen(s)) {
+        showToast('Strict Blind session is locked until first count is frozen or reconciliation starts.', 'error');
+        renderReconciliationWorklist();
+        return;
+      }
+
+      const res = await reconApiFetch('/api/stock/session', {
+        method: 'PATCH',
+        body: JSON.stringify({ id: scopeId, recount_show_qtys: nextShow })
+      });
+      if (!res.ok) {
+        showToast((res.data && res.data.error) || 'Failed to update recount qty visibility.', 'error');
+        renderReconciliationWorklist();
+        return;
+      }
+
+      s.recount_show_qtys = nextShow;
+      saveDatabase(appDb, true);
+      showToast(
+        nextShow
+          ? `Recounters in ${s.session_code || scopeId} can now view System Qty and 1st Count Qty.`
+          : `Recounts in ${s.session_code || scopeId} set back to Strict Blind (Qtys hidden).`,
+        'success'
+      );
+      await backgroundSyncCloudDb(0);
+      renderReconciliationWorklist();
+      renderSessionsTable();
+      if (typeof renderMyRecountTasks === 'function') renderMyRecountTasks();
+    }
+
     async function completeSessionReconciliation() {
       const scopeId = getReconScopeSessionId();
       if (!scopeId || scopeId === 'ALL') return;
@@ -20376,6 +20554,24 @@
       updateMyRecountBadges();
     }
 
+    function openRecountTaskSession(sessionId) {
+      _activeRecountTaskSessionId = sessionId || null;
+      const searchEl = document.getElementById('myRecountSearchInput');
+      if (searchEl) searchEl.value = '';
+      const zoneSel = document.getElementById('myRecountZoneFilter');
+      if (zoneSel) zoneSel.value = 'ALL';
+      renderMyRecountTasks();
+    }
+
+    function closeRecountTaskSession() {
+      _activeRecountTaskSessionId = null;
+      const searchEl = document.getElementById('myRecountSearchInput');
+      if (searchEl) searchEl.value = '';
+      const zoneSel = document.getElementById('myRecountZoneFilter');
+      if (zoneSel) zoneSel.value = 'ALL';
+      renderMyRecountTasks();
+    }
+
     function renderMyRecountTasks() {
       const container = document.getElementById('myRecountTasksContainer');
       if (!container || !currentUser) return;
@@ -20383,19 +20579,154 @@
       updateMyRecountBadges();
 
       const rawTasks = (appDb.my_recount_tasks || []).filter(t => t.status !== 'CLOSED');
-      const zoneSel = document.getElementById('myRecountZoneFilter');
-      if (zoneSel) {
-        const prevZ = zoneSel.value || 'ALL';
-        const zones = Array.from(new Set(rawTasks.map(t => t.zone_location || 'General'))).sort();
-        zoneSel.innerHTML = '<option value="ALL">All Zones</option>' +
-          zones.map(z => `<option value="${escapeHtml(z)}">${escapeHtml(z)}</option>`).join('');
-        if (zones.includes(prevZ) || prevZ === 'ALL') zoneSel.value = prevZ;
+      const sessionsById = new Map((appDb.sessions || []).map(s => [s.id, s]));
+
+      if (_activeRecountTaskSessionId && !rawTasks.some(t => t.session_id === _activeRecountTaskSessionId)) {
+        _activeRecountTaskSessionId = null;
       }
 
+      const subtitleEl = document.getElementById('myRecountTasksSubtitle');
+      const navBarEl = document.getElementById('myRecountSessionNavBar');
+      const zoneSel = document.getElementById('myRecountZoneFilter');
+      const badge = document.getElementById('myRecountPendingSummaryBadge');
       const q = (document.getElementById('myRecountSearchInput')?.value || '').trim().toLowerCase();
-      const qz = document.getElementById('myRecountZoneFilter')?.value || 'ALL';
 
-      const filtered = rawTasks.filter(t => {
+      // View Mode A: Grouped Recount Sessions List
+      if (!_activeRecountTaskSessionId) {
+        if (navBarEl) navBarEl.style.display = 'none';
+        if (zoneSel) zoneSel.style.display = 'none';
+
+        const groupsMap = new Map();
+        rawTasks.forEach(t => {
+          const sid = t.session_id || 'UNKNOWN';
+          if (!groupsMap.has(sid)) {
+            const ses = sessionsById.get(sid);
+            groupsMap.set(sid, {
+              sessionId: sid,
+              sessionCode: t.session_code || (ses && ses.session_code) || sid,
+              sessionTitle: t.session_title || (ses && ses.title) || 'Counting Session',
+              showRefQtys: Boolean(t.recount_show_qtys || (ses && ses.recount_show_qtys)),
+              tasks: []
+            });
+          }
+          const grp = groupsMap.get(sid);
+          if (t.recount_show_qtys) grp.showRefQtys = true;
+          grp.tasks.push(t);
+        });
+
+        let groups = Array.from(groupsMap.values());
+        if (q) {
+          groups = groups.filter(g => {
+            const sesHay = `${g.sessionCode} ${g.sessionTitle}`.toLowerCase();
+            if (sesHay.includes(q)) return true;
+            return g.tasks.some(t => [t.sku, t.item_name, t.batch_no, t.zone_location, t.barcode]
+              .map(v => String(v || '').toLowerCase()).join(' ').includes(q));
+          });
+        }
+
+        groups.sort((a, b) => {
+          const aPend = a.tasks.filter(t => t.recount_qty === null || t.recount_qty === undefined).length;
+          const bPend = b.tasks.filter(t => t.recount_qty === null || t.recount_qty === undefined).length;
+          if (bPend !== aPend) return bPend - aPend;
+          return String(b.sessionCode).localeCompare(String(a.sessionCode));
+        });
+
+        const totalShownTasks = groups.reduce((acc, g) => acc + g.tasks.length, 0);
+        if (badge) {
+          badge.textContent = groups.length > 0
+            ? `${totalShownTasks} task(s) · ${groups.length} session(s)`
+            : '0 task(s)';
+        }
+        if (subtitleEl) {
+          subtitleEl.textContent = groups.length > 0
+            ? `Assigned across ${groups.length} session(s) — click a session to view and recount your assigned items.`
+            : 'No recount tasks are currently assigned to you.';
+        }
+
+        if (groups.length === 0) {
+          container.innerHTML = `<div style="text-align: center; padding: 2.5rem; color: var(--text-dim);">No assigned recount sessions matching your filter.</div>`;
+          return;
+        }
+
+        container.innerHTML = groups.map(g => {
+          const pendingCnt = g.tasks.filter(t => t.recount_qty === null || t.recount_qty === undefined).length;
+          const submittedCnt = g.tasks.length - pendingCnt;
+          const queuedCnt = g.tasks.filter(t => t._pendingSync).length;
+          const zones = Array.from(new Set(g.tasks.map(t => t.zone_location || 'General')));
+          const zoneText = zones.length <= 2 ? zones.join(', ') : `${zones.length} Zones`;
+          const visTagHtml = g.showRefQtys
+            ? '<span class="vis-tag vis-tag-open">System &amp; 1st Qty Visible</span>'
+            : '<span class="vis-tag vis-tag-blind">Blind Recount</span>';
+
+          return `
+            <div class="recon-session-card" onclick="openRecountTaskSession('${escapeHtml(g.sessionId)}')">
+              <div style="flex: 1; min-width: 240px;">
+                <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; margin-bottom: 4px;">
+                  <span class="badge" style="font-family: var(--font-mono);">${escapeHtml(g.sessionCode)}</span>
+                  ${visTagHtml}
+                  ${pendingCnt > 0
+                    ? `<span class="badge badge-recon-assigned">${pendingCnt} Pending</span>`
+                    : `<span class="badge badge-fixed-yes">All Submitted</span>`}
+                  ${submittedCnt > 0 ? `<span class="badge badge-recon-pending">${submittedCnt} Submitted</span>` : ''}
+                  ${queuedCnt > 0 ? `<span class="badge badge-recon-open">${queuedCnt} Queued Offline</span>` : ''}
+                </div>
+                <div style="font-weight: 800; font-size: 0.98rem;">${escapeHtml(g.sessionTitle)}</div>
+                <div style="font-size: 0.78rem; color: var(--text-dim); margin-top: 3px;">
+                  Total Assigned: <strong>${g.tasks.length}</strong> · Zones: <strong>${escapeHtml(zoneText)}</strong>
+                </div>
+              </div>
+              <div>
+                <button type="button" class="btn btn-primary btn-sm"
+                  onclick="event.stopPropagation(); openRecountTaskSession('${escapeHtml(g.sessionId)}')">
+                  <span>Open Session (${g.tasks.length})</span>
+                  <i data-lucide="chevron-right" style="width: 15px; height: 15px;"></i>
+                </button>
+              </div>
+            </div>
+          `;
+        }).join('');
+        refreshLucideIcons(container);
+        return;
+      }
+
+      // View Mode B: Items Inside Selected Recount Session
+      const sessionTasks = rawTasks.filter(t => t.session_id === _activeRecountTaskSessionId);
+      const sesObj = sessionsById.get(_activeRecountTaskSessionId);
+      const firstTask = sessionTasks[0] || {};
+      const activeSessionCode = firstTask.session_code || (sesObj && sesObj.session_code) || _activeRecountTaskSessionId;
+      const activeSessionTitle = firstTask.session_title || (sesObj && sesObj.title) || 'Counting Session';
+      const activeSessionShowQtys = Boolean(
+        sessionTasks.some(t => t.recount_show_qtys) || (sesObj && sesObj.recount_show_qtys)
+      );
+
+      if (navBarEl) navBarEl.style.display = 'flex';
+      const navCodeEl = document.getElementById('myRecountActiveSessionCode');
+      const navTitleEl = document.getElementById('myRecountActiveSessionTitle');
+      const navVisEl = document.getElementById('myRecountActiveSessionVisTag');
+      if (navCodeEl) navCodeEl.textContent = activeSessionCode;
+      if (navTitleEl) navTitleEl.textContent = activeSessionTitle;
+      if (navVisEl) {
+        navVisEl.textContent = activeSessionShowQtys ? 'System & 1st Qty Visible' : 'Blind Recount';
+        navVisEl.className = activeSessionShowQtys ? 'vis-tag vis-tag-open' : 'vis-tag vis-tag-blind';
+      }
+
+      if (subtitleEl) {
+        subtitleEl.textContent = activeSessionShowQtys
+          ? 'System Qty & 1st Count Qty are enabled by Supervisor/Admin for this session.'
+          : 'Strict Blind Verification: Only SKU, Item Name, Batch, Zone/Location, UOM, and Expiry are visible.';
+      }
+
+      if (zoneSel) {
+        zoneSel.style.display = '';
+        const prevZ = zoneSel.value || 'ALL';
+        const zones = Array.from(new Set(sessionTasks.map(t => t.zone_location || 'General'))).sort();
+        zoneSel.innerHTML = '<option value="ALL">All Zones</option>' +
+          zones.map(z => `<option value="${escapeHtml(z)}">${escapeHtml(z)}</option>`).join('');
+        zoneSel.value = (zones.includes(prevZ) || prevZ === 'ALL') ? prevZ : 'ALL';
+      }
+
+      const qz = zoneSel ? (zoneSel.value || 'ALL') : 'ALL';
+      const filtered = sessionTasks.filter(t => {
         if (qz !== 'ALL' && (t.zone_location || 'General') !== qz) return false;
         if (q) {
           const hay = [t.sku, t.item_name, t.batch_no, t.zone_location, t.barcode, t.session_code]
@@ -20405,17 +20736,22 @@
         return true;
       });
 
-      const badge = document.getElementById('myRecountPendingSummaryBadge');
-      if (badge) badge.textContent = `${filtered.length} task(s)`;
+      if (badge) badge.textContent = `${filtered.length} task(s) in session`;
 
       if (filtered.length === 0) {
-        container.innerHTML = `<div style="text-align: center; padding: 2.5rem; color: var(--text-dim);">No assigned recount tasks matching your filter.</div>`;
+        container.innerHTML = `<div style="text-align: center; padding: 2.5rem; color: var(--text-dim);">No assigned recount items in this session matching your filter.</div>`;
         return;
       }
 
-      // Strictly Blind UI: never render book_qty_snapshot, first_count_qty_snapshot, or variance
       container.innerHTML = filtered.map(t => {
         const hasRecount = t.recount_qty !== null && t.recount_qty !== undefined;
+        const canShowRefQtys = Boolean(t.recount_show_qtys) && t.book_qty_snapshot !== undefined;
+        const refQtyHtml = canShowRefQtys
+          ? `<div class="recon-ref-qty-row">
+               <span>System Qty: <strong>${escapeHtml(String(t.book_qty_snapshot))}</strong> ${escapeHtml(t.uom || 'PCS')}</span>
+               <span>1st Count Qty: <strong>${t.first_count_qty_snapshot !== null && t.first_count_qty_snapshot !== undefined ? escapeHtml(String(t.first_count_qty_snapshot)) : '—'}</strong> ${escapeHtml(t.uom || 'PCS')}</span>
+             </div>`
+          : '';
         return `
           <div class="recount-task-card">
             <div style="flex: 1; min-width: 240px;">
@@ -20432,12 +20768,13 @@
                 UOM: <strong>${escapeHtml(t.uom || 'PCS')}</strong> ·
                 Expiry: <strong>${escapeHtml(t.expiry_date || '—')}</strong>
               </div>
+              ${refQtyHtml}
               ${hasRecount ? `<div style="font-size: 0.75rem; color: #7c3aed; font-weight: 700; margin-top: 4px;">Submitted Recount: ${t.recount_qty} ${escapeHtml(t.uom || 'PCS')}</div>` : ''}
             </div>
             <div>
               <button class="btn btn-primary" onclick="openBlindRecountModal('${escapeHtml(t.id)}')">
                 <i data-lucide="scan-barcode" style="width: 15px; height: 15px;"></i>
-                <span>${hasRecount ? 'Submit New Recount' : 'Enter Blind Recount'}</span>
+                <span>${hasRecount ? 'Submit New Recount' : 'Enter Recount'}</span>
               </button>
             </div>
           </div>
@@ -20462,7 +20799,29 @@
       }
       _activeBlindRecountTask = task;
 
-      // Render strictly blind item metadata only (NO Book Qty, NO 1st Count Qty, NO Variance)
+      const showRefQtys = Boolean(task.recount_show_qtys) && task.book_qty_snapshot !== undefined;
+      const modeTagEl = document.getElementById('blindRecountModeTag');
+      const refBoxEl = document.getElementById('blindRecountRefQtyBox');
+      const bookEl = document.getElementById('blindRecountBookQty');
+      const firstEl = document.getElementById('blindRecountFirstQty');
+
+      if (modeTagEl) {
+        modeTagEl.textContent = showRefQtys ? 'RECOUNT · SYSTEM & 1ST QTY SHOWN' : 'STRICT BLIND RECOUNT';
+        modeTagEl.style.background = showRefQtys ? 'rgba(14, 165, 233, 0.14)' : 'rgba(139, 92, 246, 0.14)';
+        modeTagEl.style.color = showRefQtys ? '#0284c7' : '#7c3aed';
+      }
+      if (refBoxEl) {
+        refBoxEl.style.display = showRefQtys ? 'grid' : 'none';
+      }
+      if (bookEl) {
+        bookEl.textContent = showRefQtys ? `${task.book_qty_snapshot} ${task.uom || 'PCS'}` : '—';
+      }
+      if (firstEl) {
+        firstEl.textContent = showRefQtys
+          ? `${task.first_count_qty_snapshot !== null && task.first_count_qty_snapshot !== undefined ? task.first_count_qty_snapshot : '—'} ${task.uom || 'PCS'}`
+          : '—';
+      }
+
       document.getElementById('blindRecountCaseId').value = task.id;
       document.getElementById('blindRecountItemName').textContent = task.item_name || '';
       document.getElementById('blindRecountItemMeta').textContent = `Session: ${task.session_code || task.session_id} · Status: ${task.status}`;
@@ -20553,7 +20912,11 @@
 
       if (openNext) {
         appDb = loadDatabase();
-        const nextTask = (appDb.my_recount_tasks || []).find(t => t.id !== caseId && t.status === 'ASSIGNED');
+        const nextTask = (appDb.my_recount_tasks || []).find(t =>
+          t.id !== caseId
+          && t.status === 'ASSIGNED'
+          && (!_activeRecountTaskSessionId || t.session_id === _activeRecountTaskSessionId)
+        );
         if (nextTask) {
           openBlindRecountModal(nextTask.id);
         }
@@ -20874,6 +21237,7 @@
     window.startSessionReconciliation = startSessionReconciliation;
     window.regenerateSessionReconciliation = regenerateSessionReconciliation;
     window.saveReconciliationTolerance = saveReconciliationTolerance;
+    window.toggleSessionRecountQtyVisibility = toggleSessionRecountQtyVisibility;
     window.completeSessionReconciliation = completeSessionReconciliation;
     window.openForceCompleteModal = openForceCompleteModal;
     window.closeForceCompleteModal = closeForceCompleteModal;
@@ -20882,6 +21246,8 @@
     window.closeAssignRecountModal = closeAssignRecountModal;
     window.checkAssignSameCounterWarning = checkAssignSameCounterWarning;
     window.submitAssignRecountForm = submitAssignRecountForm;
+    window.openRecountTaskSession = openRecountTaskSession;
+    window.closeRecountTaskSession = closeRecountTaskSession;
     window.renderMyRecountTasks = renderMyRecountTasks;
     window.syncMyRecountTasksNow = syncMyRecountTasksNow;
     window.openBlindRecountModal = openBlindRecountModal;
@@ -21514,10 +21880,16 @@
       `;
 
       if (canConfigVis) {
+        const showRecQtys = Boolean(s.recount_show_qtys);
+        const recVisLocked = !isManager && countMode === 'BLIND_ALL' && !isFirstCountFrozen(s);
         html += `
           <button type="button" class="action-menu-item" onclick="toggleSessionBlindMode('${sid}')" style="${isVisLockedForExec ? 'opacity: 0.6;' : ''}">
             <i data-lucide="${isVisLockedForExec ? 'lock' : 'sliders-horizontal'}" style="width: 14px; height: 14px; color: ${isVisLockedForExec ? '#f87171' : '#f59e0b'};"></i>
             <span>${isVisLockedForExec ? 'Visibility Locked (Admin)' : 'Configure Visibility'}</span>
+          </button>
+          <button type="button" class="action-menu-item" onclick="toggleSessionRecountQtyVisibility('${sid}')" style="${recVisLocked ? 'opacity: 0.6;' : ''}">
+            <i data-lucide="${showRecQtys ? 'eye' : 'eye-off'}" style="width: 14px; height: 14px; color: ${showRecQtys ? '#0284c7' : '#7c3aed'};"></i>
+            <span>Recount Qtys: ${showRecQtys ? 'System &amp; 1st ON' : 'Blind OFF'}</span>
           </button>
         `;
       }

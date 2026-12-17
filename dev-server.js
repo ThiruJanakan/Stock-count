@@ -65,6 +65,7 @@ const {
 } = require('./lib/security');
 const {
   isSessionFirstCountFrozen,
+  isStrictBlindMode,
   sanitizeReconciliationCaseForRole,
   sanitizeCountEntryForRole,
   resolveItemFirstCountInfo,
@@ -243,6 +244,7 @@ function initSqliteDatabase() {
     try { db.exec("ALTER TABLE count_sessions ADD COLUMN reconciliation_tolerance REAL NOT NULL DEFAULT 0"); } catch (_) {}
     try { db.exec("ALTER TABLE count_sessions ADD COLUMN assigned_all INTEGER NOT NULL DEFAULT 1"); } catch (_) {}
     try { db.exec("ALTER TABLE count_sessions ADD COLUMN assigned_user_ids TEXT NOT NULL DEFAULT '[]'"); } catch (_) {}
+    try { db.exec("ALTER TABLE count_sessions ADD COLUMN recount_show_qtys INTEGER NOT NULL DEFAULT 0"); } catch (_) {}
     try { db.exec("ALTER TABLE stock_items ADD COLUMN is_verified INTEGER NOT NULL DEFAULT 0"); } catch (_) {}
     try { db.exec("ALTER TABLE stock_items ADD COLUMN last_counted_by TEXT DEFAULT ''"); } catch (_) {}
     try { db.exec("ALTER TABLE stock_items ADD COLUMN last_counted_at TEXT"); } catch (_) {}
@@ -485,7 +487,8 @@ async function dbGetFullDatabase(authUser) {
             return {
               ...sanitizeReconciliationCaseForRole(c, authUser, ses),
               session_code: ses ? ses.session_code : c.session_id,
-              session_title: ses ? ses.title : ''
+              session_title: ses ? ses.title : '',
+              recount_show_qtys: Boolean(ses && ses.recount_show_qtys)
             };
           })
       : [];
@@ -497,7 +500,8 @@ async function dbGetFullDatabase(authUser) {
           return {
             ...sanitizeReconciliationCaseForRole(c, authUser, ses),
             session_code: ses ? ses.session_code : c.session_id,
-            session_title: ses ? ses.title : ''
+            session_title: ses ? ses.title : '',
+            recount_show_qtys: Boolean(ses && ses.recount_show_qtys)
           };
         });
 
@@ -622,7 +626,8 @@ async function dbGetFullDatabase(authUser) {
           return {
             ...sanitizeReconciliationCaseForRole(c, authUser, ses),
             session_code: ses ? ses.session_code : c.session_id,
-            session_title: ses ? ses.title : ''
+            session_title: ses ? ses.title : '',
+            recount_show_qtys: Boolean(ses && ses.recount_show_qtys)
           };
         })
     : [];
@@ -1423,6 +1428,18 @@ const server = http.createServer(async (req, res) => {
           if (!tolCheck.valid) return sendJson(400, { error: tolCheck.error });
           updateFields.reconciliation_tolerance = tolCheck.value;
         }
+        if (body.recount_show_qtys !== undefined) {
+          if (
+            targetSession &&
+            isStrictBlindMode(targetSession.count_type) &&
+            !isSessionFirstCountFrozen(targetSession) &&
+            authUser.role !== 'ADMIN' &&
+            authUser.role !== 'MANAGER'
+          ) {
+            return sendJson(403, { error: 'Forbidden: Only Administrators or Managers can reveal quantities while Strict Blind is active before reconciliation starts.' });
+          }
+          updateFields.recount_show_qtys = (body.recount_show_qtys === true || body.recount_show_qtys === 1 || body.recount_show_qtys === '1' || body.recount_show_qtys === 'true');
+        }
         const patchStaffCheck = validateSessionStaffAssignmentPayload(body.assigned_all, body.assigned_user_ids, targetSession);
         if (!patchStaffCheck.valid) return sendJson(400, { error: patchStaffCheck.error });
         if (patchStaffCheck.touched) {
@@ -1438,7 +1455,7 @@ const server = http.createServer(async (req, res) => {
           const staffFields = {};
           for (const [k, v] of Object.entries(updateFields)) {
             if (k === 'executive_report_approved' || k === 'reconciliation_tolerance') reconFields[k] = v;
-            else if (k === 'assigned_all' || k === 'assigned_user_ids') staffFields[k] = v;
+            else if (k === 'assigned_all' || k === 'assigned_user_ids' || k === 'recount_show_qtys') staffFields[k] = v;
             else coreFields[k] = v;
           }
           if (Object.keys(coreFields).length > 0) {
@@ -1450,8 +1467,11 @@ const server = http.createServer(async (req, res) => {
           if (Object.keys(staffFields).length > 0) {
             const staffPatchRes = await supabaseRequest(`count_sessions?id=eq.${encodeURIComponent(sessionId)}`, 'PATCH', staffFields);
             if (staffPatchRes && staffPatchRes.status >= 400 && isSupabaseMissingSchema(staffPatchRes)) {
+              const migHint = staffFields.recount_show_qtys !== undefined
+                ? 'database/migrations/20261217_recount_qty_visibility_supabase.sql'
+                : 'database/migrations/20261217_session_staff_assignment_supabase.sql';
               return sendJson(503, {
-                error: 'Session staff assignment columns are not yet initialized in Supabase. Run database/migrations/20261217_session_staff_assignment_supabase.sql first.'
+                error: `Session visibility / staff columns are not yet initialized in Supabase. Run ${migHint} first.`
               });
             }
           }
@@ -1468,16 +1488,23 @@ const server = http.createServer(async (req, res) => {
           if (sqliteFields.assigned_user_ids !== undefined) {
             sqliteFields.assigned_user_ids = JSON.stringify(sqliteFields.assigned_user_ids);
           }
+          if (sqliteFields.recount_show_qtys !== undefined) {
+            sqliteFields.recount_show_qtys = sqliteFields.recount_show_qtys ? 1 : 0;
+          }
           const sets = Object.keys(sqliteFields).map(k => `${k} = @${k}`).join(', ');
           sqliteDb.prepare(`UPDATE count_sessions SET ${sets} WHERE id = @id`).run({ ...sqliteFields, id: sessionId });
         }
 
-        const auditAction = (body.assigned_all !== undefined || body.assigned_user_ids !== undefined)
-          ? 'SESSION_STAFF_ASSIGNED'
-          : (body.executive_report_approved !== undefined ? 'EXECUTIVE_EXPORT_APPROVAL' : 'SESSION_UPDATED');
-        const auditDetail = auditAction === 'SESSION_STAFF_ASSIGNED'
-          ? `Session ${sessionId} staff assignment updated (${updateFields.assigned_all ? 'Assign All' : (updateFields.assigned_user_ids || []).length + ' counter(s)'}) by ${authUser.username}`
-          : `Updated session ${sessionId}`;
+        const auditAction = body.recount_show_qtys !== undefined
+          ? 'RECOUNT_VISIBILITY_UPDATED'
+          : ((body.assigned_all !== undefined || body.assigned_user_ids !== undefined)
+            ? 'SESSION_STAFF_ASSIGNED'
+            : (body.executive_report_approved !== undefined ? 'EXECUTIVE_EXPORT_APPROVAL' : 'SESSION_UPDATED'));
+        const auditDetail = auditAction === 'RECOUNT_VISIBILITY_UPDATED'
+          ? `Session ${sessionId} recount counter quantity visibility set to ${updateFields.recount_show_qtys ? 'VISIBLE (System & 1st Count Qty)' : 'BLIND (Hidden)'} by ${authUser.username}`
+          : (auditAction === 'SESSION_STAFF_ASSIGNED'
+            ? `Session ${sessionId} staff assignment updated (${updateFields.assigned_all ? 'Assign All' : (updateFields.assigned_user_ids || []).length + ' counter(s)'}) by ${authUser.username}`
+            : `Updated session ${sessionId}`);
         dbLogAuditEvent(authUser, auditAction, auditDetail, sessionId, 'SESSION');
         return sendJson(200, { success: true, sessionId, updated: updateFields });
       } catch (err) {
