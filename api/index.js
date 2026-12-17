@@ -65,15 +65,30 @@ const {
   verifyUserManagementAccess,
   verifyCountSubmission,
   verifyItemMutationPermission,
+  verifyReconciliationPermission,
   logSecurityEvent,
   getSecurityHeaders,
   buildItemRemarkAuditRow,
   extractRemarksMapFromAuditRows
 } = require('../lib/security');
+const {
+  isSessionFirstCountFrozen,
+  sanitizeReconciliationCaseForRole,
+  sanitizeCountEntryForRole
+} = require('../lib/reconciliation');
+const {
+  createReconciliationStore,
+  handleReconciliationRequest,
+  normalizeSessionRow,
+  normalizeCaseRow,
+  normalizeEntryRow,
+  isSupabaseMissingSchema
+} = require('../lib/reconciliation_service');
 
-const SUPABASE_URL = process.env.SUPABASE_URL || '';
-const SUPABASE_SECRET_KEY = process.env.SUPABASE_SECRET_KEY || '';
-const SUPABASE_PUBLISHABLE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || '';
+const SKIP_SUPABASE = process.env.SKIP_SUPABASE === 'true';
+const SUPABASE_URL = SKIP_SUPABASE ? '' : (process.env.SUPABASE_URL || '');
+const SUPABASE_SECRET_KEY = SKIP_SUPABASE ? '' : (process.env.SUPABASE_SECRET_KEY || '');
+const SUPABASE_PUBLISHABLE_KEY = SKIP_SUPABASE ? '' : (process.env.SUPABASE_PUBLISHABLE_KEY || '');
 
 let SUPABASE_HOST = '';
 try {
@@ -299,6 +314,13 @@ function parseBody(req) {
   });
 }
 
+const reconStore = createReconciliationStore({
+  supabaseRequest,
+  supabaseRequestAll,
+  sqliteDb: null,
+  hasSupabase: () => Boolean(SUPABASE_HOST && SUPABASE_SECRET_KEY)
+});
+
 module.exports = async function handler(req, res) {
   const clientIp = req.socket?.remoteAddress || req.headers['x-forwarded-for'] || '127.0.0.1';
   const reqUrl = (req.url || '').split('?')[0];
@@ -502,13 +524,13 @@ module.exports = async function handler(req, res) {
   // --------------------------------------------------------------------------
   // API Route: Version & Update Check (Public, No-Store)
   // --------------------------------------------------------------------------
-  const SYSTEM_APP_VERSION = '5.9.0';
-  const SYSTEM_BUILD_DATE = '2026-12-06';
+  const SYSTEM_APP_VERSION = '5.10.0';
+  const SYSTEM_BUILD_DATE = '2026-12-17';
   if (reqUrl.endsWith('/api/version') || reqUrl === '/api/version') {
     return sendJson(200, {
       version: SYSTEM_APP_VERSION,
       build: SYSTEM_BUILD_DATE,
-      notes: 'Interactive Dashboard Drill-Down Modals, Live Update Prompt, Attractive 404/Offline Screen & Styled Visual Excel Reports'
+      notes: 'Reconciliation & Blind Recount Workflow, Append-Only Count Entries, Case Governance, Power BI Reconciliation Export & Audit Compliance'
     }, { 'Cache-Control': 'no-cache, no-store, must-revalidate' });
   }
 
@@ -701,7 +723,7 @@ module.exports = async function handler(req, res) {
     const isLiteMode = parsedUrl && parsedUrl.searchParams.get('lite') === '1';
     const isAdminUser = authUser.role === 'ADMIN';
 
-    let usersRes, sesRes, itemsRes, logsRes, auditRes, remarksRes;
+    let usersRes, sesRes, itemsRes, logsRes, auditRes, remarksRes, casesRes, entriesRes;
     if (isLiteMode) {
       // Fast initial dashboard load: fetch users + sessions first, then active session items, logs & remarks
       [usersRes, sesRes] = await Promise.all([
@@ -717,14 +739,19 @@ module.exports = async function handler(req, res) {
       const logsQuery = targetIds.length > 0
         ? `count_logs?session_id=in.(${targetIds.map(id => encodeURIComponent(id)).join(',')})&select=*&order=timestamp.desc,id.asc&limit=1000`
         : 'count_logs?select=*&order=timestamp.desc,id.asc&limit=250';
-      [itemsRes, logsRes, remarksRes] = await Promise.all([
+      const casesQuery = authUser.role === 'COUNTER'
+        ? `reconciliation_cases?assigned_to_user_id=eq.${encodeURIComponent(authUser.id)}&select=*&order=updated_at.desc,id.asc`
+        : 'reconciliation_cases?select=*&order=updated_at.desc,id.asc';
+      [itemsRes, logsRes, remarksRes, casesRes] = await Promise.all([
         supabaseRequestAll(itemsQuery, { maxRows: 5000 }),
         supabaseRequest(logsQuery, 'GET'),
-        supabaseRequest('audit_trails?action=eq.ITEM_REMARK&select=id,timestamp,username,action,target,details&order=timestamp.desc,id.asc&limit=1000', 'GET')
+        supabaseRequest('audit_trails?action=eq.ITEM_REMARK&select=id,timestamp,username,action,target,details&order=timestamp.desc,id.asc&limit=1000', 'GET'),
+        supabaseRequestAll(casesQuery, { maxRows: 5000 })
       ]);
       auditRes = { data: [] };
+      entriesRes = { data: [] };
     } else {
-      [usersRes, sesRes, itemsRes, logsRes, auditRes, remarksRes] = await Promise.all([
+      [usersRes, sesRes, itemsRes, logsRes, auditRes, remarksRes, casesRes, entriesRes] = await Promise.all([
         supabaseRequestAll('stock_users?select=id,username,full_name,role,is_active,created_at&order=id.asc'),
         supabaseRequestAll('count_sessions?select=*&order=created_at.desc,id.asc'),
         supabaseRequestAll('stock_items?select=*&order=sku.asc,id.asc'),
@@ -732,12 +759,22 @@ module.exports = async function handler(req, res) {
         isAdminUser
           ? supabaseRequestAll('audit_trails?select=*&order=timestamp.desc,id.asc', { maxRows: 1500 })
           : Promise.resolve({ data: [] }),
-        supabaseRequestAll('audit_trails?action=eq.ITEM_REMARK&select=id,timestamp,username,action,target,details&order=timestamp.desc,id.asc', { maxRows: 3000 })
+        supabaseRequestAll('audit_trails?action=eq.ITEM_REMARK&select=id,timestamp,username,action,target,details&order=timestamp.desc,id.asc', { maxRows: 3000 }),
+        supabaseRequestAll('reconciliation_cases?select=*&order=updated_at.desc,id.asc', { maxRows: 10000 }),
+        supabaseRequestAll('count_entries?select=*&order=counted_at.desc,id.asc', { maxRows: 15000 })
       ]);
     }
 
-    let items = itemsRes && itemsRes.data ? itemsRes.data : [];
-    const sessionsList = sesRes && sesRes.data ? sesRes.data : [];
+    let items = (itemsRes && itemsRes.data ? itemsRes.data : []).map(it => ({
+      ...it,
+      system_qty: Number(it.system_qty || 0),
+      total_counted_qty: Number(it.total_counted_qty || 0),
+      variance_qty: Number(it.variance_qty || 0),
+      first_counted_qty: (it.first_counted_qty !== null && it.first_counted_qty !== undefined && it.first_counted_qty !== '') ? Number(it.first_counted_qty) : null,
+      first_count_frozen: Boolean(it.first_count_frozen)
+    }));
+    const sessionsList = (sesRes && sesRes.data ? sesRes.data : []).map(normalizeSessionRow);
+    const sessionById = new Map(sessionsList.map(s => [s.id, s]));
     const isLockedStatus = (st) => st === 'CLOSED' || st === 'LOCKED';
 
     // Hide locked/closed sessions & their items/logs from Counter operators
@@ -848,6 +885,39 @@ module.exports = async function handler(req, res) {
       };
     });
 
+    const rawCasesList = (casesRes && casesRes.status === 200 && Array.isArray(casesRes.data))
+      ? casesRes.data.map(normalizeCaseRow)
+      : [];
+    const rawEntriesList = (entriesRes && entriesRes.status === 200 && Array.isArray(entriesRes.data))
+      ? entriesRes.data.map(normalizeEntryRow)
+      : [];
+
+    const myRecountTasks = rawCasesList
+      .filter(c => c.assigned_to_user_id && String(c.assigned_to_user_id) === String(authUser.id) && c.status !== 'CLOSED')
+      .map(c => {
+        const ses = sessionById.get(c.session_id) || null;
+        return {
+          ...sanitizeReconciliationCaseForRole(c, authUser, ses),
+          session_code: ses ? ses.session_code : c.session_id,
+          session_title: ses ? ses.title : ''
+        };
+      });
+
+    const reconciliationCases = (authUser.role === 'COUNTER')
+      ? []
+      : rawCasesList.map(c => {
+          const ses = sessionById.get(c.session_id) || null;
+          return {
+            ...sanitizeReconciliationCaseForRole(c, authUser, ses),
+            session_code: ses ? ses.session_code : c.session_id,
+            session_title: ses ? ses.title : ''
+          };
+        });
+
+    const sanitizedEntries = rawEntriesList
+      .map(e => sanitizeCountEntryForRole(e, authUser, sessionById.get(e.session_id) || null))
+      .filter(Boolean);
+
     return sendJson(200, {
       source: 'SUPABASE_CLOUD',
       partial: Boolean(isLiteMode),
@@ -855,6 +925,9 @@ module.exports = async function handler(req, res) {
       sessions: enrichedSessions,
       items: items,
       logs: visibleLogs,
+      reconciliation_cases: reconciliationCases,
+      my_recount_tasks: myRecountTasks,
+      count_entries: sanitizedEntries,
       audit_trails: isAdminUser && auditRes && auditRes.data ? auditRes.data : []
     });
   }
@@ -1014,14 +1087,46 @@ module.exports = async function handler(req, res) {
     }
 
     const updateFields = {};
-    if (body.status !== undefined) updateFields.status = body.status;
+    if (body.status !== undefined) {
+      const statusCheck = validateEnum(body.status, ['PLANNED', 'ACTIVE', 'PAUSED', 'CLOSED', 'LOCKED', 'COMPLETED', 'ARCHIVED'], 'Status');
+      if (!statusCheck.valid) return sendJson(400, { error: statusCheck.error });
+      if (statusCheck.value === 'ACTIVE' && targetSession && isSessionFirstCountFrozen(targetSession)) {
+        return sendJson(409, { error: 'First count is frozen for reconciliation. Counting session cannot be unlocked.' });
+      }
+      updateFields.status = statusCheck.value;
+    }
     if (body.count_type !== undefined) updateFields.count_type = toDbCountType(body.count_type);
     if (body.title !== undefined) updateFields.title = body.title;
-    if (body.status === 'CLOSED') updateFields.closed_at = new Date().toISOString();
+    if (body.executive_report_approved !== undefined) {
+      if (authUser.role !== 'ADMIN' && authUser.role !== 'MANAGER') {
+        return sendJson(403, { error: 'Forbidden: Only Admin or Manager can approve Executive report export.' });
+      }
+      updateFields.executive_report_approved = Boolean(body.executive_report_approved);
+    }
+    if (body.reconciliation_tolerance !== undefined) {
+      if (authUser.role !== 'ADMIN' && authUser.role !== 'MANAGER') {
+        return sendJson(403, { error: 'Forbidden: Only Admin or Manager can change reconciliation tolerance.' });
+      }
+      const tolCheck = validatePositiveNumber(body.reconciliation_tolerance, 1000000, true);
+      if (!tolCheck.valid) return sendJson(400, { error: tolCheck.error });
+      updateFields.reconciliation_tolerance = tolCheck.value;
+    }
+    if (body.status === 'CLOSED' || body.status === 'LOCKED') updateFields.closed_at = new Date().toISOString();
     if (body.status === 'ACTIVE') updateFields.closed_at = null;
 
     if (SUPABASE_HOST && SUPABASE_SECRET_KEY && Object.keys(updateFields).length > 0) {
-      await supabaseRequest(`count_sessions?id=eq.${encodeURIComponent(sessionId)}`, 'PATCH', updateFields);
+      const coreFields = {};
+      const reconFields = {};
+      for (const [k, v] of Object.entries(updateFields)) {
+        if (k === 'executive_report_approved' || k === 'reconciliation_tolerance') reconFields[k] = v;
+        else coreFields[k] = v;
+      }
+      if (Object.keys(coreFields).length > 0) {
+        await supabaseRequest(`count_sessions?id=eq.${encodeURIComponent(sessionId)}`, 'PATCH', coreFields);
+      }
+      if (Object.keys(reconFields).length > 0) {
+        await supabaseRequest(`count_sessions?id=eq.${encodeURIComponent(sessionId)}`, 'PATCH', reconFields).catch(() => {});
+      }
     }
 
     logSecurityEvent('SESSION_UPDATED', `Session ${sessionId} updated by ${authUser.username}`, req, { fields: Object.keys(updateFields) });
@@ -1054,6 +1159,8 @@ module.exports = async function handler(req, res) {
         }
       }
 
+      await supabaseRequest(`count_entries?session_id=eq.${encodeURIComponent(sessionId)}`, 'DELETE').catch(() => {});
+      await supabaseRequest(`reconciliation_cases?session_id=eq.${encodeURIComponent(sessionId)}`, 'DELETE').catch(() => {});
       const delLogsRes = await supabaseRequest(`count_logs?session_id=eq.${encodeURIComponent(sessionId)}`, 'DELETE');
       const delItemsRes = await supabaseRequest(`stock_items?session_id=eq.${encodeURIComponent(sessionId)}`, 'DELETE');
       const delSesRes = await supabaseRequest(`count_sessions?id=eq.${encodeURIComponent(sessionId)}`, 'DELETE');
@@ -1441,6 +1548,14 @@ module.exports = async function handler(req, res) {
     if (item && item.id) activeItemHolds.delete(item.id);
     if (body.item_id) activeItemHolds.delete(body.item_id);
 
+    if (SUPABASE_HOST && SUPABASE_SECRET_KEY && item && item.id) {
+      await supabaseRequest(`stock_items?id=eq.${encodeURIComponent(item.id)}`, 'PATCH', {
+        is_verified: true,
+        last_counted_by: authUser.full_name || authUser.username,
+        last_counted_at: now
+      }).catch(() => {});
+    }
+
     return sendJson(200, { success: true, item });
   }
 
@@ -1728,6 +1843,23 @@ module.exports = async function handler(req, res) {
     const sbAuditRes = await supabaseRequestAll('audit_trails?select=*&order=timestamp.desc,id.asc', { maxRows: 5000 });
     return sendJson(200, { audit_trails: sbAuditRes && sbAuditRes.data ? sbAuditRes.data : [] });
   }
+
+  // --------------------------------------------------------------------------
+  // API Routes: Reconciliation & Blind Recount Engine
+  // --------------------------------------------------------------------------
+  const handledRecon = await handleReconciliationRequest({
+    req,
+    res,
+    sendJson,
+    parseBody,
+    authUser: getAuthenticatedUser(req),
+    clientIp,
+    reqUrl,
+    reqMethod,
+    parsedUrl,
+    store: reconStore
+  });
+  if (handledRecon) return;
 
   return sendJson(404, { error: 'Endpoint not found' });
 };

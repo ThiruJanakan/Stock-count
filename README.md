@@ -67,13 +67,14 @@ An enterprise-grade, dual-mode stock verification platform designed for Lina Man
 ├── api/                  # Production Vercel Serverless Function entry points & security layers
 ├── app/                  # Android Native Studio Project (Kotlin, Jetpack, Android Keystore)
 ├── assets/               # Brand logos and graphic resources
-├── database/             # Relational SQL schemas (SQLite & PostgreSQL / Supabase)
+├── database/             # Relational SQL schemas & migrations (SQLite & PostgreSQL / Supabase)
+│   └── migrations/       # Additive Reconciliation & Blind Recount SQL migrations
 ├── docs/                 # Engineering reports, UML diagrams, and FR/NFR specifications
 │   ├── architecture_diagrams.html       # Interactive Mermaid UML architecture dashboard
 │   ├── LINA_FR_NFR_SPECIFICATION.xlsx  # Formal Functional & Non-Functional Specifications
 │   ├── LINA_STOCK_COUNT_SYSTEM_SDP_REPORT.md # Full Software Development Project (SDP) report
 │   └── usecase_diagram.png             # Visual Use-Case Workflow Diagram
-├── lib/                  # Authoritative security, cryptographic, and validation libraries
+├── lib/                  # Security, reconciliation domain, export & persistence modules
 ├── public/               # Static assets served at production root (Vercel & static distribution)
 ├── scripts/              # Build, synchronization, and specification generator utilities
 ├── test/                 # Automated test suites (Security, RBAC, API, and Route coverage)
@@ -125,9 +126,18 @@ SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
 
 ---
 
+## Reconciliation & Blind Recount Workflow
+
+- **First Count Freeze & Append-Only Count Entries (`count_entries`)**: Starting reconciliation (or locking the session) freezes first-count quantities, counter names, and timestamps read-only and stores `FIRST`, `RECOUNT`, and supervisor `FINAL` entries in an append-only ledger (voiding requires Executive/Admin reason and never deletes records).
+- **Auto-Generated Variance Cases (`reconciliation_cases`)**: Automatically generates cases for Shortage, Surplus, Unlisted, and Uncounted items while excluding matched items; idempotent regeneration never duplicates or resets active cases.
+- **Strict Server-Side Blind Recounts & Offline Protection**: Floor Counters only see their assigned tasks and item descriptors (`SKU`, `Item Name`, `Batch`, `Zone`, `UOM`, `Expiry`); expected quantities remain stripped server-side, and submissions use unique `idempotency_key` tokens across web PWA and Android WebView storage.
+- **Worklist, Segregation of Duties & Decision Closure**: Filterable worklist with 8 KPIs, bulk/zone assignment with same-counter warning and Admin audit override, comparison suggestions (no auto-close), 12 standardized reason codes, mandatory remarks when `Fixed = No` or `Reason = Other`, Admin-only reopen/force-complete, and one-click 22-column Excel/CSV Power BI export for SharePoint.
+
+---
+
 ## Automated Testing & Quality Assurance
 
-The project includes 41 comprehensive automated tests covering security controls, IDOR defenses, SQL injection prevention, rate limiting, and route integrity:
+The project includes 56 automated unit/API tests (`npm test`) and 27 route verification checks (`node test/test_all_routes.js`) covering security controls, IDOR defenses, SQL injection prevention, rate limiting, reconciliation workflow, blind recount isolation, and Power BI exports:
 
 ```bash
 # Execute the full automated test suite

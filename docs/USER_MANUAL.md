@@ -378,12 +378,25 @@ When multiple floor operators count in the same session simultaneously:
 
 ---
 
-## 11. Troubleshooting & Quick Reference
+## 11. Reconciliation & Blind Recount Workflow
+
+Once floor counting concludes, Administrators and Managers can reconcile variances safely without altering original first counts:
+
+1. **Freeze First Count & Auto-Generate Cases:** Click **Start Reconciliation** in the **Session Banner** or **Reconciliation & Variances** worklist. Original first-count quantities, counter names, and timestamps become read-only (`FIRST` snapshot in `count_entries`), and cases are automatically generated for **Shortage**, **Surplus**, **Uncounted**, and **Unlisted** items (matched SKUs do not create cases).
+2. **Assign Blind Recounts:** Assign cases individually, via **Bulk Assign Selected**, or **Assign by Zone**. Selecting the original first counter displays a Segregation of Duties warning (Administrator override requires a written audit reason; non-Admins are blocked).
+3. **Perform Blind Recount (`My Recount Tasks`):** Assigned counters only see **SKU, Item Name, Batch, Zone/Location, UOM, Expiry Date, and Barcode**—never Book Qty, First Count Qty, or Variance (enforced server-side). Offline submissions are queued with unique `idempotency_key` IDs so syncing never duplicates recounts.
+4. **Compare, Void Wrong Recounts, or Add 3rd (`FINAL`) Count:** Executives, Managers, and Admins inspect side-by-side comparisons and system suggestions (*never auto-closed*). Wrong recounts can be voided with a mandatory reason while staying visible in history, or a supervisor 3rd count (`FINAL`) can be logged.
+5. **Close Case Decision & Reopen:** Closing requires **Variance Fixed (`Yes`/`No`)**, one of **12 Reason Codes**, **Final Accepted Qty** (stored separately from Book/First/Recount), and mandatory **Remarks** if Fixed=`No` or Reason=`Other`. Closed cases are read-only; only **Administrators** can reopen a case with a written reason.
+6. **Power BI SharePoint Export & Completion:** Export the 22-column **Power BI Reconciliation Excel (`.xlsx`)** or **CSV** directly from the Worklist (closed cases export exact `Yes` or `No`; unclosed cases export `Pending`). Executives can export only when Admin approves `Exec. Export: ON` for that session. Sessions complete cleanly once all cases are closed (or via **Admin Force Complete** with a written reason).
+
+---
+
+## 12. Troubleshooting & Quick Reference
 
 | Issue / Symptom | Cause & Solution |
 | :--- | :--- |
 | **"Account locked for N seconds"** at login | 5 wrong password attempts occurred for that specific username. Wait 5 minutes or ask your Floor Executive / Central Admin to reset the PIN. Other users can still log in normally on the same device. |
-| **Screen shows old layout after an update** | Perform a hard reload (`Ctrl + Shift + R` on PC) or reopen the PWA/App. The Service Worker (`v8`) automatically cleans older caches on page load. |
+| **Screen shows old layout after an update** | Perform a hard reload (`Ctrl + Shift + R` on PC) or reopen the PWA/App. The Service Worker (`v10`) automatically cleans older caches on page load. |
 | **System Qty / Variance says `Hidden (Blind)`** | Intentional Blind Count protection. Floor Counters (and Executives under `BLIND_ALL`) cannot view expected book quantities during active blind audits. |
 | **Download Excel button is missing (Executive)** | Central Admin has not enabled `Exec. Export: ON` for that session under **Count Sessions**. |
 | **"Invalid Spreadsheet Format" on upload** | Verify the file has columns matching **SKU / Item Code**, **Item Name / Description**, and **System / Book Qty** within the first 15 rows, or click **Download Official Template** directly in the error dialog. |

@@ -54,11 +54,27 @@ const {
   verifyUserManagementAccess,
   verifyCountSubmission,
   verifyItemMutationPermission,
+  verifyReconciliationPermission,
   logSecurityEvent,
   getSecurityHeaders,
   buildItemRemarkAuditRow,
   extractRemarksMapFromAuditRows
 } = require('./lib/security');
+const {
+  isSessionFirstCountFrozen,
+  sanitizeReconciliationCaseForRole,
+  sanitizeCountEntryForRole,
+  resolveItemFirstCountInfo,
+  canUserSeeReconciliationNumbers
+} = require('./lib/reconciliation');
+const {
+  createReconciliationStore,
+  handleReconciliationRequest,
+  normalizeSessionRow,
+  normalizeCaseRow,
+  normalizeEntryRow,
+  isSupabaseMissingSchema
+} = require('./lib/reconciliation_service');
 
 // Load environment variables from .env file
 const ROOT = process.cwd();
@@ -88,10 +104,13 @@ try {
 const PORT = process.env.PORT || 5173;
 const HOST = process.env.HOST || '0.0.0.0';
 const DATA_DIR = path.join(ROOT, 'data');
-const DB_SQLITE_FILE = path.join(DATA_DIR, 'stock_count.db');
+const DB_SQLITE_FILE = process.env.DATABASE_FILE
+  ? path.resolve(process.env.DATABASE_FILE)
+  : path.join(DATA_DIR, 'stock_count.db');
 
-const SUPABASE_URL = process.env.SUPABASE_URL || '';
-const SUPABASE_SECRET_KEY = process.env.SUPABASE_SECRET_KEY || '';
+const SKIP_SUPABASE = process.env.SKIP_SUPABASE === 'true';
+const SUPABASE_URL = SKIP_SUPABASE ? '' : (process.env.SUPABASE_URL || '');
+const SUPABASE_SECRET_KEY = SKIP_SUPABASE ? '' : (process.env.SUPABASE_SECRET_KEY || '');
 
 // In-Memory Soft Hold Registry for Concurrent Item Counting (auto-expires in 90 seconds)
 const activeItemHolds = new Map();
@@ -104,17 +123,21 @@ function cleanExpiredHolds() {
     }
   }
 }
-const SUPABASE_PUBLISHABLE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || '';
+const SUPABASE_PUBLISHABLE_KEY = SKIP_SUPABASE ? '' : (process.env.SUPABASE_PUBLISHABLE_KEY || '');
 
 // Parse hostname from SUPABASE_URL
 let SUPABASE_HOST = '';
 try {
-  SUPABASE_HOST = new URL(SUPABASE_URL).hostname;
+  if (SUPABASE_URL) SUPABASE_HOST = new URL(SUPABASE_URL).hostname;
 } catch (_) {}
 
 try {
   if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
+  }
+  const dbDir = path.dirname(DB_SQLITE_FILE);
+  if (!fs.existsSync(dbDir)) {
+    fs.mkdirSync(dbDir, { recursive: true });
   }
 } catch (_) {}
 
@@ -205,6 +228,23 @@ function initSqliteDatabase() {
     }
 
     // Idempotent column migration for existing SQLite databases
+    try { db.exec("ALTER TABLE count_sessions ADD COLUMN executive_report_approved INTEGER NOT NULL DEFAULT 0"); } catch (_) {}
+    try { db.exec("ALTER TABLE count_sessions ADD COLUMN first_count_frozen INTEGER NOT NULL DEFAULT 0"); } catch (_) {}
+    try { db.exec("ALTER TABLE count_sessions ADD COLUMN reconciliation_status TEXT NOT NULL DEFAULT 'NOT_STARTED'"); } catch (_) {}
+    try { db.exec("ALTER TABLE count_sessions ADD COLUMN reconciliation_started_at TEXT"); } catch (_) {}
+    try { db.exec("ALTER TABLE count_sessions ADD COLUMN reconciliation_started_by TEXT"); } catch (_) {}
+    try { db.exec("ALTER TABLE count_sessions ADD COLUMN reconciliation_completed_at TEXT"); } catch (_) {}
+    try { db.exec("ALTER TABLE count_sessions ADD COLUMN reconciliation_completed_by TEXT"); } catch (_) {}
+    try { db.exec("ALTER TABLE count_sessions ADD COLUMN reconciliation_force_completed INTEGER NOT NULL DEFAULT 0"); } catch (_) {}
+    try { db.exec("ALTER TABLE count_sessions ADD COLUMN reconciliation_force_reason TEXT DEFAULT ''"); } catch (_) {}
+    try { db.exec("ALTER TABLE count_sessions ADD COLUMN reconciliation_tolerance REAL NOT NULL DEFAULT 0"); } catch (_) {}
+    try { db.exec("ALTER TABLE stock_items ADD COLUMN is_verified INTEGER NOT NULL DEFAULT 0"); } catch (_) {}
+    try { db.exec("ALTER TABLE stock_items ADD COLUMN last_counted_by TEXT DEFAULT ''"); } catch (_) {}
+    try { db.exec("ALTER TABLE stock_items ADD COLUMN last_counted_at TEXT"); } catch (_) {}
+    try { db.exec("ALTER TABLE stock_items ADD COLUMN first_counted_qty REAL"); } catch (_) {}
+    try { db.exec("ALTER TABLE stock_items ADD COLUMN first_counted_by TEXT DEFAULT ''"); } catch (_) {}
+    try { db.exec("ALTER TABLE stock_items ADD COLUMN first_counted_at TEXT"); } catch (_) {}
+    try { db.exec("ALTER TABLE stock_items ADD COLUMN first_count_frozen INTEGER NOT NULL DEFAULT 0"); } catch (_) {}
     try { db.exec("ALTER TABLE stock_items ADD COLUMN remarks TEXT DEFAULT ''"); } catch (_) {}
     try { db.exec("ALTER TABLE count_logs ADD COLUMN remarks TEXT DEFAULT ''"); } catch (_) {}
 
@@ -225,6 +265,13 @@ function initSqliteDatabase() {
 }
 
 sqliteDb = initSqliteDatabase();
+
+const reconStore = createReconciliationStore({
+  supabaseRequest,
+  supabaseRequestAll,
+  sqliteDb,
+  hasSupabase: () => Boolean(SUPABASE_HOST && SUPABASE_SECRET_KEY)
+});
 
 // In-memory active session cache for O(1) state lookup
 const activeSessions = new Map();
@@ -299,12 +346,14 @@ async function dbGetItemById(itemId) {
 
 async function dbGetFullDatabase(authUser) {
   // 1. Try fetching live from Supabase Cloud (paginated past 1,000-row PostgREST cap)
-  const [usersRes, sesRes, itemsRes, logsRes, auditRes] = await Promise.all([
+  const [usersRes, sesRes, itemsRes, logsRes, auditRes, casesRes, entriesRes] = await Promise.all([
     supabaseRequestAll('stock_users?select=id,username,full_name,role,is_active,created_at&order=id.asc'),
     supabaseRequestAll('count_sessions?select=*&order=created_at.desc,id.asc'),
     supabaseRequestAll('stock_items?select=*&order=sku.asc,id.asc'),
     supabaseRequestAll('count_logs?select=*&order=timestamp.desc,id.asc', { maxRows: 10000 }),
-    supabaseRequestAll('audit_trails?select=*&order=timestamp.desc,id.asc', { maxRows: 5000 })
+    supabaseRequestAll('audit_trails?select=*&order=timestamp.desc,id.asc', { maxRows: 5000 }),
+    SUPABASE_HOST && SUPABASE_SECRET_KEY ? supabaseRequestAll('reconciliation_cases?select=*&order=updated_at.desc,id.asc') : Promise.resolve(null),
+    SUPABASE_HOST && SUPABASE_SECRET_KEY ? supabaseRequestAll('count_entries?select=*&order=counted_at.desc,id.asc', { maxRows: 20000 }) : Promise.resolve(null)
   ]);
 
   if (usersRes && usersRes.status === 200 && itemsRes && itemsRes.status === 200) {
@@ -312,13 +361,16 @@ async function dbGetFullDatabase(authUser) {
       ...i,
       system_qty: Number(i.system_qty),
       total_counted_qty: Number(i.total_counted_qty),
-      variance_qty: Number(i.variance_qty)
+      variance_qty: Number(i.variance_qty),
+      first_counted_qty: (i.first_counted_qty !== null && i.first_counted_qty !== undefined && i.first_counted_qty !== '') ? Number(i.first_counted_qty) : null,
+      first_count_frozen: Boolean(i.first_count_frozen)
     }));
     const isLockedStatus = (st) => st === 'CLOSED' || st === 'LOCKED';
-    const rawSessions = sesRes.data || [];
+    const rawSessions = (sesRes.data || []).map(normalizeSessionRow);
     const visibleSessions = (authUser && authUser.role === 'COUNTER')
       ? rawSessions.filter(s => !isLockedStatus(s.status))
       : rawSessions;
+    const sessionById = new Map(rawSessions.map(s => [s.id, s]));
     const allowedSessionIds = new Set(visibleSessions.map(s => s.id));
     if (authUser && authUser.role === 'COUNTER') {
       items = items.filter(item => allowedSessionIds.has(item.session_id));
@@ -401,6 +453,53 @@ async function dbGetFullDatabase(authUser) {
       return enriched;
     });
 
+    let allCasesRaw = [];
+    if (casesRes && casesRes.status === 200 && Array.isArray(casesRes.data)) {
+      allCasesRaw = casesRes.data.map(normalizeCaseRow);
+    } else if (sqliteDb && (!casesRes || isSupabaseMissingSchema(casesRes))) {
+      try {
+        allCasesRaw = sqliteDb.prepare('SELECT * FROM reconciliation_cases ORDER BY updated_at DESC, id ASC').all().map(normalizeCaseRow);
+      } catch (_) {}
+    }
+
+    let allEntriesRaw = [];
+    if (entriesRes && entriesRes.status === 200 && Array.isArray(entriesRes.data)) {
+      allEntriesRaw = entriesRes.data.map(normalizeEntryRow);
+    } else if (sqliteDb && (!entriesRes || isSupabaseMissingSchema(entriesRes))) {
+      try {
+        allEntriesRaw = sqliteDb.prepare('SELECT * FROM count_entries ORDER BY counted_at DESC, id ASC').all().map(normalizeEntryRow);
+      } catch (_) {}
+    }
+
+    const role = authUser ? String(authUser.role || '').toUpperCase() : '';
+    const myRecountTasks = authUser
+      ? allCasesRaw
+          .filter(c => c.assigned_to_user_id && String(c.assigned_to_user_id) === String(authUser.id) && c.status !== 'CLOSED')
+          .map(c => {
+            const ses = sessionById.get(c.session_id) || null;
+            return {
+              ...sanitizeReconciliationCaseForRole(c, authUser, ses),
+              session_code: ses ? ses.session_code : c.session_id,
+              session_title: ses ? ses.title : ''
+            };
+          })
+      : [];
+
+    const reconciliationCases = (role === 'COUNTER')
+      ? []
+      : allCasesRaw.map(c => {
+          const ses = sessionById.get(c.session_id) || null;
+          return {
+            ...sanitizeReconciliationCaseForRole(c, authUser, ses),
+            session_code: ses ? ses.session_code : c.session_id,
+            session_title: ses ? ses.title : ''
+          };
+        });
+
+    const sanitizedEntries = allEntriesRaw
+      .map(e => sanitizeCountEntryForRole(e, authUser, sessionById.get(e.session_id) || null))
+      .filter(Boolean);
+
     return {
       source: 'SUPABASE_CLOUD',
       users: safeUsers,
@@ -419,19 +518,23 @@ async function dbGetFullDatabase(authUser) {
       }),
       items,
       logs: visibleLogs,
+      reconciliation_cases: reconciliationCases,
+      my_recount_tasks: myRecountTasks,
+      count_entries: sanitizedEntries,
       audit_trails: authUser && authUser.role === 'COUNTER' ? [] : (auditRes.data || [])
     };
   }
 
   // 2. Offline Fallback to Local SQLite
-  if (!sqliteDb) return { users: [], sessions: [], items: [], logs: [], audit_trails: [] };
+  if (!sqliteDb) return { users: [], sessions: [], items: [], logs: [], reconciliation_cases: [], my_recount_tasks: [], count_entries: [], audit_trails: [] };
 
   const usersRaw = sqliteDb.prepare("SELECT id, username, full_name, role, is_active, created_at FROM users").all();
   const isLockedStatus = (st) => st === 'CLOSED' || st === 'LOCKED';
-  const sessionsAll = sqliteDb.prepare("SELECT * FROM count_sessions ORDER BY created_at DESC").all();
+  const sessionsAll = sqliteDb.prepare("SELECT * FROM count_sessions ORDER BY created_at DESC").all().map(normalizeSessionRow);
   const sessionsRaw = (authUser && authUser.role === 'COUNTER')
     ? sessionsAll.filter(s => !isLockedStatus(s.status))
     : sessionsAll;
+  const sessionById = new Map(sessionsAll.map(s => [s.id, s]));
   const allowedSqliteSessionIds = new Set(sessionsRaw.map(s => s.id));
   const itemsRaw = sqliteDb.prepare("SELECT * FROM stock_items ORDER BY sku ASC").all();
   const logsAll = sqliteDb.prepare("SELECT * FROM count_logs ORDER BY timestamp DESC LIMIT 10000").all();
@@ -441,16 +544,31 @@ async function dbGetFullDatabase(authUser) {
   const auditRaw = sqliteDb.prepare("SELECT * FROM audit_trails ORDER BY timestamp DESC LIMIT 5000").all();
   const sqliteRemarkMap = extractRemarksMapFromAuditRows(auditRaw);
 
+  const latestSqliteLogByItem = new Map();
+  for (const l of logsAll) {
+    const k = l.item_id || (l.session_id && l.sku ? `${l.session_id}::${l.sku}` : null);
+    if (!k || latestSqliteLogByItem.has(k)) continue;
+    latestSqliteLogByItem.set(k, l);
+  }
+
   let items = itemsRaw
     .filter(item => !(authUser && authUser.role === 'COUNTER') || allowedSqliteSessionIds.has(item.session_id))
     .map(item => {
       const rm = sqliteRemarkMap.get(String(item.id));
       const resolvedRem = rm ? rm.remarks : (item.remarks || '');
+      const logMatch = latestSqliteLogByItem.get(item.id) || latestSqliteLogByItem.get(`${item.session_id}::${item.sku}`);
+      const qty = Number(item.total_counted_qty || 0);
+      const isCounted = Boolean(item.is_verified || item.last_counted_at || item.last_counted_by || qty > 0 || item.is_unlisted || logMatch);
       return {
         ...item,
         system_qty: Number(item.system_qty),
-        total_counted_qty: Number(item.total_counted_qty),
+        total_counted_qty: qty,
         variance_qty: Number(item.variance_qty),
+        first_counted_qty: (item.first_counted_qty !== null && item.first_counted_qty !== undefined && item.first_counted_qty !== '') ? Number(item.first_counted_qty) : null,
+        first_count_frozen: Boolean(item.first_count_frozen),
+        is_verified: isCounted,
+        last_counted_by: item.last_counted_by || (logMatch && (logMatch.counted_by || logMatch.operator_name)) || '',
+        last_counted_at: item.last_counted_at || (logMatch && (logMatch.timestamp || logMatch.recorded_at)) || (isCounted ? item.updated_at : '') || '',
         is_unlisted: Boolean(item.is_unlisted),
         remarks: resolvedRem,
         notes: resolvedRem,
@@ -483,12 +601,51 @@ async function dbGetFullDatabase(authUser) {
     }
   }
 
+  let sqliteCases = [];
+  let sqliteEntries = [];
+  try {
+    sqliteCases = sqliteDb.prepare('SELECT * FROM reconciliation_cases ORDER BY updated_at DESC, id ASC').all().map(normalizeCaseRow);
+    sqliteEntries = sqliteDb.prepare('SELECT * FROM count_entries ORDER BY counted_at DESC, id ASC').all().map(normalizeEntryRow);
+  } catch (_) {}
+
+  const role = authUser ? String(authUser.role || '').toUpperCase() : '';
+  const myRecountTasks = authUser
+    ? sqliteCases
+        .filter(c => c.assigned_to_user_id && String(c.assigned_to_user_id) === String(authUser.id) && c.status !== 'CLOSED')
+        .map(c => {
+          const ses = sessionById.get(c.session_id) || null;
+          return {
+            ...sanitizeReconciliationCaseForRole(c, authUser, ses),
+            session_code: ses ? ses.session_code : c.session_id,
+            session_title: ses ? ses.title : ''
+          };
+        })
+    : [];
+
+  const reconciliationCases = (role === 'COUNTER')
+    ? []
+    : sqliteCases.map(c => {
+        const ses = sessionById.get(c.session_id) || null;
+        return {
+          ...sanitizeReconciliationCaseForRole(c, authUser, ses),
+          session_code: ses ? ses.session_code : c.session_id,
+          session_title: ses ? ses.title : ''
+        };
+      });
+
+  const sanitizedEntries = sqliteEntries
+    .map(e => sanitizeCountEntryForRole(e, authUser, sessionById.get(e.session_id) || null))
+    .filter(Boolean);
+
   return {
     source: 'SQLITE_LOCAL',
     users: usersRaw.map(u => sanitizeUser({ ...u, is_active: Boolean(u.is_active) })),
-    sessions: sessionsRaw,
+    sessions: sessionsRaw.map(s => ({ ...s, count_type: fromDbCountType(s.count_type) })),
     items,
     logs: logsRaw,
+    reconciliation_cases: reconciliationCases,
+    my_recount_tasks: myRecountTasks,
+    count_entries: sanitizedEntries,
     audit_trails: authUser && authUser.role === 'COUNTER' ? [] : auditRaw
   };
 }
@@ -566,6 +723,8 @@ async function dbInsertCountRecord(authUser, sku, countedQty, batchNo, location,
     const newCounted = mode === 'REPLACE' ? countedQty : (Number(item.total_counted_qty) + countedQty);
     const newVariance = newCounted - Number(item.system_qty);
 
+    const actorDisplay = authUser.full_name || authUser.username;
+
     // Update in Supabase Cloud
     await supabaseRequest(`stock_items?id=eq.${encodeURIComponent(item.id)}`, 'PATCH', {
       total_counted_qty: newCounted,
@@ -574,18 +733,26 @@ async function dbInsertCountRecord(authUser, sku, countedQty, batchNo, location,
       zone_location: location || item.zone_location,
       updated_at: now
     });
+    await supabaseRequest(`stock_items?id=eq.${encodeURIComponent(item.id)}`, 'PATCH', {
+      is_verified: true,
+      last_counted_by: actorDisplay,
+      last_counted_at: now
+    }).catch(() => {});
 
     // Update in local SQLite
     if (sqliteDb) {
       const sqlRemVal = (remarksText !== undefined && (String(remarksText).length > 0 || updateRemarks)) ? String(remarksText) : null;
       sqliteDb.prepare(`
         UPDATE stock_items 
-        SET total_counted_qty = ?, variance_qty = ?, batch_no = COALESCE(NULLIF(?, ''), batch_no), zone_location = COALESCE(NULLIF(?, ''), zone_location), remarks = COALESCE(?, remarks), updated_at = ?
+        SET total_counted_qty = ?, variance_qty = ?, is_verified = 1, last_counted_by = ?, last_counted_at = ?, batch_no = COALESCE(NULLIF(?, ''), batch_no), zone_location = COALESCE(NULLIF(?, ''), zone_location), remarks = COALESCE(?, remarks), updated_at = ?
         WHERE id = ?
-      `).run(newCounted, newVariance, batchNo || '', location || '', sqlRemVal, now, item.id);
+      `).run(newCounted, newVariance, actorDisplay, now, batchNo || '', location || '', sqlRemVal, now, item.id);
     }
     item.total_counted_qty = newCounted;
     item.variance_qty = newVariance;
+    item.is_verified = true;
+    item.last_counted_by = actorDisplay;
+    item.last_counted_at = now;
   }
 
   // Insert transaction log strictly bound to authUser
@@ -809,13 +976,13 @@ const server = http.createServer(async (req, res) => {
     // ------------------------------------------------------------------------
     // API: Version & Health Verification
     // ------------------------------------------------------------------------
-    const SYSTEM_APP_VERSION = '5.9.0';
-    const SYSTEM_BUILD_DATE = '2026-12-06';
+    const SYSTEM_APP_VERSION = '5.10.0';
+    const SYSTEM_BUILD_DATE = '2026-12-17';
     if (reqUrl === '/api/version') {
       return sendJson(200, {
         version: SYSTEM_APP_VERSION,
         build: SYSTEM_BUILD_DATE,
-        notes: 'Interactive Dashboard Drill-Down Modals, Live Update Prompt, Attractive 404/Offline Screen & Styled Visual Excel Reports'
+        notes: 'Reconciliation & Blind Recount Workflow, Append-Only Count Entries, Case Governance, Power BI Reconciliation Export & Audit Compliance'
       }, { 'Cache-Control': 'no-cache, no-store, must-revalidate' });
     }
 
@@ -829,7 +996,7 @@ const server = http.createServer(async (req, res) => {
         cloud: {
           provider: 'Supabase Cloud PostgreSQL',
           url: SUPABASE_URL,
-          tables: ['stock_users', 'count_sessions', 'stock_items', 'count_logs', 'audit_trails'],
+          tables: ['stock_users', 'count_sessions', 'stock_items', 'count_logs', 'reconciliation_cases', 'count_entries', 'audit_trails'],
           status: SUPABASE_HOST ? 'CONNECTED' : 'DISCONNECTED'
         },
         local_db: {
@@ -1126,8 +1293,9 @@ const server = http.createServer(async (req, res) => {
                 INSERT OR REPLACE INTO stock_items (id, session_id, sku, item_name, barcode, batch_no, expiry_date, zone_location, system_qty, total_counted_qty, variance_qty, uom, is_unlisted, created_at, updated_at)
                 VALUES (@id, @session_id, @sku, @item_name, @barcode, @batch_no, @expiry_date, @zone_location, @system_qty, @total_counted_qty, @variance_qty, @uom, @is_unlisted, @created_at, @updated_at)
               `);
-              const tx = sqliteDb.transaction((itemList) => {
-                for (const it of itemList) {
+              sqliteDb.exec('BEGIN');
+              try {
+                for (const it of items) {
                   insertItem.run({
                     id: it.id || `item-${session.id}-${Math.random().toString(36).slice(2, 8)}`,
                     session_id: session.id,
@@ -1146,8 +1314,11 @@ const server = http.createServer(async (req, res) => {
                     updated_at: it.updated_at || now
                   });
                 }
-              });
-              tx(items);
+                sqliteDb.exec('COMMIT');
+              } catch (txErr) {
+                try { sqliteDb.exec('ROLLBACK'); } catch (_) {}
+                throw txErr;
+              }
             }
           } catch (e) {
             console.warn('[SQLite Insert Error]', e.message);
@@ -1195,8 +1366,11 @@ const server = http.createServer(async (req, res) => {
 
         const updateFields = {};
         if (body.status !== undefined) {
-          const statusCheck = validateEnum(body.status, ['PLANNED', 'ACTIVE', 'PAUSED', 'CLOSED', 'COMPLETED', 'ARCHIVED'], 'Status');
+          const statusCheck = validateEnum(body.status, ['PLANNED', 'ACTIVE', 'PAUSED', 'CLOSED', 'LOCKED', 'COMPLETED', 'ARCHIVED'], 'Status');
           if (!statusCheck.valid) return sendJson(400, { error: statusCheck.error });
+          if (statusCheck.value === 'ACTIVE' && targetSession && isSessionFirstCountFrozen(targetSession)) {
+            return sendJson(409, { error: 'First count is frozen for reconciliation. Counting session cannot be unlocked.' });
+          }
           updateFields.status = statusCheck.value;
         }
         if (body.count_type !== undefined) updateFields.count_type = toDbCountType(body.count_type);
@@ -1205,19 +1379,49 @@ const server = http.createServer(async (req, res) => {
           if (!titleCheck.valid) return sendJson(400, { error: titleCheck.error });
           updateFields.title = titleCheck.value;
         }
-        if (body.status === 'CLOSED') updateFields.closed_at = new Date().toISOString();
+        if (body.executive_report_approved !== undefined) {
+          if (authUser.role !== 'ADMIN' && authUser.role !== 'MANAGER') {
+            return sendJson(403, { error: 'Forbidden: Only Admin or Manager can approve Executive report export.' });
+          }
+          updateFields.executive_report_approved = Boolean(body.executive_report_approved);
+        }
+        if (body.reconciliation_tolerance !== undefined) {
+          if (authUser.role !== 'ADMIN' && authUser.role !== 'MANAGER') {
+            return sendJson(403, { error: 'Forbidden: Only Admin or Manager can change reconciliation tolerance.' });
+          }
+          const tolCheck = validatePositiveNumber(body.reconciliation_tolerance, 1000000, true);
+          if (!tolCheck.valid) return sendJson(400, { error: tolCheck.error });
+          updateFields.reconciliation_tolerance = tolCheck.value;
+        }
+        if (body.status === 'CLOSED' || body.status === 'LOCKED') updateFields.closed_at = new Date().toISOString();
         if (body.status === 'ACTIVE') updateFields.closed_at = null;
 
         if (SUPABASE_HOST && SUPABASE_SECRET_KEY && Object.keys(updateFields).length > 0) {
-          await supabaseRequest(`count_sessions?id=eq.${encodeURIComponent(sessionId)}`, 'PATCH', updateFields);
+          const coreFields = {};
+          const reconFields = {};
+          for (const [k, v] of Object.entries(updateFields)) {
+            if (k === 'executive_report_approved' || k === 'reconciliation_tolerance') reconFields[k] = v;
+            else coreFields[k] = v;
+          }
+          if (Object.keys(coreFields).length > 0) {
+            await supabaseRequest(`count_sessions?id=eq.${encodeURIComponent(sessionId)}`, 'PATCH', coreFields);
+          }
+          if (Object.keys(reconFields).length > 0) {
+            await supabaseRequest(`count_sessions?id=eq.${encodeURIComponent(sessionId)}`, 'PATCH', reconFields).catch(() => {});
+          }
         }
 
         if (sqliteDb && Object.keys(updateFields).length > 0) {
-          const sets = Object.keys(updateFields).map(k => `${k} = @${k}`).join(', ');
-          sqliteDb.prepare(`UPDATE count_sessions SET ${sets} WHERE id = @id`).run({ ...updateFields, id: sessionId });
+          const sqliteFields = { ...updateFields };
+          if (sqliteFields.executive_report_approved !== undefined) {
+            sqliteFields.executive_report_approved = sqliteFields.executive_report_approved ? 1 : 0;
+          }
+          const sets = Object.keys(sqliteFields).map(k => `${k} = @${k}`).join(', ');
+          sqliteDb.prepare(`UPDATE count_sessions SET ${sets} WHERE id = @id`).run({ ...sqliteFields, id: sessionId });
         }
 
-        dbLogAuditEvent(authUser, 'SESSION_UPDATED', `Updated session ${sessionId}`, sessionId, 'SESSION');
+        const auditAction = body.executive_report_approved !== undefined ? 'EXECUTIVE_EXPORT_APPROVAL' : 'SESSION_UPDATED';
+        dbLogAuditEvent(authUser, auditAction, `Updated session ${sessionId}`, sessionId, 'SESSION');
         return sendJson(200, { success: true, sessionId, updated: updateFields });
       } catch (err) {
         logSecurityEvent('API_ERROR', err.message, req);
@@ -1250,6 +1454,8 @@ const server = http.createServer(async (req, res) => {
         }
 
         if (SUPABASE_HOST && SUPABASE_SECRET_KEY) {
+          await supabaseRequest(`count_entries?session_id=eq.${encodeURIComponent(sessionId)}`, 'DELETE').catch(() => {});
+          await supabaseRequest(`reconciliation_cases?session_id=eq.${encodeURIComponent(sessionId)}`, 'DELETE').catch(() => {});
           await supabaseRequest(`count_logs?session_id=eq.${encodeURIComponent(sessionId)}`, 'DELETE');
           await supabaseRequest(`stock_items?session_id=eq.${encodeURIComponent(sessionId)}`, 'DELETE');
           const delSesRes = await supabaseRequest(`count_sessions?id=eq.${encodeURIComponent(sessionId)}`, 'DELETE');
@@ -1258,6 +1464,10 @@ const server = http.createServer(async (req, res) => {
           }
         }
         if (sqliteDb) {
+          try {
+            sqliteDb.prepare("DELETE FROM count_entries WHERE session_id = ?").run(sessionId);
+            sqliteDb.prepare("DELETE FROM reconciliation_cases WHERE session_id = ?").run(sessionId);
+          } catch (_) {}
           try {
             sqliteDb.prepare("DELETE FROM count_logs WHERE session_id = ?").run(sessionId);
             sqliteDb.prepare("DELETE FROM stock_items WHERE session_id = ?").run(sessionId);
@@ -1903,6 +2113,23 @@ const server = http.createServer(async (req, res) => {
       const trails = sqliteDb ? sqliteDb.prepare(`SELECT * FROM audit_trails ORDER BY timestamp DESC LIMIT ${queryLimit}`).all() : [];
       return sendJson(200, { audit_trails: trails });
     }
+
+    // ------------------------------------------------------------------------
+    // API: Reconciliation & Blind Recount Engine
+    // ------------------------------------------------------------------------
+    const handledRecon = await handleReconciliationRequest({
+      req,
+      res,
+      sendJson,
+      parseBody: parseJsonBody,
+      authUser: getAuthenticatedUser(req),
+      clientIp,
+      reqUrl,
+      reqMethod,
+      parsedUrl,
+      store: reconStore
+    });
+    if (handledRecon) return;
 
     return sendJson(404, { error: 'API endpoint not found' });
   }

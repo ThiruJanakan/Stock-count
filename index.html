@@ -688,8 +688,15 @@
     }
 
     @keyframes updateCardSlideIn {
-      from { opacity: 0; transform: translateY(-12px) scale(0.97); }
-      to { opacity: 1; transform: translateY(0) scale(1); }
+      from {
+        opacity: 0;
+        transform: translateY(-12px) scale(0.97);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
     }
 
     @media (max-width: 768px) {
@@ -698,11 +705,13 @@
         transform: none;
         font-size: 0.64rem;
       }
+
       .system-update-toast {
         top: 10px;
         right: 10px;
         width: calc(100vw - 20px);
       }
+
       .network-alert-toast {
         bottom: calc(74px + env(safe-area-inset-bottom));
         right: 10px;
@@ -1069,15 +1078,18 @@
       background: rgba(16, 185, 129, 0.11) !important;
       box-shadow: inset 4px 0 0 #10b981;
     }
+
     tr.session-row-complete:hover {
       background: rgba(16, 185, 129, 0.16) !important;
     }
+
     .badge-complete-100 {
       background: rgba(16, 185, 129, 0.18);
       color: #059669;
       border: 1px solid rgba(16, 185, 129, 0.45);
       font-weight: 800;
     }
+
     [data-theme="dark"] .badge-complete-100 {
       color: #34d399;
       background: rgba(16, 185, 129, 0.22);
@@ -2165,6 +2177,124 @@
 
     body.role-is-manager .admin-strict {
       display: none !important;
+    }
+
+    .counter-only-flex {
+      display: none !important;
+    }
+
+    body.role-is-counter .counter-only-flex {
+      display: flex !important;
+    }
+
+    /* Reconciliation & Blind Recount Worklist Styles */
+    .recon-kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+      gap: 0.65rem;
+      margin-bottom: 1rem;
+    }
+
+    .recon-kpi-card {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 0.65rem 0.75rem;
+      cursor: pointer;
+      transition: border-color 0.15s ease, transform 0.15s ease;
+    }
+
+    .recon-kpi-card:hover {
+      border-color: var(--accent);
+      transform: translateY(-1px);
+    }
+
+    .recon-kpi-card .k-lbl {
+      font-size: 0.68rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--text-dim);
+      letter-spacing: 0.03em;
+    }
+
+    .recon-kpi-card .k-val {
+      font-size: 1.35rem;
+      font-weight: 800;
+      font-family: var(--font-mono);
+      margin-top: 2px;
+      color: var(--text);
+    }
+
+    .badge-recon-open {
+      background: rgba(245, 158, 11, 0.15);
+      color: #d97706;
+      border: 1px solid rgba(245, 158, 11, 0.35);
+    }
+
+    .badge-recon-assigned {
+      background: rgba(14, 165, 233, 0.14);
+      color: #0284c7;
+      border: 1px solid rgba(14, 165, 233, 0.35);
+    }
+
+    .badge-recon-recounted {
+      background: rgba(139, 92, 246, 0.14);
+      color: #7c3aed;
+      border: 1px solid rgba(139, 92, 246, 0.35);
+    }
+
+    .badge-recon-pending {
+      background: rgba(168, 85, 247, 0.15);
+      color: #9333ea;
+      border: 1px solid rgba(168, 85, 247, 0.35);
+    }
+
+    .badge-fixed-yes {
+      background: rgba(16, 185, 129, 0.15);
+      color: #059669;
+      border: 1px solid rgba(16, 185, 129, 0.35);
+    }
+
+    .badge-fixed-no {
+      background: rgba(239, 68, 68, 0.14);
+      color: #dc2626;
+      border: 1px solid rgba(239, 68, 68, 0.35);
+    }
+
+    .recount-task-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 0.95rem 1.05rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      flex-wrap: wrap;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .recount-task-card:hover {
+      border-color: var(--accent);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .recon-entry-row {
+      padding: 0.6rem 0.75rem;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--bg-subtle);
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+
+    .recon-entry-row.is-voided {
+      opacity: 0.62;
+      background: rgba(239, 68, 68, 0.05);
+      border-color: rgba(239, 68, 68, 0.25);
     }
 
     /* ==========================================================================
@@ -3331,6 +3461,13 @@
         <span class="tab-badge" id="mobileScanCountBadge" style="margin-left: auto;">0</span>
       </button>
 
+      <button class="mobile-drawer-link" data-view="recount-tasks" onclick="mobileNavigateTo('recount-tasks')">
+        <div class="mobile-link-icon-wrap"><i data-lucide="clipboard-check"></i></div>
+        <span class="mobile-link-text">My Recount Tasks</span>
+        <span class="tab-badge" id="mobileRecountTasksBadge"
+          style="margin-left: auto; background: rgba(139, 92, 246, 0.18); color: #8b5cf6;">0</span>
+      </button>
+
       <button class="mobile-drawer-link admin-only" data-view="reconciliation"
         onclick="mobileNavigateTo('reconciliation')">
         <div class="mobile-link-icon-wrap"><i data-lucide="scale"></i></div>
@@ -3411,6 +3548,12 @@
         <span>Counter Scanning</span>
         <span class="tab-badge" id="myScanCountBadge">0</span>
       </button>
+      <button class="nav-tab-btn" data-view="recount-tasks" onclick="switchView('recount-tasks')">
+        <i data-lucide="clipboard-check" style="width: 16px; height: 16px;"></i>
+        <span>My Recount Tasks</span>
+        <span class="tab-badge" id="myRecountTasksBadge"
+          style="background: rgba(139, 92, 246, 0.18); color: #8b5cf6;">0</span>
+      </button>
       <button class="nav-tab-btn admin-only" data-view="reconciliation" onclick="switchView('reconciliation')">
         <i data-lucide="scale" style="width: 16px; height: 16px;"></i>
         <span>Reconciliation & Variances</span>
@@ -3485,7 +3628,13 @@
               <button type="button" class="password-toggle-btn" id="toggleLoginPasswordBtn"
                 onclick="togglePasswordVisibility('loginPassword', 'toggleLoginPasswordIcon')"
                 title="Show or hide password" aria-label="Show or hide password">
-                <svg id="toggleLoginPasswordIcon" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>
+                <svg id="toggleLoginPasswordIcon" xmlns="http://www.w3.org/2000/svg" width="18" height="18"
+                  viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                  stroke-linejoin="round">
+                  <path
+                    d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
               </button>
             </div>
           </div>
@@ -3548,13 +3697,18 @@
       </div>
 
       <div class="session-banner-actions" style="flex: 1 1 420px; justify-content: flex-end; gap: 0.5rem;">
-        <div class="session-date-filter-group" style="display: flex; align-items: center; gap: 0.4rem; flex-wrap: nowrap;">
-          <select class="form-select session-year-filter" id="bannerSessionYearFilter" onchange="onSessionDateFilterChange('year', this.value)"
-            style="width: 108px; height: 38px; font-weight: 700; font-size: 0.8rem;" title="Filter Sessions by Created Year">
+        <div class="session-date-filter-group"
+          style="display: flex; align-items: center; gap: 0.4rem; flex-wrap: nowrap;">
+          <select class="form-select session-year-filter" id="bannerSessionYearFilter"
+            onchange="onSessionDateFilterChange('year', this.value)"
+            style="width: 108px; height: 38px; font-weight: 700; font-size: 0.8rem;"
+            title="Filter Sessions by Created Year">
             <option value="ALL">All Years</option>
           </select>
-          <select class="form-select session-month-filter" id="bannerSessionMonthFilter" onchange="onSessionDateFilterChange('month', this.value)"
-            style="width: 126px; height: 38px; font-weight: 700; font-size: 0.8rem;" title="Filter Sessions by Created Month">
+          <select class="form-select session-month-filter" id="bannerSessionMonthFilter"
+            onchange="onSessionDateFilterChange('month', this.value)"
+            style="width: 126px; height: 38px; font-weight: 700; font-size: 0.8rem;"
+            title="Filter Sessions by Created Month">
             <option value="ALL">All Months</option>
           </select>
         </div>
@@ -3574,8 +3728,7 @@
 
           <!-- Admin & Executive Visibility Control -->
           <button class="btn btn-secondary btn-sm admin-only" id="bannerToggleBlindBtn"
-            onclick="toggleActiveSessionBlindMode()"
-            title="Configure session visibility rules">
+            onclick="toggleActiveSessionBlindMode()" title="Configure session visibility rules">
             <i data-lucide="eye-off" style="width: 14px; height: 14px; color: #f59e0b;" id="bannerBlindIcon"></i>
             <span id="bannerBlindBtnText">Blind Mode</span>
           </button>
@@ -3597,6 +3750,15 @@
             title="Download Power BI Excel or Copy Data for Power BI (Locked Sessions Only)">
             <i data-lucide="bar-chart-3" style="width: 14px; height: 14px; color: #0284c7;"></i>
             <span>Power BI</span>
+          </button>
+
+          <!-- Start Reconciliation / Worklist button -->
+          <button class="btn btn-secondary btn-sm admin-exclusive" id="bannerStartReconBtn"
+            onclick="handleBannerReconciliationAction()"
+            title="Freeze first count and generate variance cases for reconciliation"
+            style="border-color: rgba(139, 92, 246, 0.45); background: rgba(139, 92, 246, 0.08);">
+            <i data-lucide="git-compare" style="width: 14px; height: 14px; color: #8b5cf6;"></i>
+            <span id="bannerStartReconText">Start Reconciliation</span>
           </button>
 
           <!-- Lock/Unlock Session button -->
@@ -3640,11 +3802,13 @@
           <label style="font-size: 0.82rem; font-weight: 700; color: var(--text-dim); white-space: nowrap;">Switch
             Session:</label>
           <div class="session-date-filter-group" style="display: flex; align-items: center; gap: 0.4rem;">
-            <select class="form-select session-year-filter" id="dashSessionYearFilter" onchange="onSessionDateFilterChange('year', this.value)"
+            <select class="form-select session-year-filter" id="dashSessionYearFilter"
+              onchange="onSessionDateFilterChange('year', this.value)"
               style="width: 112px; height: 38px; font-weight: 600; font-size: 0.82rem;" title="Filter by Created Year">
               <option value="ALL">All Years</option>
             </select>
-            <select class="form-select session-month-filter" id="dashSessionMonthFilter" onchange="onSessionDateFilterChange('month', this.value)"
+            <select class="form-select session-month-filter" id="dashSessionMonthFilter"
+              onchange="onSessionDateFilterChange('month', this.value)"
               style="width: 132px; height: 38px; font-weight: 600; font-size: 0.82rem;" title="Filter by Created Month">
               <option value="ALL">All Months</option>
             </select>
@@ -3654,8 +3818,8 @@
             title="Switch Count Session">
             <option value="">-- Select Count Session --</option>
           </select>
-          <button class="btn btn-secondary btn-sm admin-only" onclick="switchView('sessions')" title="View All Count Sessions"
-            style="white-space: nowrap;">
+          <button class="btn btn-secondary btn-sm admin-only" onclick="switchView('sessions')"
+            title="View All Count Sessions" style="white-space: nowrap;">
             <i data-lucide="calendar" style="width: 14px; height: 14px;"></i>
             <span>All Sessions</span>
           </button>
@@ -3665,8 +3829,7 @@
       <div class="stats-grid"
         style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
         <!-- Overall Progress -->
-        <div class="stat-card clickable-kpi" role="button" tabindex="0"
-          onclick="openDashboardCardModal('ALL')"
+        <div class="stat-card clickable-kpi" role="button" tabindex="0" onclick="openDashboardCardModal('ALL')"
           onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openDashboardCardModal('ALL');}"
           title="Click to view all items in this session">
           <div class="stat-label">
@@ -3782,8 +3945,8 @@
             </div>
           </div>
 
-          <div class="stat-card clickable-kpi" style="border-left: 3px solid #ea580c; padding: 1rem;" role="button" tabindex="0"
-            onclick="openDashboardCardModal('CRITICAL')"
+          <div class="stat-card clickable-kpi" style="border-left: 3px solid #ea580c; padding: 1rem;" role="button"
+            tabindex="0" onclick="openDashboardCardModal('CRITICAL')"
             onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openDashboardCardModal('CRITICAL');}"
             title="Click to view critical (< 30 days) expiry items">
             <div class="stat-label">
@@ -3960,6 +4123,54 @@
           </div>
         </div>
       </div>
+
+      <!-- Reconciliation & Blind Recount Governance Summary Card (Exec/Manager/Admin) -->
+      <div class="card admin-only" id="dashReconciliationProgressCard" style="margin-top: 1.5rem; display: none;">
+        <div class="card-title" style="flex-wrap: wrap; gap: 0.75rem;">
+          <div>
+            <span style="display: flex; align-items: center; gap: 0.5rem;">
+              <i data-lucide="git-compare" style="width: 18px; height: 18px; color: #8b5cf6;"></i>
+              Reconciliation &amp; Blind Recount Progress
+            </span>
+            <div style="font-size: 0.76rem; color: var(--text-dim); margin-top: 2px;" id="dashReconProgressSubtitle">
+              Not started yet
+            </div>
+          </div>
+          <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+            <span class="badge badge-pending" id="dashReconStatusBadge">NOT STARTED</span>
+            <button class="btn btn-secondary btn-sm" onclick="switchView('reconciliation')">
+              <i data-lucide="folder-kanban" style="width: 14px; height: 14px;"></i>
+              <span>Open Worklist</span>
+            </button>
+          </div>
+        </div>
+        <div class="progress-bar-track" style="height: 8px; margin-bottom: 0.9rem;">
+          <div class="progress-bar-fill" id="dashReconProgressBar"
+            style="width: 0%; background: linear-gradient(90deg, #8b5cf6, #10b981);"></div>
+        </div>
+        <div class="recon-kpi-grid" style="margin-bottom: 0;">
+          <div class="recon-kpi-card" onclick="switchView('reconciliation')">
+            <div class="k-lbl">Total Cases</div>
+            <div class="k-val" id="dashReconTotal">0</div>
+          </div>
+          <div class="recon-kpi-card" onclick="switchView('reconciliation')">
+            <div class="k-lbl">Open / Assigned</div>
+            <div class="k-val" style="color: #d97706;" id="dashReconOpenAssigned">0</div>
+          </div>
+          <div class="recon-kpi-card" onclick="switchView('reconciliation')">
+            <div class="k-lbl">Pending Approval</div>
+            <div class="k-val" style="color: #8b5cf6;" id="dashReconRecounted">0</div>
+          </div>
+          <div class="recon-kpi-card" onclick="switchView('reconciliation')">
+            <div class="k-lbl">Fixed Yes</div>
+            <div class="k-val" style="color: #10b981;" id="dashReconFixedYes">0</div>
+          </div>
+          <div class="recon-kpi-card" onclick="switchView('reconciliation')">
+            <div class="k-lbl">Fixed No</div>
+            <div class="k-val" style="color: #ef4444;" id="dashReconFixedNo">0</div>
+          </div>
+        </div>
+      </div>
     </section>
 
     <!-- ========================================== -->
@@ -3975,6 +4186,23 @@
           <span> This counting session has been closed by the executive/admin. Counting is read-only. No further scans
             or counts can be logged.</span>
         </div>
+      </div>
+
+      <!-- First Count Frozen Notice (Shown when reconciliation has started) -->
+      <div id="sessionFrozenNotice"
+        style="display: none; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.45); border-radius: var(--radius-md); padding: 0.85rem 1.15rem; margin-bottom: 1.25rem; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.75rem; color: #b45309; font-size: 0.85rem; font-weight: 600;">
+        <div style="display: flex; align-items: center; gap: 0.75rem;">
+          <i data-lucide="snowflake" style="width: 20px; height: 20px; color: #d97706; flex-shrink: 0;"></i>
+          <div>
+            <span style="font-weight: 800; color: var(--text);">FIRST COUNT FROZEN FOR RECONCILIATION:</span>
+            <span> Original counted quantities, counter names, and timestamps are locked read-only. Assigned blind
+              recounts must be entered in <strong>My Recount Tasks</strong>.</span>
+          </div>
+        </div>
+        <button class="btn btn-secondary btn-sm" onclick="switchView('recount-tasks')">
+          <i data-lucide="clipboard-check" style="width: 14px; height: 14px; color: #8b5cf6;"></i>
+          <span>Go to My Recount Tasks</span>
+        </button>
       </div>
 
       <!-- Scanned Item Card -->
@@ -4058,10 +4286,14 @@
         </div>
 
         <!-- Direct Count Entry Area -->
-        <div style="display: flex; flex-direction: column; align-items: center; gap: 0.75rem; margin-top: 0.5rem; width: 100%;">
-          <div id="itemExistingRemarkNotice" style="display: none; width: 100%; max-width: 440px; padding: 0.5rem 0.75rem; border-radius: var(--radius-md); background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.35); color: #fbbf24; font-size: 0.78rem; line-height: 1.4; box-sizing: border-box;"></div>
+        <div
+          style="display: flex; flex-direction: column; align-items: center; gap: 0.75rem; margin-top: 0.5rem; width: 100%;">
+          <div id="itemExistingRemarkNotice"
+            style="display: none; width: 100%; max-width: 440px; padding: 0.5rem 0.75rem; border-radius: var(--radius-md); background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.35); color: #fbbf24; font-size: 0.78rem; line-height: 1.4; box-sizing: border-box;">
+          </div>
 
-          <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; justify-content: center; width: 100%;">
+          <div
+            style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; justify-content: center; width: 100%;">
             <label for="manualCountQtyInput" style="font-size: 0.95rem; font-weight: 700; color: var(--text-muted);"
               id="countQtyInputLabel">Count Quantity:</label>
             <input type="number" id="manualCountQtyInput" class="form-input"
@@ -4070,7 +4302,8 @@
           </div>
 
           <div style="width: 100%; max-width: 440px; display: flex; flex-direction: column; gap: 0.3rem;">
-            <label for="manualCountRemarksInput" style="font-size: 0.78rem; font-weight: 700; color: var(--text-muted); display: flex; align-items: center; gap: 0.35rem;">
+            <label for="manualCountRemarksInput"
+              style="font-size: 0.78rem; font-weight: 700; color: var(--text-muted); display: flex; align-items: center; gap: 0.35rem;">
               <i data-lucide="message-square-warning" style="width: 13px; height: 13px; color: #f59e0b;"></i>
               <span>Batch / Item Remarks (Optional)</span>
             </label>
@@ -4080,7 +4313,8 @@
           </div>
 
           <!-- Direct Action Buttons: Add, Set/Replace, or No Stock (0) -->
-          <div style="display: flex; gap: 0.65rem; align-items: center; justify-content: center; flex-wrap: wrap; width: 100%;">
+          <div
+            style="display: flex; gap: 0.65rem; align-items: center; justify-content: center; flex-wrap: wrap; width: 100%;">
             <button type="button" class="btn btn-success btn-lg" id="submitAddCountBtn"
               onclick="submitCountDirect('ADD')" title="Add entered quantity to existing total count">
               <i data-lucide="plus" style="width: 18px; height: 18px;"></i>
@@ -4091,8 +4325,8 @@
               <i data-lucide="edit-3" style="width: 18px; height: 18px;"></i>
               <span id="submitReplaceBtnText">Set as Total Count</span>
             </button>
-            <button type="button" class="btn btn-secondary btn-lg" id="submitZeroCountBtn"
-              onclick="submitZeroCount()" title="Save physical count as 0 (Zero / No Stock) instead of uncounted">
+            <button type="button" class="btn btn-secondary btn-lg" id="submitZeroCountBtn" onclick="submitZeroCount()"
+              title="Save physical count as 0 (Zero / No Stock) instead of uncounted">
               <i data-lucide="circle-slash" style="width: 18px; height: 18px; color: #f59e0b;"></i>
               <span>No Stock (Save 0)</span>
             </button>
@@ -4161,7 +4395,8 @@
             <i data-lucide="search"
               style="position: absolute; left: 0.75rem; width: 16px; height: 16px; color: var(--text-dim); pointer-events: none;"></i>
             <input type="text" id="counterSearchInput" class="form-input" style="padding-left: 2.35rem;"
-              placeholder="Search by SKU, Item Name, Batch, Location, Barcode..." oninput="debouncedFilterCounterFloorTable()" />
+              placeholder="Search by SKU, Item Name, Batch, Location, Barcode..."
+              oninput="debouncedFilterCounterFloorTable()" />
           </div>
 
           <!-- Location / Zone Filter (Populated dynamically) -->
@@ -4197,69 +4432,268 @@
 
         <!-- Table -->
         <div class="table-container" style="max-height: 480px; overflow-y: auto;">
-            <table id="counterFloorTable">
-              <thead>
-                <tr>
-                  <th style="width: 38px; text-align: center;">
-                    <input type="checkbox" id="masterSelectAllBox" onchange="toggleMasterSelectAll(this.checked)" />
-                  </th>
-                  <th>SKU / Item Code</th>
-                  <th>Item Description / Name</th>
-                  <th>Batch Code</th>
-                  <th>Location / Zone</th>
-                  <th>Book Stock</th>
-                  <th>Physical Counted</th>
-                  <th>UOM</th>
-                  <th>Status</th>
-                  <th style="text-align: right;">Action</th>
-                </tr>
-              </thead>
-              <tbody id="counterFloorTableBody">
-                <tr>
-                  <td colspan="10" style="text-align: center; color: var(--text-dim); padding: 2rem;">
-                    Loading session inventory...
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+          <table id="counterFloorTable">
+            <thead>
+              <tr>
+                <th style="width: 38px; text-align: center;">
+                  <input type="checkbox" id="masterSelectAllBox" onchange="toggleMasterSelectAll(this.checked)" />
+                </th>
+                <th>SKU / Item Code</th>
+                <th>Item Description / Name</th>
+                <th>Batch Code</th>
+                <th>Location / Zone</th>
+                <th>Book Stock</th>
+                <th>Physical Counted</th>
+                <th>UOM</th>
+                <th>Status</th>
+                <th style="text-align: right;">Action</th>
+              </tr>
+            </thead>
+            <tbody id="counterFloorTableBody">
+              <tr>
+                <td colspan="10" style="text-align: center; color: var(--text-dim); padding: 2rem;">
+                  Loading session inventory...
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </div>
+      </div>
 
-        <!-- Recent Scans by Operator -->
-        <div class="card">
-          <div class="card-title">
-            <span>My Scans in this Session</span>
-            <span class="desc" id="myRecentScansCount">0 entries</span>
-          </div>
-          <div class="table-container">
-            <table id="myScansTable">
-              <thead>
-                <tr>
-                  <th>Time</th>
-                  <th>SKU</th>
-                  <th>Item Name</th>
-                  <th>Count Added</th>
-                  <th>Round</th>
-                </tr>
-              </thead>
-              <tbody id="myScansTableBody">
-                <tr>
-                  <td colspan="5" style="text-align: center; color: var(--text-dim); padding: 1.5rem;">
-                    No scans recorded yet. Start scanning above!
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+      <!-- Recent Scans by Operator -->
+      <div class="card">
+        <div class="card-title">
+          <span>My Scans in this Session</span>
+          <span class="desc" id="myRecentScansCount">0 entries</span>
         </div>
+        <div class="table-container">
+          <table id="myScansTable">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>SKU</th>
+                <th>Item Name</th>
+                <th>Count Added</th>
+                <th>Round</th>
+              </tr>
+            </thead>
+            <tbody id="myScansTableBody">
+              <tr>
+                <td colspan="5" style="text-align: center; color: var(--text-dim); padding: 1.5rem;">
+                  No scans recorded yet. Start scanning above!
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
 
 
     </section>
 
     <!-- ========================================== -->
-    <!-- VIEW 3: RECONCILIATION & EDITING -->
+    <!-- VIEW 3: RECONCILIATION WORKLIST & MASTER AUDIT -->
     <!-- ========================================== -->
     <section class="view-section" id="view-reconciliation">
+      <!-- Card 1: Reconciliation Cases Worklist & Governance -->
+      <div class="card" id="reconWorklistCard" style="margin-bottom: 1.5rem;">
+        <div class="card-title" style="flex-wrap: wrap; gap: 0.75rem; align-items: flex-start;">
+          <div>
+            <div style="display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap;">
+              <i data-lucide="folder-kanban" style="width: 18px; height: 18px; color: #8b5cf6;"></i>
+              <span>Reconciliation Variance Case Worklist</span>
+              <span class="badge" id="reconWorklistStatusPill" style="font-size: 0.72rem;">NOT STARTED</span>
+              <span class="badge" id="reconProgressPill"
+                style="background: rgba(14, 165, 233, 0.12); color: var(--accent); font-family: var(--font-mono); font-size: 0.72rem;">0
+                / 0 Closed</span>
+            </div>
+            <div style="font-size: 0.76rem; color: var(--text-dim); font-weight: 400; margin-top: 3px;"
+              id="reconWorklistSubtitle">
+              Freeze first counts, auto-generate discrepancy cases, assign blind recounts, compare figures, and record
+              final decisions.
+            </div>
+          </div>
+          <div style="display: flex; gap: 0.45rem; flex-wrap: wrap; align-items: center;">
+            <button class="btn btn-primary btn-sm admin-exclusive" id="btnStartReconciliation"
+              onclick="startSessionReconciliation()">
+              <i data-lucide="play" style="width: 14px; height: 14px;"></i>
+              <span>Start Reconciliation</span>
+            </button>
+            <button class="btn btn-secondary btn-sm admin-exclusive" id="btnRegenReconciliation"
+              onclick="regenerateSessionReconciliation()" style="display: none;">
+              <i data-lucide="refresh-cw" style="width: 14px; height: 14px;"></i>
+              <span>Regenerate Missing Cases</span>
+            </button>
+            <button class="btn btn-success btn-sm admin-exclusive" id="btnCompleteReconciliation"
+              onclick="completeSessionReconciliation()" style="display: none;">
+              <i data-lucide="check-circle-2" style="width: 14px; height: 14px;"></i>
+              <span>Complete Reconciliation</span>
+            </button>
+            <button class="btn btn-secondary btn-sm admin-strict" id="btnForceCompleteReconciliation"
+              onclick="openForceCompleteModal()"
+              style="display: none; border-color: rgba(239, 68, 68, 0.45); color: #dc2626;">
+              <i data-lucide="shield-alert" style="width: 14px; height: 14px;"></i>
+              <span>Force Complete</span>
+            </button>
+            <button class="btn btn-secondary btn-sm" id="btnReconPbiXlsx"
+              onclick="downloadReconciliationPowerBi('xlsx')"
+              style="border-color: rgba(14, 165, 233, 0.45); background: rgba(14, 165, 233, 0.08);"
+              title="Download Power BI Reconciliation Excel (.xlsx) ready for SharePoint upload">
+              <i data-lucide="bar-chart-3" style="width: 14px; height: 14px; color: #0284c7;"></i>
+              <span>Power BI Recon (.xlsx)</span>
+            </button>
+            <button class="btn btn-secondary btn-sm" id="btnReconPbiCsv" onclick="downloadReconciliationPowerBi('csv')"
+              title="Download Power BI Reconciliation CSV (.csv)">
+              <i data-lucide="file-text" style="width: 14px; height: 14px;"></i>
+              <span>Power BI CSV</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Tolerance & Progress Row -->
+        <div
+          style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 0.85rem; padding: 0.6rem 0.85rem; background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--radius-md);">
+          <div style="flex: 1; min-width: 220px;">
+            <div
+              style="display: flex; justify-content: space-between; font-size: 0.74rem; font-weight: 700; margin-bottom: 4px;">
+              <span>Session Reconciliation Closure Progress</span>
+              <span id="reconClosurePctLabel" style="font-family: var(--font-mono); color: var(--accent);">0%</span>
+            </div>
+            <div class="progress-bar-track" style="height: 7px; margin: 0;">
+              <div class="progress-bar-fill" id="reconClosureProgressBar"
+                style="width: 0%; background: linear-gradient(90deg, #8b5cf6, #10b981);"></div>
+            </div>
+          </div>
+          <div class="admin-exclusive" id="reconToleranceWrap"
+            style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap;">
+            <span style="font-size: 0.74rem; font-weight: 700; color: var(--text-dim);">Variance Tolerance
+              (±Qty):</span>
+            <input type="number" id="reconToleranceInput" class="form-input" min="0" step="any" value="0"
+              style="width: 82px; height: 32px; font-family: var(--font-mono); padding: 0.25rem 0.5rem;" />
+            <button class="btn btn-secondary btn-sm" onclick="saveReconciliationTolerance()"
+              title="Save Variance Tolerance">Save</button>
+          </div>
+        </div>
+
+        <!-- 8 Worklist KPI Cards -->
+        <div class="recon-kpi-grid" id="reconWorklistKpiGrid">
+          <div class="recon-kpi-card" onclick="applyReconKpiFilter('status', 'ALL')">
+            <div class="k-lbl">Total Cases</div>
+            <div class="k-val" id="reconKpiTotal">0</div>
+          </div>
+          <div class="recon-kpi-card" onclick="applyReconKpiFilter('status', 'OPEN')">
+            <div class="k-lbl">Open</div>
+            <div class="k-val" style="color: #d97706;" id="reconKpiOpen">0</div>
+          </div>
+          <div class="recon-kpi-card" onclick="applyReconKpiFilter('status', 'ASSIGNED')">
+            <div class="k-lbl">Assigned</div>
+            <div class="k-val" style="color: #0284c7;" id="reconKpiAssigned">0</div>
+          </div>
+          <div class="recon-kpi-card" onclick="applyReconKpiFilter('status', 'RECOUNTED')">
+            <div class="k-lbl">Recounted</div>
+            <div class="k-val" style="color: #7c3aed;" id="reconKpiRecounted">0</div>
+          </div>
+          <div class="recon-kpi-card" onclick="applyReconKpiFilter('status', 'PENDING_APPROVAL')">
+            <div class="k-lbl">Pending Approval</div>
+            <div class="k-val" style="color: #9333ea;" id="reconKpiPendingApproval">0</div>
+          </div>
+          <div class="recon-kpi-card" onclick="applyReconKpiFilter('status', 'CLOSED')">
+            <div class="k-lbl">Closed</div>
+            <div class="k-val" style="color: var(--text);" id="reconKpiClosed">0</div>
+          </div>
+          <div class="recon-kpi-card" onclick="applyReconKpiFilter('fixed', 'YES')">
+            <div class="k-lbl">Fixed Yes</div>
+            <div class="k-val" style="color: #10b981;" id="reconKpiFixedYes">0</div>
+          </div>
+          <div class="recon-kpi-card" onclick="applyReconKpiFilter('fixed', 'NO')">
+            <div class="k-lbl">Fixed No</div>
+            <div class="k-val" style="color: #ef4444;" id="reconKpiFixedNo">0</div>
+          </div>
+        </div>
+
+        <!-- Worklist Filters & Bulk Assign Controls -->
+        <div
+          style="display: flex; gap: 0.55rem; flex-wrap: wrap; align-items: center; margin-bottom: 0.85rem; padding: 0.7rem 0.85rem; background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--radius-md);">
+          <input type="text" id="reconWorklistSearch" class="form-input"
+            style="flex: 1; min-width: 190px; height: 36px;" placeholder="Search SKU, Item Name, Batch, Location..."
+            oninput="renderReconciliationWorklist()" />
+          <select id="reconWorklistStatusFilter" class="form-select" style="max-width: 165px; height: 36px;"
+            onchange="renderReconciliationWorklist()">
+            <option value="ALL">Status: All</option>
+            <option value="OPEN">Open</option>
+            <option value="ASSIGNED">Assigned</option>
+            <option value="RECOUNTED">Recounted</option>
+            <option value="PENDING_APPROVAL">Pending Approval</option>
+            <option value="CLOSED">Closed</option>
+          </select>
+          <select id="reconWorklistZoneFilter" class="form-select" style="max-width: 155px; height: 36px;"
+            onchange="renderReconciliationWorklist()">
+            <option value="ALL">Zone: All</option>
+          </select>
+          <select id="reconWorklistFixedFilter" class="form-select" style="max-width: 155px; height: 36px;"
+            onchange="renderReconciliationWorklist()">
+            <option value="ALL">Fixed: All</option>
+            <option value="YES">Fixed: Yes</option>
+            <option value="NO">Fixed: No</option>
+            <option value="PENDING">Fixed: Pending</option>
+          </select>
+          <select id="reconWorklistAssignedFilter" class="form-select" style="max-width: 175px; height: 36px;"
+            onchange="renderReconciliationWorklist()">
+            <option value="ALL">Assigned: Anyone</option>
+            <option value="UNASSIGNED">Unassigned Only</option>
+            <option value="ASSIGNED">Assigned Only</option>
+            <option value="ME">Assigned to Me</option>
+          </select>
+          <button class="btn btn-secondary btn-sm" onclick="resetReconWorklistFilters()">Reset</button>
+        </div>
+
+        <div
+          style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem;">
+          <div style="font-size: 0.76rem; color: var(--text-dim);">
+            <span id="reconSelectedCasesCount">0</span> selected for bulk action
+          </div>
+          <div style="display: flex; gap: 0.45rem; flex-wrap: wrap;">
+            <button class="btn btn-secondary btn-sm" onclick="openAssignRecountModal('BULK')">
+              <i data-lucide="user-plus" style="width: 14px; height: 14px;"></i>
+              <span>Bulk Assign Selected</span>
+            </button>
+            <button class="btn btn-secondary btn-sm" onclick="openAssignRecountModal('ZONE')">
+              <i data-lucide="map-pinned" style="width: 14px; height: 14px;"></i>
+              <span>Assign by Zone</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="table-container" style="max-height: 520px; overflow-y: auto;">
+          <table id="reconWorklistTable">
+            <thead>
+              <tr>
+                <th style="width: 34px;"><input type="checkbox" id="reconWorklistSelectAll"
+                    onchange="toggleReconSelectAll(this.checked)" /></th>
+                <th>Session</th>
+                <th>SKU / Item / Batch</th>
+                <th>Zone</th>
+                <th>Type</th>
+                <th>Book Qty</th>
+                <th>1st Count</th>
+                <th>Variance</th>
+                <th>Recount / Final</th>
+                <th>Status</th>
+                <th>Assigned To</th>
+                <th>Variance Fixed</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="reconWorklistTableBody">
+              <tr>
+                <td colspan="13" style="text-align: center; padding: 2rem; color: var(--text-dim);">Select a session and
+                  click Start Reconciliation to generate variance cases.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
       <div class="card">
         <div class="card-title">
           <div>
@@ -4273,7 +4707,8 @@
               <i data-lucide="download" style="width: 14px; height: 14px;"></i>
               <span>Export CSV</span>
             </button>
-            <button class="btn btn-primary btn-sm" id="reconExportExcelBtn" onclick="exportReconciliationReport('excel')">
+            <button class="btn btn-primary btn-sm" id="reconExportExcelBtn"
+              onclick="exportReconciliationReport('excel')">
               <i data-lucide="file-spreadsheet" style="width: 14px; height: 14px;"></i>
               <span>Export Excel</span>
             </button>
@@ -4314,7 +4749,8 @@
               </select>
             </div>
 
-            <div class="recon-search-wrap" style="position: relative; display: flex; align-items: center; max-width: 260px; flex: 1; min-width: 180px;">
+            <div class="recon-search-wrap"
+              style="position: relative; display: flex; align-items: center; max-width: 260px; flex: 1; min-width: 180px;">
               <i data-lucide="search"
                 style="position: absolute; left: 0.7rem; width: 14px; height: 14px; color: var(--text-dim); pointer-events: none;"></i>
               <input type="text" id="reconSearchInput" class="form-input"
@@ -4362,6 +4798,57 @@
               </tr>
             </tbody>
           </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- VIEW 3B: MY BLIND RECOUNT TASKS (COUNTER & ALL ROLES) -->
+    <!-- ========================================== -->
+    <section class="view-section" id="view-recount-tasks">
+      <div class="card">
+        <div class="card-title" style="flex-wrap: wrap; gap: 0.75rem;">
+          <div>
+            <span style="display: flex; align-items: center; gap: 0.5rem;">
+              <i data-lucide="clipboard-check" style="width: 18px; height: 18px; color: #8b5cf6;"></i>
+              My Blind Recount Tasks
+            </span>
+            <div style="font-size: 0.76rem; color: var(--text-dim); font-weight: 400; margin-top: 2px;">
+              Strict Blind Verification: Only SKU, Item Name, Batch, Zone/Location, UOM, and Expiry are visible.
+            </div>
+          </div>
+          <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+            <span class="badge badge-recon-pending" id="myRecountPendingSummaryBadge">0 tasks pending</span>
+            <button class="btn btn-secondary btn-sm" id="btnSyncOfflineRecounts" onclick="syncMyRecountTasksNow()">
+              <i data-lucide="refresh-cw" style="width: 14px; height: 14px;"></i>
+              <span>Refresh / Sync</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="pendingRecountSyncBanner"
+          style="display: none; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.35); border-radius: var(--radius-md); padding: 0.7rem 0.95rem; margin-bottom: 1rem; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap;">
+          <div style="font-size: 0.82rem; font-weight: 600; color: #b45309;">
+            <span id="pendingRecountCountText">0 recount submission(s)</span> queued offline — will automatically sync
+            without duplicates when back online.
+          </div>
+          <button class="btn btn-primary btn-sm"
+            onclick="flushPendingRecountQueue().then(() => renderMyRecountTasks())">Sync Queue Now</button>
+        </div>
+
+        <div style="display: flex; gap: 0.65rem; flex-wrap: wrap; margin-bottom: 1rem;">
+          <input type="text" id="myRecountSearchInput" class="form-input" style="flex: 1; min-width: 200px;"
+            placeholder="Search assigned task by SKU, Barcode, Item Name, Batch, Zone..."
+            oninput="renderMyRecountTasks()" />
+          <select id="myRecountZoneFilter" class="form-select" style="max-width: 190px;"
+            onchange="renderMyRecountTasks()">
+            <option value="ALL">All Zones</option>
+          </select>
+        </div>
+
+        <div id="myRecountTasksContainer" style="display: flex; flex-direction: column; gap: 0.75rem;">
+          <div style="text-align: center; padding: 2.5rem; color: var(--text-dim);">No recount tasks assigned to you
+            right now.</div>
         </div>
       </div>
     </section>
@@ -4580,12 +5067,16 @@
         <div class="card-title" style="flex-wrap: wrap; gap: 0.75rem;">
           <span>Stock Count Sessions</span>
           <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
-            <select class="form-select session-year-filter" id="sessionsTableYearFilter" onchange="onSessionDateFilterChange('year', this.value)"
-              style="width: 112px; height: 36px; font-weight: 600; font-size: 0.8rem;" title="Filter Sessions by Created Year">
+            <select class="form-select session-year-filter" id="sessionsTableYearFilter"
+              onchange="onSessionDateFilterChange('year', this.value)"
+              style="width: 112px; height: 36px; font-weight: 600; font-size: 0.8rem;"
+              title="Filter Sessions by Created Year">
               <option value="ALL">All Years</option>
             </select>
-            <select class="form-select session-month-filter" id="sessionsTableMonthFilter" onchange="onSessionDateFilterChange('month', this.value)"
-              style="width: 132px; height: 36px; font-weight: 600; font-size: 0.8rem;" title="Filter Sessions by Created Month">
+            <select class="form-select session-month-filter" id="sessionsTableMonthFilter"
+              onchange="onSessionDateFilterChange('month', this.value)"
+              style="width: 132px; height: 36px; font-weight: 600; font-size: 0.8rem;"
+              title="Filter Sessions by Created Month">
               <option value="ALL">All Months</option>
             </select>
             <button class="btn btn-secondary btn-sm admin-only" id="sessionsAllLockedPbiBtn"
@@ -4774,6 +5265,14 @@
             <div class="lbl">Scan Logs</div>
           </div>
           <div class="backup-stat-chip">
+            <div class="val" id="backupCasesCount">0</div>
+            <div class="lbl">Recon Cases</div>
+          </div>
+          <div class="backup-stat-chip">
+            <div class="val" id="backupEntriesCount">0</div>
+            <div class="lbl">Count Entries</div>
+          </div>
+          <div class="backup-stat-chip">
             <div class="val" id="backupAuditTrailsCount">0</div>
             <div class="lbl">Audit Trails</div>
           </div>
@@ -4812,11 +5311,11 @@
             <i data-lucide="search"
               style="position: absolute; left: 0.75rem; width: 16px; height: 16px; color: var(--text-dim); pointer-events: none;"></i>
             <input type="text" id="auditSearchInput" class="form-input" style="padding-left: 2.35rem;"
-              placeholder="Search audit trail by user, action, target, detail..." oninput="debouncedFilterAuditLogs()" />
+              placeholder="Search audit trail by user, action, target, detail..."
+              oninput="debouncedFilterAuditLogs()" />
           </div>
           <div class="audit-filter-pills">
-            <button class="audit-cat-pill active" data-cat="ALL"
-              onclick="setAuditCategoryFilter('ALL')">All</button>
+            <button class="audit-cat-pill active" data-cat="ALL" onclick="setAuditCategoryFilter('ALL')">All</button>
             <button class="audit-cat-pill" data-cat="AUTH" onclick="setAuditCategoryFilter('AUTH')">Auth &amp;
               Login</button>
             <button class="audit-cat-pill" data-cat="USER_MGMT" onclick="setAuditCategoryFilter('USER_MGMT')">User
@@ -4825,10 +5324,10 @@
               Counts</button>
             <button class="audit-cat-pill" data-cat="SESSION"
               onclick="setAuditCategoryFilter('SESSION')">Sessions</button>
-            <button class="audit-cat-pill" data-cat="AUDIT"
-              onclick="setAuditCategoryFilter('AUDIT')">Variances</button>
-            <button class="audit-cat-pill" data-cat="SYSTEM"
-              onclick="setAuditCategoryFilter('SYSTEM')">Backups</button>
+            <button class="audit-cat-pill" data-cat="AUDIT" onclick="setAuditCategoryFilter('AUDIT')">Variances</button>
+            <button class="audit-cat-pill" data-cat="RECONCILIATION"
+              onclick="setAuditCategoryFilter('RECONCILIATION')">Reconciliation</button>
+            <button class="audit-cat-pill" data-cat="SYSTEM" onclick="setAuditCategoryFilter('SYSTEM')">Backups</button>
           </div>
         </div>
 
@@ -4891,7 +5390,13 @@
             <button type="button" class="password-toggle-btn" id="toggleNewPasswordBtn"
               onclick="togglePasswordVisibility('newPassword', 'toggleNewPasswordIcon')" title="Show or hide password"
               aria-label="Show or hide password">
-              <svg id="toggleNewPasswordIcon" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>
+              <svg id="toggleNewPasswordIcon" xmlns="http://www.w3.org/2000/svg" width="18" height="18"
+                viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                stroke-linejoin="round">
+                <path
+                  d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
             </button>
           </div>
         </div>
@@ -5185,7 +5690,8 @@
       </form>
     </div>
     <div class="drawer-footer" style="flex-wrap: wrap; gap: 0.5rem;">
-      <button type="button" class="btn btn-danger btn-sm" id="deleteEditUnlistedBtn" style="display: none; margin-right: auto;"
+      <button type="button" class="btn btn-danger btn-sm" id="deleteEditUnlistedBtn"
+        style="display: none; margin-right: auto;"
         onclick="const id = document.getElementById('editItemId')?.value; if (id) deleteUnlistedItem(id);">
         <i data-lucide="trash-2" style="width: 14px; height: 14px;"></i>
         <span>Delete Item</span>
@@ -5369,7 +5875,13 @@
               <button type="button" class="password-toggle-btn" id="toggleAdminDeleteSessionPasswordBtn"
                 onclick="togglePasswordVisibility('adminDeleteSessionPasswordInput', 'toggleAdminDeleteSessionPasswordIcon')"
                 title="Show or hide password" aria-label="Show or hide password">
-                <svg id="toggleAdminDeleteSessionPasswordIcon" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>
+                <svg id="toggleAdminDeleteSessionPasswordIcon" xmlns="http://www.w3.org/2000/svg" width="18" height="18"
+                  viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                  stroke-linejoin="round">
+                  <path
+                    d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
               </button>
             </div>
             <div id="adminDeleteSessionError"
@@ -5524,15 +6036,18 @@
     onclick="if(event.target === this) closePowerBiExportModal()">
     <div class="custom-modal-dialog"
       style="max-width: 600px; width: 95%; max-height: calc(100dvh - 2.5rem); overflow-y: auto; margin: auto;">
-      <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; margin-bottom: 1rem;">
+      <div
+        style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; margin-bottom: 1rem;">
         <div style="display: flex; align-items: center; gap: 0.75rem;">
           <div
             style="width: 40px; height: 40px; border-radius: var(--radius-md); background: rgba(14, 165, 233, 0.14); display: flex; align-items: center; justify-content: center; color: #0284c7; flex-shrink: 0;">
             <i data-lucide="bar-chart-3" style="width: 22px; height: 22px;"></i>
           </div>
           <div>
-            <h3 style="font-size: 1.15rem; font-weight: 800; color: var(--text); margin: 0;">Power BI Report &amp; Copy Export</h3>
-            <p style="font-size: 0.78rem; color: var(--text-dim); margin-top: 2px;" id="powerBiModalSessionLabel">Locked Session</p>
+            <h3 style="font-size: 1.15rem; font-weight: 800; color: var(--text); margin: 0;">Power BI Report &amp; Copy
+              Export</h3>
+            <p style="font-size: 0.78rem; color: var(--text-dim); margin-top: 2px;" id="powerBiModalSessionLabel">Locked
+              Session</p>
           </div>
         </div>
         <button class="btn btn-secondary btn-sm" onclick="closePowerBiExportModal()">
@@ -5544,18 +6059,21 @@
         style="display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; padding: 0.65rem 0.85rem; background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--radius-md); font-size: 0.8rem;">
       </div>
 
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.65rem; margin-bottom: 1rem;">
-        <button class="btn btn-primary" id="pbiModalDownloadBtn" onclick="downloadLockedSessionPowerBiExcel(_activePowerBiSessionId)"
-          style="justify-content: center;">
+      <div
+        style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.65rem; margin-bottom: 1rem;">
+        <button class="btn btn-primary" id="pbiModalDownloadBtn"
+          onclick="downloadLockedSessionPowerBiExcel(_activePowerBiSessionId)" style="justify-content: center;">
           <i data-lucide="file-spreadsheet" style="width: 16px; height: 16px;"></i>
           <span>Download PBI Excel</span>
         </button>
-        <button class="btn btn-secondary" id="pbiModalCopyFullBtn" onclick="copyLockedSessionForPowerBi(_activePowerBiSessionId, 'full')"
+        <button class="btn btn-secondary" id="pbiModalCopyFullBtn"
+          onclick="copyLockedSessionForPowerBi(_activePowerBiSessionId, 'full')"
           style="justify-content: center; border-color: rgba(14, 165, 233, 0.45);">
           <i data-lucide="clipboard-copy" style="width: 16px; height: 16px; color: #0284c7;"></i>
           <span>Copy full details</span>
         </button>
-        <button class="btn btn-secondary" id="pbiModalCopyVarBtn" onclick="copyLockedSessionForPowerBi(_activePowerBiSessionId, 'variance')"
+        <button class="btn btn-secondary" id="pbiModalCopyVarBtn"
+          onclick="copyLockedSessionForPowerBi(_activePowerBiSessionId, 'variance')"
           style="justify-content: center; border-color: rgba(16, 185, 129, 0.45);">
           <i data-lucide="table-2" style="width: 16px; height: 16px; color: #10b981;"></i>
           <span>Copy Varience</span>
@@ -5563,14 +6081,18 @@
       </div>
 
       <p style="font-size: 0.76rem; color: var(--text-dim); margin-bottom: 0.65rem; line-height: 1.45;">
-        <strong>Tip for Power BI:</strong> Click <em>Copy full details</em> or <em>Copy Varience</em>, then in Power BI Desktop go to
-        <strong>Home &rarr; Enter Data</strong> and press <strong>Ctrl+V</strong> (or import both sheets from the downloaded <code>.xlsx</code> file).
+        <strong>Tip for Power BI:</strong> Click <em>Copy full details</em> or <em>Copy Varience</em>, then in Power BI
+        Desktop go to
+        <strong>Home &rarr; Enter Data</strong> and press <strong>Ctrl+V</strong> (or import both sheets from the
+        downloaded <code>.xlsx</code> file).
       </p>
 
       <div id="pbiCopyPreviewWrap" style="display: none;">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.35rem;">
-          <span style="font-size: 0.75rem; font-weight: 700; color: var(--text-muted);" id="pbiCopyPreviewLabel">Copied Table Preview (TSV)</span>
-          <button class="btn btn-secondary btn-sm" onclick="copyPowerBiFallbackBox()" style="padding: 0.25rem 0.55rem; font-size: 0.72rem;">
+          <span style="font-size: 0.75rem; font-weight: 700; color: var(--text-muted);" id="pbiCopyPreviewLabel">Copied
+            Table Preview (TSV)</span>
+          <button class="btn btn-secondary btn-sm" onclick="copyPowerBiFallbackBox()"
+            style="padding: 0.25rem 0.55rem; font-size: 0.72rem;">
             <i data-lucide="copy" style="width: 12px; height: 12px;"></i>
             <span>Select All &amp; Copy</span>
           </button>
@@ -5777,12 +6299,19 @@
             </button>
           </div>
           <div class="password-wrapper">
-            <input type="password" id="adminNewPasswordInput" class="form-input" placeholder="e.g. 849201 or newSecurePass!"
-              required style="font-family: var(--font-mono); font-weight: 700; padding-right: 2.75rem;" />
+            <input type="password" id="adminNewPasswordInput" class="form-input"
+              placeholder="e.g. 849201 or newSecurePass!" required
+              style="font-family: var(--font-mono); font-weight: 700; padding-right: 2.75rem;" />
             <button type="button" class="password-toggle-btn" id="toggleAdminNewPasswordBtn"
               onclick="togglePasswordVisibility('adminNewPasswordInput', 'toggleAdminNewPasswordIcon')"
               title="Show or hide password" aria-label="Show or hide password">
-              <svg id="toggleAdminNewPasswordIcon" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>
+              <svg id="toggleAdminNewPasswordIcon" xmlns="http://www.w3.org/2000/svg" width="18" height="18"
+                viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                stroke-linejoin="round">
+                <path
+                  d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
             </button>
           </div>
           <p style="font-size: 0.75rem; color: var(--text-dim); margin-top: 0.35rem;">
@@ -5921,7 +6450,8 @@
     <div class="custom-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="dashCardModalTitle"
       style="background: var(--bg-card); border: 1px solid var(--border); border-radius: 20px; max-width: 980px; width: 100%; max-height: 88vh; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 28px 65px rgba(0, 0, 0, 0.5);">
       <div id="dashCardModalAccent" style="height: 4px; width: 100%; background: var(--accent);"></div>
-      <div style="padding: 1.1rem 1.35rem; border-bottom: 1px solid var(--border); display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem;">
+      <div
+        style="padding: 1.1rem 1.35rem; border-bottom: 1px solid var(--border); display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem;">
         <div style="display: flex; align-items: center; gap: 0.85rem; min-width: 0;">
           <div id="dashCardModalIconWrap"
             style="width: 42px; height: 42px; border-radius: 12px; background: var(--accent-subtle); color: var(--accent); display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
@@ -5929,10 +6459,13 @@
           </div>
           <div style="min-width: 0;">
             <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
-              <h3 id="dashCardModalTitle" style="font-size: 1.1rem; font-weight: 800; color: var(--text); margin: 0;">Item Breakdown</h3>
-              <span id="dashCardModalCountBadge" class="badge" style="background: var(--accent-subtle); color: var(--accent); font-weight: 700;">0 items</span>
+              <h3 id="dashCardModalTitle" style="font-size: 1.1rem; font-weight: 800; color: var(--text); margin: 0;">
+                Item Breakdown</h3>
+              <span id="dashCardModalCountBadge" class="badge"
+                style="background: var(--accent-subtle); color: var(--accent); font-weight: 700;">0 items</span>
             </div>
-            <p id="dashCardModalSubtitle" style="font-size: 0.78rem; color: var(--text-dim); margin: 3px 0 0 0;">Active session inventory breakdown</p>
+            <p id="dashCardModalSubtitle" style="font-size: 0.78rem; color: var(--text-dim); margin: 3px 0 0 0;">Active
+              session inventory breakdown</p>
           </div>
         </div>
         <button type="button" onclick="closeDashboardCardModal()" aria-label="Close details window" title="Close (Esc)"
@@ -5945,14 +6478,15 @@
         style="padding: 0.75rem 1.35rem; background: var(--bg-subtle); border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap;">
       </div>
 
-      <div style="padding: 0.85rem 1.35rem; border-bottom: 1px solid var(--border); display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center;">
+      <div
+        style="padding: 0.85rem 1.35rem; border-bottom: 1px solid var(--border); display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center;">
         <div style="position: relative; flex: 1; min-width: 210px;">
           <input type="text" id="dashCardDetailSearch" class="form-control"
-            placeholder="Filter SKU, Description, Batch, Zone..."
-            oninput="renderDashboardCardModalRows()"
+            placeholder="Filter SKU, Description, Batch, Zone..." oninput="renderDashboardCardModalRows()"
             style="padding-left: 0.85rem;" />
         </div>
-        <select id="dashCardDetailZone" class="form-control" style="max-width: 220px;" onchange="renderDashboardCardModalRows()">
+        <select id="dashCardDetailZone" class="form-control" style="max-width: 220px;"
+          onchange="renderDashboardCardModalRows()">
           <option value="ALL">All Zones / Locations</option>
         </select>
       </div>
@@ -5966,8 +6500,10 @@
         </table>
       </div>
 
-      <div style="padding: 0.85rem 1.35rem; border-top: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; background: var(--bg-subtle);">
-        <span id="dashCardModalFooterNote" style="font-size: 0.75rem; color: var(--text-dim);">Click X or press Esc to close</span>
+      <div
+        style="padding: 0.85rem 1.35rem; border-top: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; background: var(--bg-subtle);">
+        <span id="dashCardModalFooterNote" style="font-size: 0.75rem; color: var(--text-dim);">Click X or press Esc to
+          close</span>
         <button type="button" class="btn btn-secondary btn-sm" onclick="closeDashboardCardModal()">
           <i data-lucide="x" style="width: 14px; height: 14px;"></i>
           <span>Close Window</span>
@@ -5980,13 +6516,15 @@
   <div id="systemUpdateBanner" class="system-update-toast" role="alertdialog" aria-labelledby="systemUpdateTitle">
     <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;">
       <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
-        <div style="width: 38px; height: 38px; border-radius: 10px; background: rgba(14, 165, 233, 0.22); color: #38bdf8; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+        <div
+          style="width: 38px; height: 38px; border-radius: 10px; background: rgba(14, 165, 233, 0.22); color: #38bdf8; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
           <i data-lucide="sparkles" style="width: 20px; height: 20px;"></i>
         </div>
         <div style="min-width: 0;">
           <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
             <strong id="systemUpdateTitle" style="font-size: 0.92rem; color: #ffffff;">New System Update Ready</strong>
-            <span id="systemUpdateVersionPill" style="background: rgba(16, 185, 129, 0.2); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.35); border-radius: 9999px; font-size: 0.68rem; font-weight: 800; padding: 1px 8px; font-family: var(--font-mono);">NEW</span>
+            <span id="systemUpdateVersionPill"
+              style="background: rgba(16, 185, 129, 0.2); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.35); border-radius: 9999px; font-size: 0.68rem; font-weight: 800; padding: 1px 8px; font-family: var(--font-mono);">NEW</span>
           </div>
           <div id="systemUpdateSummary" style="font-size: 0.76rem; color: #cbd5e1; margin-top: 2px; line-height: 1.35;">
             A newer version of Lina Stock Verification is available with latest fixes &amp; improvements.
@@ -6015,7 +6553,8 @@
   <div id="networkRecoveryBanner" class="network-alert-toast" role="alert">
     <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;">
       <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
-        <div style="width: 36px; height: 36px; border-radius: 10px; background: rgba(244, 63, 94, 0.22); color: #fda4af; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+        <div
+          style="width: 36px; height: 36px; border-radius: 10px; background: rgba(244, 63, 94, 0.22); color: #fda4af; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
           <i data-lucide="wifi-off" style="width: 19px; height: 19px;"></i>
         </div>
         <div style="min-width: 0;">
@@ -6111,7 +6650,8 @@
             <div>
               <strong>Allow System / Book Quantities in Bot Responses</strong>
               <div style="font-size: 0.72rem; color: var(--text-dim);">When unchecked, book stock is masked as
-                <code>*** Hidden ***</code> for non-admin operators.</div>
+                <code>*** Hidden ***</code> for non-admin operators.
+              </div>
             </div>
           </label>
           <label
@@ -6229,6 +6769,348 @@
     </form>
   </div>
 
+  <!-- Blind Recount Entry Modal (Strict Blind - Zero Book/First Qty Exposure) -->
+  <div class="modal-backdrop" id="blindRecountModalBackdrop" style="display: none;"
+    onclick="if(event.target === this) closeBlindRecountModal()">
+    <div class="custom-modal-dialog"
+      style="max-width: 520px; width: 95%; max-height: calc(100dvh - 2rem); overflow-y: auto; margin: auto;">
+      <div
+        style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; margin-bottom: 0.9rem;">
+        <div>
+          <span class="badge" style="background: rgba(139, 92, 246, 0.14); color: #7c3aed; margin-bottom: 4px;">STRICT
+            BLIND RECOUNT</span>
+          <h3 style="margin: 0; font-size: 1.1rem; font-weight: 800;" id="blindRecountItemName">Item Name</h3>
+          <div style="font-size: 0.78rem; color: var(--text-dim); margin-top: 2px;" id="blindRecountItemMeta">SKU ·
+            Batch · Zone</div>
+        </div>
+        <button class="btn btn-secondary btn-sm" onclick="closeBlindRecountModal()"><i data-lucide="x"
+            style="width: 16px; height: 16px;"></i></button>
+      </div>
+
+      <div
+        style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.55rem; margin-bottom: 1rem; padding: 0.75rem; background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--radius-md); font-size: 0.8rem;">
+        <div><span style="color: var(--text-dim);">SKU:</span> <strong id="blindRecountSku"
+            style="font-family: var(--font-mono);">—</strong></div>
+        <div><span style="color: var(--text-dim);">Batch:</span> <strong id="blindRecountBatch"
+            style="font-family: var(--font-mono);">—</strong></div>
+        <div><span style="color: var(--text-dim);">Zone / Loc:</span> <strong id="blindRecountZone">—</strong></div>
+        <div><span style="color: var(--text-dim);">UOM:</span> <strong id="blindRecountUom">PCS</strong></div>
+        <div><span style="color: var(--text-dim);">Expiry Date:</span> <strong id="blindRecountExpiry">—</strong></div>
+        <div><span style="color: var(--text-dim);">Barcode:</span> <strong id="blindRecountBarcode"
+            style="font-family: var(--font-mono);">—</strong></div>
+      </div>
+
+      <form onsubmit="submitBlindRecountForm(event)">
+        <input type="hidden" id="blindRecountCaseId" />
+        <div class="form-group">
+          <label class="form-label">Scan / Verify Barcode or SKU (Optional)</label>
+          <input type="text" id="blindRecountVerifyBarcode" class="form-input"
+            placeholder="Scan item barcode to verify match..." oninput="checkBlindRecountBarcodeMatch()" />
+          <div id="blindRecountBarcodeStatus" style="font-size: 0.74rem; margin-top: 3px; color: var(--text-dim);">
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Physical Recount Quantity <span style="color: var(--accent-rose);">*</span></label>
+          <input type="number" id="blindRecountQtyInput" class="form-input" min="0" step="any" required
+            style="font-size: 1.25rem; font-family: var(--font-mono); font-weight: 800; height: 48px;" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Floor Observation Note (Optional)</label>
+          <textarea id="blindRecountNoteInput" class="form-input" rows="2" maxlength="400"
+            placeholder="Condition, damaged packs, location observation..."></textarea>
+        </div>
+        <label
+          style="display: flex; align-items: center; gap: 0.55rem; font-size: 0.82rem; font-weight: 600; margin-bottom: 1rem; cursor: pointer;">
+          <input type="checkbox" id="blindRecountConfirmCheck" required style="width: 17px; height: 17px;" />
+          <span>I confirm I physically recounted this item right now and verified its batch/location.</span>
+        </label>
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.65rem;">
+          <label
+            style="display: flex; align-items: center; gap: 0.4rem; font-size: 0.78rem; color: var(--text-dim); cursor: pointer;">
+            <input type="checkbox" id="blindRecountNextCheck" checked />
+            <span>Submit &amp; open next task</span>
+          </label>
+          <div style="display: flex; gap: 0.5rem;">
+            <button type="button" class="btn btn-secondary" onclick="closeBlindRecountModal()">Cancel</button>
+            <button type="submit" class="btn btn-primary" id="blindRecountSubmitBtn">Submit Blind Recount</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Assign / Bulk Assign / Assign by Zone Modal -->
+  <div class="modal-backdrop" id="assignRecountModalBackdrop" style="display: none;"
+    onclick="if(event.target === this) closeAssignRecountModal()">
+    <div class="custom-modal-dialog" style="max-width: 520px; width: 95%; margin: auto;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.85rem;">
+        <div>
+          <h3 style="margin: 0; font-size: 1.1rem; font-weight: 800;" id="assignModalTitle">Assign Recount Task</h3>
+          <div style="font-size: 0.76rem; color: var(--text-dim);" id="assignModalSubtitle">Select a counter or operator
+          </div>
+        </div>
+        <button class="btn btn-secondary btn-sm" onclick="closeAssignRecountModal()"><i data-lucide="x"
+            style="width: 16px; height: 16px;"></i></button>
+      </div>
+
+      <form onsubmit="submitAssignRecountForm(event)">
+        <input type="hidden" id="assignModalMode" value="SINGLE" />
+        <input type="hidden" id="assignSingleCaseId" value="" />
+        <div class="form-group" id="assignZoneGroup" style="display: none;">
+          <label class="form-label">Select Zone / Location</label>
+          <select id="assignZoneSelect" class="form-select" onchange="checkAssignSameCounterWarning()"></select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Assign Recounter To <span style="color: var(--accent-rose);">*</span></label>
+          <select id="assignTargetUserSelect" class="form-select" required
+            onchange="checkAssignSameCounterWarning()"></select>
+        </div>
+
+        <div id="assignSameCounterWarning"
+          style="display: none; background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.45); border-radius: var(--radius-md); padding: 0.75rem; margin-bottom: 0.9rem; font-size: 0.8rem;">
+          <div style="font-weight: 800; color: #b45309; margin-bottom: 4px;">⚠ Segregation of Duties Warning: Same First
+            Counter</div>
+          <div id="assignSameCounterMsg" style="color: var(--text); margin-bottom: 0.55rem;"></div>
+          <div id="assignAdminOverrideBox" style="display: none;">
+            <label
+              style="display: flex; align-items: center; gap: 0.45rem; font-weight: 700; margin-bottom: 0.45rem; cursor: pointer;">
+              <input type="checkbox" id="assignAdminOverrideCheck" />
+              <span>Admin Override: Allow same operator to recount</span>
+            </label>
+            <input type="text" id="assignAdminOverrideReason" class="form-input"
+              placeholder="Mandatory Admin override reason (logged in audit)..." />
+          </div>
+          <div id="assignNonAdminBlockedNote" style="display: none; color: #dc2626; font-weight: 700;">
+            Only Administrator can override assigning a case back to the first counter. Select a different user.
+          </div>
+        </div>
+
+        <div style="display: flex; justify-content: flex-end; gap: 0.5rem;">
+          <button type="button" class="btn btn-secondary" onclick="closeAssignRecountModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="assignSubmitBtn">Assign Case(s)</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Review Comparison, Count Entries & Close Case Decision Modal -->
+  <div class="modal-backdrop" id="reconDecisionModalBackdrop" style="display: none;"
+    onclick="if(event.target === this) closeReconDecisionModal()">
+    <div class="custom-modal-dialog"
+      style="max-width: 780px; width: 96%; max-height: calc(100dvh - 2rem); overflow-y: auto; margin: auto;">
+      <div
+        style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; margin-bottom: 0.85rem;">
+        <div>
+          <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap;">
+            <span class="badge" id="decisionCaseStatusBadge">OPEN</span>
+            <span class="badge" id="decisionCaseTypeBadge">VARIANCE</span>
+            <span class="badge" id="decisionFixedBadge">Pending</span>
+          </div>
+          <h3 style="margin: 4px 0 0; font-size: 1.12rem; font-weight: 800;" id="decisionItemTitle">Case Review</h3>
+          <div style="font-size: 0.78rem; color: var(--text-dim); margin-top: 2px;" id="decisionItemMeta">—</div>
+        </div>
+        <button class="btn btn-secondary btn-sm" onclick="closeReconDecisionModal()"><i data-lucide="x"
+            style="width: 16px; height: 16px;"></i></button>
+      </div>
+
+      <!-- Comparison Cards -->
+      <div
+        style="display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 0.6rem; margin-bottom: 0.9rem;">
+        <div
+          style="background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 0.65rem;">
+          <div style="font-size: 0.68rem; color: var(--text-dim); font-weight: 700;">BOOK QTY (SNAPSHOT)</div>
+          <div style="font-size: 1.25rem; font-weight: 800; font-family: var(--font-mono);" id="decBookQty">—</div>
+        </div>
+        <div
+          style="background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 0.65rem;">
+          <div style="font-size: 0.68rem; color: var(--text-dim); font-weight: 700;">1ST COUNT (FROZEN)</div>
+          <div style="font-size: 1.25rem; font-weight: 800; font-family: var(--font-mono);" id="decFirstQty">—</div>
+          <div style="font-size: 0.68rem; color: var(--text-dim);" id="decFirstCounterMeta">—</div>
+        </div>
+        <div
+          style="background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 0.65rem;">
+          <div style="font-size: 0.68rem; color: var(--text-dim); font-weight: 700;">1ST VARIANCE</div>
+          <div style="font-size: 1.25rem; font-weight: 800; font-family: var(--font-mono);" id="decFirstVar">—</div>
+        </div>
+        <div
+          style="background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 0.65rem;">
+          <div style="font-size: 0.68rem; color: var(--text-dim); font-weight: 700;">RECOUNT QTY</div>
+          <div style="font-size: 1.25rem; font-weight: 800; font-family: var(--font-mono); color: #7c3aed;"
+            id="decRecountQty">—</div>
+          <div style="font-size: 0.68rem; color: var(--text-dim);" id="decRecounterMeta">—</div>
+        </div>
+        <div
+          style="background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 0.65rem;">
+          <div style="font-size: 0.68rem; color: var(--text-dim); font-weight: 700;">SUPERVISOR 3RD (FINAL)</div>
+          <div style="font-size: 1.25rem; font-weight: 800; font-family: var(--font-mono); color: var(--accent);"
+            id="decFinalCountQty">—</div>
+        </div>
+        <div
+          style="background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 0.65rem;">
+          <div style="font-size: 0.68rem; color: var(--text-dim); font-weight: 700;">FINAL ACCEPTED QTY</div>
+          <div style="font-size: 1.25rem; font-weight: 800; font-family: var(--font-mono); color: #10b981;"
+            id="decAcceptedQty">—</div>
+        </div>
+      </div>
+
+      <!-- Comparison Suggestion Callout (Suggestion only - never auto-closes) -->
+      <div id="reconSuggestionBanner"
+        style="display: none; background: rgba(14, 165, 233, 0.1); border: 1px solid rgba(14, 165, 233, 0.35); border-radius: var(--radius-md); padding: 0.7rem 0.9rem; margin-bottom: 0.9rem; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+        <div style="font-size: 0.8rem;" id="reconSuggestionText"></div>
+        <button type="button" class="btn btn-secondary btn-sm" id="btnApplyReconSuggestion"
+          onclick="applyReconSuggestionToForm()">Apply Suggestion</button>
+      </div>
+
+      <!-- Append-Only Count Entries History + Inline Void + 3rd Count -->
+      <div style="margin-bottom: 1rem;">
+        <div
+          style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.45rem; flex-wrap: wrap; gap: 0.5rem;">
+          <strong style="font-size: 0.86rem;">Append-Only Count History (FIRST / RECOUNT / FINAL)</strong>
+          <button type="button" class="btn btn-secondary btn-sm" id="btnToggleFinalCountForm"
+            onclick="toggleFinalCountEntryBox()">+ Enter 3rd / Final Count</button>
+        </div>
+
+        <!-- Inline Supervisor 3rd Count Form -->
+        <div id="reconFinalCountBox"
+          style="display: none; background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 0.75rem; margin-bottom: 0.65rem;">
+          <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: flex-end;">
+            <div style="flex: 0 0 140px;">
+              <label class="form-label" style="font-size: 0.72rem;">3rd Count (FINAL) Qty</label>
+              <input type="number" id="reconFinalCountQtyInput" class="form-input" min="0" step="any" />
+            </div>
+            <div style="flex: 1; min-width: 180px;">
+              <label class="form-label" style="font-size: 0.72rem;">Note / Reason</label>
+              <input type="text" id="reconFinalCountNoteInput" class="form-input"
+                placeholder="Supervisor 3rd verification..." />
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" onclick="submitSupervisorFinalCount()">Save FINAL
+              Entry</button>
+          </div>
+        </div>
+
+        <!-- Inline Void Reason Box -->
+        <div id="reconVoidEntryBox"
+          style="display: none; background: rgba(239, 68, 68, 0.08); border: 1px solid rgba(239, 68, 68, 0.35); border-radius: var(--radius-md); padding: 0.7rem; margin-bottom: 0.65rem;">
+          <input type="hidden" id="voidEntryTargetId" />
+          <div style="font-size: 0.78rem; font-weight: 700; color: #dc2626; margin-bottom: 0.4rem;">Void Count Entry
+            (Record stays permanently in history)</div>
+          <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+            <input type="text" id="voidEntryReasonInput" class="form-input" style="flex: 1; min-width: 200px;"
+              placeholder="Mandatory reason for voiding wrong recount..." />
+            <button type="button" class="btn btn-danger btn-sm" onclick="confirmVoidCountEntry()">Confirm Void</button>
+            <button type="button" class="btn btn-secondary btn-sm"
+              onclick="document.getElementById('reconVoidEntryBox').style.display='none'">Cancel</button>
+          </div>
+        </div>
+
+        <div id="reconEntriesHistoryList"
+          style="display: flex; flex-direction: column; gap: 0.45rem; max-height: 185px; overflow-y: auto;"></div>
+      </div>
+
+      <!-- Close Case Decision Form -->
+      <form id="reconCloseDecisionForm" onsubmit="submitCloseCaseDecision(event)"
+        style="border-top: 1px solid var(--border); padding-top: 0.9rem;">
+        <input type="hidden" id="decisionCaseId" />
+        <div style="font-weight: 800; font-size: 0.9rem; margin-bottom: 0.65rem;">Final Case Decision (Close Case)</div>
+        <div
+          style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.75rem; margin-bottom: 0.75rem;">
+          <div>
+            <label class="form-label">Variance Fixed? <span style="color: var(--accent-rose);">*</span></label>
+            <select id="decVarianceFixedInput" class="form-select" required
+              onchange="updateCloseDecisionRemarksRequirement()">
+              <option value="">-- Select Yes or No (Pending) --</option>
+              <option value="YES">Yes (Variance Fixed)</option>
+              <option value="NO">No (Not Fixed / Actual Variance)</option>
+            </select>
+          </div>
+          <div>
+            <label class="form-label">Reason Code <span style="color: var(--accent-rose);">*</span></label>
+            <select id="decReasonCodeInput" class="form-select" required
+              onchange="updateCloseDecisionRemarksRequirement()">
+              <option value="">-- Select Reason --</option>
+              <option value="COUNTING_ERROR">Counting Error</option>
+              <option value="FOUND_OTHER_LOCATION">Found in Another Location</option>
+              <option value="BATCH_MIXUP">Batch Mix-up</option>
+              <option value="LOCATION_MIXUP">Location Mix-up</option>
+              <option value="DAMAGE">Damage</option>
+              <option value="EXPIRED">Expired</option>
+              <option value="SYSTEM_POSTING_ERROR">System Posting Error</option>
+              <option value="UNRECORDED_ISSUE">Unrecorded Issue</option>
+              <option value="UNRECORDED_RECEIPT">Unrecorded Receipt</option>
+              <option value="ACTUAL_SHORTAGE">Actual Shortage</option>
+              <option value="ACTUAL_SURPLUS">Actual Surplus</option>
+              <option value="OTHER">Other</option>
+            </select>
+          </div>
+          <div>
+            <label class="form-label">Final Accepted Qty <span style="color: var(--accent-rose);">*</span></label>
+            <input type="number" id="decFinalAcceptedQtyInput" class="form-input" min="0" step="any" required
+              style="font-family: var(--font-mono); font-weight: 700;" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">
+            Remarks / Explanation
+            <span id="decRemarksRequiredBadge"
+              style="display: none; color: #dc2626; font-weight: 800; margin-left: 4px;">(Mandatory when Fixed = No or
+              Reason = Other)</span>
+          </label>
+          <textarea id="decRemarksInput" class="form-input" rows="2" maxlength="500"
+            placeholder="Enter investigation findings, batch note, or approval remarks..."></textarea>
+        </div>
+        <div id="decClosedReadonlyNotice"
+          style="display: none; background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.35); border-radius: var(--radius-sm); padding: 0.6rem 0.85rem; margin-bottom: 0.75rem; font-size: 0.78rem; color: #059669; font-weight: 600;">
+          Closed case is read-only. Final Accepted Qty never alters Book Qty, First Count, or Recount Qty.
+        </div>
+        <div style="display: flex; justify-content: flex-end; gap: 0.5rem; flex-wrap: wrap;">
+          <button type="button" class="btn btn-secondary" onclick="closeReconDecisionModal()">Close Window</button>
+          <button type="submit" class="btn btn-success" id="btnCloseReconCaseSubmit">Approve &amp; Close Case</button>
+        </div>
+      </form>
+
+      <!-- Admin-Only Reopen Section (visible only when CLOSED & user is ADMIN) -->
+      <div id="decAdminReopenSection" class="admin-strict"
+        style="display: none; margin-top: 0.9rem; border-top: 1px dashed rgba(239, 68, 68, 0.4); padding-top: 0.85rem;">
+        <div style="font-size: 0.82rem; font-weight: 800; color: #dc2626; margin-bottom: 0.4rem;">Administrator Reopen
+          Control</div>
+        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+          <input type="text" id="decReopenReasonInput" class="form-input" style="flex: 1; min-width: 220px;"
+            placeholder="Mandatory Admin reason to reopen closed case..." />
+          <button type="button" class="btn btn-danger btn-sm" onclick="submitReopenCase()">Reopen Case (Admin)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Admin Force Complete Reconciliation Modal -->
+  <div class="modal-backdrop" id="forceCompleteReconModalBackdrop" style="display: none;"
+    onclick="if(event.target === this) closeForceCompleteModal()">
+    <div class="custom-modal-dialog" style="max-width: 480px; width: 95%; margin: auto;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.8rem;">
+        <h3 style="margin: 0; font-size: 1.05rem; font-weight: 800; color: #dc2626;">Admin Force Complete Reconciliation
+        </h3>
+        <button class="btn btn-secondary btn-sm" onclick="closeForceCompleteModal()"><i data-lucide="x"
+            style="width: 16px; height: 16px;"></i></button>
+      </div>
+      <p style="font-size: 0.82rem; color: var(--text-dim); margin-bottom: 0.85rem;">
+        There are still <strong id="forceCompleteOpenCount">0</strong> non-closed case(s). Only an Administrator can
+        force-complete with a mandatory audit reason.
+      </p>
+      <form onsubmit="submitForceCompleteReconciliation(event)">
+        <div class="form-group">
+          <label class="form-label">Mandatory Force Complete Reason <span
+              style="color: var(--accent-rose);">*</span></label>
+          <textarea id="forceCompleteReasonInput" class="form-input" rows="3" required
+            placeholder="Explain why remaining open cases are being bypassed..."></textarea>
+        </div>
+        <div style="display: flex; justify-content: flex-end; gap: 0.5rem;">
+          <button type="button" class="btn btn-secondary" onclick="closeForceCompleteModal()">Cancel</button>
+          <button type="submit" class="btn btn-danger">Force Complete Session</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Toast Notification Container -->
   <div class="toast-container" id="toastContainer"></div>
 
@@ -6261,6 +7143,10 @@
       sessions: [],
       items: [],
       logs: [],
+      reconciliation_cases: [],
+      my_recount_tasks: [],
+      count_entries: [],
+      pending_recounts: [],
       audit_trails: []
     };
 
@@ -6633,6 +7519,10 @@
         if (!Array.isArray(parsed.sessions)) parsed.sessions = [];
         if (!Array.isArray(parsed.items)) parsed.items = [];
         if (!Array.isArray(parsed.logs)) parsed.logs = [];
+        if (!Array.isArray(parsed.reconciliation_cases)) parsed.reconciliation_cases = [];
+        if (!Array.isArray(parsed.my_recount_tasks)) parsed.my_recount_tasks = [];
+        if (!Array.isArray(parsed.count_entries)) parsed.count_entries = [];
+        if (!Array.isArray(parsed.pending_recounts)) parsed.pending_recounts = [];
         if (!Array.isArray(parsed.audit_trails)) parsed.audit_trails = [];
 
         // Handover clean-slate migration: flush stale testing sessions/items/logs from previous test runs
@@ -7589,10 +8479,32 @@
         }
       }
 
+      // Preserve local pending recounts so offline Blind Recount optimistic updates never flicker away
+      const pendingRecountList = getPendingRecountQueue();
+      const pendingRecountByCaseId = new Map(pendingRecountList.map(r => [r.case_id, r]));
+      if (!Array.isArray(serverDb.reconciliation_cases)) serverDb.reconciliation_cases = [];
+      if (!Array.isArray(serverDb.my_recount_tasks)) serverDb.my_recount_tasks = [];
+      if (!Array.isArray(serverDb.count_entries)) serverDb.count_entries = [];
+      serverDb.pending_recounts = pendingRecountList;
+      if (pendingRecountByCaseId.size > 0) {
+        serverDb.my_recount_tasks = serverDb.my_recount_tasks.map(t => {
+          const pend = pendingRecountByCaseId.get(t.id);
+          if (!pend) return t;
+          return {
+            ...t,
+            recount_qty: pend.counted_qty,
+            status: 'PENDING_APPROVAL',
+            recounted_at: pend.counted_at || t.recounted_at,
+            _pendingSync: true
+          };
+        });
+      }
+
       _lastCloudSyncAt = Date.now();
       saveDatabase(serverDb, true);
       appDb = serverDb;
       refreshActiveSession();
+      try { updateMyRecountBadges(); } catch (_) { }
       try { updateLocationDropdowns(); } catch (_) { }
       markViewsDirtyAndRenderActive(['dashboard', 'counting', 'reconciliation', 'sessions', 'audit']);
       try {
@@ -7734,6 +8646,115 @@
       return _flushingPendingCounts;
     }
 
+    const PENDING_RECOUNT_QUEUE_KEY = 'LINA_PENDING_RECOUNT_QUEUE';
+    let _flushingPendingRecounts = null;
+
+    function generateRecountIdempotencyKey(caseId) {
+      if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+        return `idem-${caseId || 'rc'}-${window.crypto.randomUUID()}`;
+      }
+      return `idem-${caseId || 'rc'}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    }
+
+    function getPendingRecountQueue() {
+      const merged = new Map();
+      try {
+        const lsArr = JSON.parse(localStorage.getItem(PENDING_RECOUNT_QUEUE_KEY) || '[]');
+        if (Array.isArray(lsArr)) {
+          lsArr.forEach(item => {
+            if (item && item.idempotency_key) merged.set(item.idempotency_key, item);
+          });
+        }
+      } catch (_) { }
+      try {
+        const curDb = loadDatabase();
+        if (curDb && Array.isArray(curDb.pending_recounts)) {
+          curDb.pending_recounts.forEach(item => {
+            if (item && item.idempotency_key && !merged.has(item.idempotency_key)) {
+              merged.set(item.idempotency_key, item);
+            }
+          });
+        }
+      } catch (_) { }
+      return Array.from(merged.values());
+    }
+
+    function savePendingRecountQueue(list) {
+      const cleanList = Array.isArray(list) ? list : [];
+      try {
+        if (cleanList.length === 0) localStorage.removeItem(PENDING_RECOUNT_QUEUE_KEY);
+        else localStorage.setItem(PENDING_RECOUNT_QUEUE_KEY, JSON.stringify(cleanList));
+      } catch (_) { }
+      try {
+        const curDb = loadDatabase();
+        curDb.pending_recounts = cleanList;
+        saveDatabase(curDb, true);
+      } catch (_) { }
+    }
+
+    function enqueuePendingRecountSync(entry) {
+      if (!entry || !entry.idempotency_key || !entry.case_id) return;
+      const q = getPendingRecountQueue().filter(x => x.idempotency_key !== entry.idempotency_key);
+      q.push({ ...entry, _queuedAt: entry._queuedAt || Date.now() });
+      savePendingRecountQueue(q);
+    }
+
+    function removePendingRecountSync(idempotencyKey) {
+      if (!idempotencyKey) return;
+      const q = getPendingRecountQueue().filter(x => x.idempotency_key !== idempotencyKey);
+      savePendingRecountQueue(q);
+    }
+
+    async function postSingleRecountToCloud(item) {
+      const token = getAuthToken();
+      if (!token) return { ok: false, status: 401, error: 'Missing token' };
+      try {
+        const res = await fetch(`/api/reconciliation/cases/${encodeURIComponent(item.case_id)}/recount`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+          credentials: 'same-origin',
+          body: JSON.stringify({
+            counted_qty: item.counted_qty,
+            note: item.note || '',
+            idempotency_key: item.idempotency_key,
+            device_platform: item.device_platform || (window.AndroidStockStorage ? 'ANDROID_APK' : 'WEB_PWA')
+          })
+        });
+        let data = null;
+        try { data = await res.json(); } catch (_) { }
+        return { ok: res.ok, status: res.status, data, error: (data && data.error) || `HTTP ${res.status}` };
+      } catch (err) {
+        return { ok: false, status: 0, error: err && err.message ? err.message : 'Network error' };
+      }
+    }
+
+    async function flushPendingRecountQueue() {
+      const q = getPendingRecountQueue();
+      if (q.length === 0) return true;
+      if (_flushingPendingRecounts) return _flushingPendingRecounts;
+      const token = getAuthToken();
+      if (!token) return false;
+
+      _flushingPendingRecounts = (async () => {
+        for (const item of q) {
+          const res = await postSingleRecountToCloud(item);
+          if (res.ok) {
+            removePendingRecountSync(item.idempotency_key);
+          } else if (res.status >= 400 && res.status < 500 && res.status !== 401 && res.status !== 429) {
+            // Terminal validation/conflict rejection — stop retrying invalid payload
+            removePendingRecountSync(item.idempotency_key);
+          } else if (res.status === 0 || res.status >= 500 || res.status === 401) {
+            break;
+          }
+        }
+        return getPendingRecountQueue().length === 0;
+      })().finally(() => {
+        _flushingPendingRecounts = null;
+        try { updateMyRecountBadges(); } catch (_) { }
+      });
+      return _flushingPendingRecounts;
+    }
+
     async function backgroundSyncCloudDb(maxAgeMs = 15000) {
       if (!currentUser) return null;
       const now = Date.now();
@@ -7746,6 +8767,7 @@
           await flushPendingSessionDeletes();
           await flushPendingItemDeletes();
           await flushPendingCountQueue();
+          await flushPendingRecountQueue();
           await flushPendingItemEdits();
         } catch (_) { }
         const res = await fetch('/api/stock/db', {
@@ -7924,10 +8946,12 @@
         _dirtyViews.dashboard = true;
         _dirtyViews.counting = true;
         _dirtyViews.reconciliation = true;
+        _dirtyViews['recount-tasks'] = true;
         _dirtyViews.sessions = true;
         _dirtyViews.audit = true;
         switchView(landingView);
 
+        try { updateMyRecountBadges(); } catch (_) { }
         try { updateBackupDatabaseMetaStats(); } catch (_) { }
         try { checkBroadcastAlerts(); } catch (_) { }
         if (!window._broadcastAlertInterval) {
@@ -8313,7 +9337,14 @@
         _dirtyViews.reconciliation = false;
         populateReconSessionDropdown();
         filterReconciliationTable();
-        backgroundSyncCloudDb(15000);
+        if (typeof renderReconciliationWorklist === 'function') renderReconciliationWorklist();
+        backgroundSyncCloudDb(8000);
+      }
+
+      if (viewName === 'recount-tasks') {
+        _dirtyViews['recount-tasks'] = false;
+        if (typeof renderMyRecountTasks === 'function') renderMyRecountTasks();
+        backgroundSyncCloudDb(8000);
       }
 
       if (viewName === 'users') {
@@ -8392,6 +9423,10 @@
 
     function isSessionLocked(session) {
       return Boolean(session && (session.status === 'CLOSED' || session.status === 'LOCKED'));
+    }
+
+    function isFirstCountFrozen(session) {
+      return Boolean(session && (session.first_count_frozen || session.reconciliation_status === 'IN_PROGRESS' || session.reconciliation_status === 'COMPLETED'));
     }
 
     function getVisibleSessionsForUser(user = currentUser) {
@@ -8548,6 +9583,8 @@
         }
         const lockedNotice = document.getElementById('sessionLockedNotice');
         if (lockedNotice) lockedNotice.style.display = 'none';
+        const frozenNotice = document.getElementById('sessionFrozenNotice');
+        if (frozenNotice) frozenNotice.style.display = 'none';
         try { closeScannedItemCard(); } catch (_) { }
         try { populateReconSessionDropdown(); } catch (_) { }
       } else {
@@ -8576,7 +9613,9 @@
 
       if (activeSession) {
         document.getElementById('activeSessionTitle').textContent = activeSession.title;
-        const isClosed = activeSession.status === 'CLOSED';
+        const isClosed = isSessionLocked(activeSession);
+        const isFrozen = isFirstCountFrozen(activeSession);
+        const isReadOnlyCounting = isClosed || isFrozen;
         const mode = activeSession.count_type || 'BLIND_COUNT';
         const codeEl = document.getElementById('activeSessionCode');
         if (codeEl) {
@@ -8589,14 +9628,24 @@
             modeBadge = `<span class="badge badge-matched">Open Count (Visible)</span>`;
           }
 
+          const reconBadge = isFrozen
+            ? ` · <span class="badge" style="background: rgba(245, 158, 11, 0.16); color: #b45309; border: 1px solid rgba(245, 158, 11, 0.35);">1st Count Frozen (${escapeHtml(activeSession.reconciliation_status || 'IN_PROGRESS')})</span>`
+            : '';
+
           codeEl.innerHTML = `${activeSession.session_code} · ${modeBadge} · ` +
             (isClosed ? `<span class="badge badge-danger">Closed & Locked</span>` : `<span class="badge badge-matched">Active</span>`) +
+            reconBadge +
             ((() => {
               const st = getSessionProgressStatsMap(appDb.items).get(activeSession.id);
               return (st && st.total > 0 && st.counted >= st.total)
                 ? ` · <span class="badge badge-complete-100">✓ 100% Completed</span>`
                 : '';
             })());
+        }
+
+        const startReconTxt = document.getElementById('bannerStartReconText');
+        if (startReconTxt) {
+          startReconTxt.textContent = isFrozen ? 'Recon Worklist' : 'Start Reconciliation';
         }
 
         // Blind Mode banner button
@@ -8636,16 +9685,21 @@
           lockedNotice.style.display = isClosed ? 'flex' : 'none';
         }
 
+        const frozenNotice = document.getElementById('sessionFrozenNotice');
+        if (frozenNotice) {
+          frozenNotice.style.display = (!isClosed && isFrozen) ? 'flex' : 'none';
+        }
+
         const addUnlistedBannerBtn = document.getElementById('bannerAddUnlistedBtn');
         if (addUnlistedBannerBtn) {
-          addUnlistedBannerBtn.style.opacity = isClosed ? '0.5' : '1';
-          addUnlistedBannerBtn.title = isClosed ? 'Session is CLOSED and LOCKED' : 'Add Unlisted Floor Item';
+          addUnlistedBannerBtn.style.opacity = isReadOnlyCounting ? '0.5' : '1';
+          addUnlistedBannerBtn.title = isFrozen ? 'First count is frozen for reconciliation' : (isClosed ? 'Session is CLOSED and LOCKED' : 'Add Unlisted Floor Item');
         }
 
         const addUnlistedTableBtn = document.getElementById('counterAddUnlistedBtn');
         if (addUnlistedTableBtn) {
-          addUnlistedTableBtn.style.opacity = isClosed ? '0.5' : '1';
-          addUnlistedTableBtn.title = isClosed ? 'Session is CLOSED and LOCKED' : 'Add Unlisted Floor Item';
+          addUnlistedTableBtn.style.opacity = isReadOnlyCounting ? '0.5' : '1';
+          addUnlistedTableBtn.title = isFrozen ? 'First count is frozen for reconciliation' : (isClosed ? 'Session is CLOSED and LOCKED' : 'Add Unlisted Floor Item');
         }
 
         // Executive Excel Download Authorization in Active Session Banner
@@ -8757,6 +9811,10 @@
         session.closed_by = `${currentUser.full_name || currentUser.username} (${currentUser.role})`;
         showToast(`Session "${session.session_code}" is now CLOSED and LOCKED.`, 'success');
       } else {
+        if (isFirstCountFrozen(session)) {
+          showToast('First count is frozen for reconciliation. Counting session cannot be unlocked or modified.', 'error');
+          return;
+        }
         const confirmed = await showConfirmModal({
           title: 'Reopen & Unlock Session?',
           message: `Reopen session "${session.session_code}"?`,
@@ -9138,8 +10196,8 @@
                 <td style="color: var(--text-muted); font-size: 0.78rem;">${row.item.zone_location || 'General'}</td>
                 <td style="text-align: right; font-family: var(--font-mono); font-weight: 700;">
                   ${canViewAuditMetrics
-                    ? `<span style="color: ${countedVal >= systemVal ? 'var(--accent-emerald)' : 'var(--accent-rose)'};">${countedVal}</span> / ${systemVal}`
-                    : `<span style="color: var(--accent);">${countedVal}</span>`}
+                ? `<span style="color: ${countedVal >= systemVal ? 'var(--accent-emerald)' : 'var(--accent-rose)'};">${countedVal}</span> / ${systemVal}`
+                : `<span style="color: var(--accent);">${countedVal}</span>`}
                 </td>
               </tr>
             `;
@@ -9174,6 +10232,9 @@
 
       // Live Feed
       renderDashboardLiveFeed();
+      if (typeof updateDashboardReconciliationCard === 'function') {
+        try { updateDashboardReconciliationCard(activeSession); } catch (_) { }
+      }
       refreshLucideIcons(document.getElementById('view-dashboard'));
     }
 
@@ -9277,7 +10338,9 @@
       const label = document.getElementById('countQtyInputLabel');
       const input = document.getElementById('manualCountQtyInput');
       const submitBtn = document.getElementById('submitCountBtn');
-      const isLocked = activeSession && activeSession.status === 'CLOSED';
+      const isClosed = isSessionLocked(activeSession);
+      const isFrozen = isFirstCountFrozen(activeSession);
+      const isLocked = isClosed || isFrozen;
 
       // Always clear any previously entered physical quantity when switching items or entry modes
       if (input) {
@@ -9661,7 +10724,9 @@
 
       setCountEntryMode(initialMode);
 
-      const isLocked = activeSession && activeSession.status === 'CLOSED';
+      const isClosed = isSessionLocked(activeSession);
+      const isFrozen = isFirstCountFrozen(activeSession);
+      const isLocked = isClosed || isFrozen;
       const manualInput = document.getElementById('manualCountQtyInput');
       const remarksInput = document.getElementById('manualCountRemarksInput');
       const remarkNotice = document.getElementById('itemExistingRemarkNotice');
@@ -9706,7 +10771,9 @@
         submitBtn.disabled = isLocked;
         if (isLocked) {
           submitBtn.className = "btn btn-secondary btn-lg";
-          submitBtn.innerHTML = `<i data-lucide="lock" style="width: 18px; height: 18px; color: #f87171;"></i> <span>Session Locked (Read Only)</span>`;
+          submitBtn.innerHTML = isFrozen
+            ? `<i data-lucide="snowflake" style="width: 18px; height: 18px; color: #f59e0b;"></i> <span>1st Count Frozen (Read Only)</span>`
+            : `<i data-lucide="lock" style="width: 18px; height: 18px; color: #f87171;"></i> <span>Session Locked (Read Only)</span>`;
         }
       }
 
@@ -9715,8 +10782,10 @@
     }
 
     function quickAddQty(qty) {
-      if (activeSession && activeSession.status === 'CLOSED') {
-        showToast('This session is CLOSED and LOCKED. Count entries cannot be made.', 'error');
+      if (isSessionLocked(activeSession) || isFirstCountFrozen(activeSession)) {
+        showToast(isFirstCountFrozen(activeSession)
+          ? 'First count is frozen for reconciliation. Count entries cannot be modified.'
+          : 'This session is CLOSED and LOCKED. Count entries cannot be made.', 'error');
         playBeep(false);
         return;
       }
@@ -9726,8 +10795,10 @@
     }
 
     function submitCountEntry() {
-      if (activeSession && activeSession.status === 'CLOSED') {
-        showToast('This session is CLOSED and LOCKED. No count entries can be made.', 'error');
+      if (isSessionLocked(activeSession) || isFirstCountFrozen(activeSession)) {
+        showToast(isFirstCountFrozen(activeSession)
+          ? 'First count is frozen for reconciliation. Original count cannot be overwritten. Use My Recount Tasks for blind recount.'
+          : 'This session is CLOSED and LOCKED. No count entries can be made.', 'error');
         playBeep(false);
         return;
       }
@@ -10644,7 +11715,9 @@
       const scanInput = document.getElementById('barcodeScanInput');
       if (scanInput) scanInput.value = item.sku;
       playBeep(true);
-      const isLocked = activeSession && activeSession.status === 'CLOSED';
+      const isClosed = isSessionLocked(activeSession);
+      const isFrozen = isFirstCountFrozen(activeSession);
+      const isLocked = isClosed || isFrozen;
 
       const activeHold = getActiveHoldForItem(item.id);
       if (activeHold && currentUser && activeHold.userId !== currentUser.id) {
@@ -10659,6 +11732,7 @@
     // ==========================================
     function onReconSessionChange() {
       filterReconciliationTable();
+      if (typeof renderReconciliationWorklist === 'function') renderReconciliationWorklist();
     }
     window.onReconSessionChange = onReconSessionChange;
 
@@ -10929,14 +12003,14 @@
 
     function canUserEditRecordDetails(user, item, session) {
       if (!user || !item) return false;
-      if (session && isSessionLocked(session)) return false;
+      if (session && (isSessionLocked(session) || isFirstCountFrozen(session))) return false;
       if (isManagerOrAdmin(user) || isExecutive(user)) return true;
       return user.role === 'COUNTER' && Boolean(item.is_unlisted);
     }
 
     function canUserDeleteItem(user, item, session) {
       if (!user || !item) return false;
-      if (session && isSessionLocked(session)) return false;
+      if (session && (isSessionLocked(session) || isFirstCountFrozen(session))) return false;
       if (isManagerOrAdmin(user) || isExecutive(user)) return true;
       return user.role === 'COUNTER' && Boolean(item.is_unlisted);
     }
@@ -10949,8 +12023,10 @@
         return;
       }
       const itemSession = (appDb.sessions || []).find(s => s.id === item.session_id) || activeSession;
-      if (itemSession && isSessionLocked(itemSession)) {
-        showToast('This session is CLOSED and LOCKED. Cannot delete items.', 'error');
+      if (itemSession && (isSessionLocked(itemSession) || isFirstCountFrozen(itemSession))) {
+        showToast(isFirstCountFrozen(itemSession)
+          ? 'First count is frozen for reconciliation. Cannot delete first count items.'
+          : 'This session is CLOSED and LOCKED. Cannot delete items.', 'error');
         playBeep(false);
         return;
       }
@@ -11007,8 +12083,10 @@
       if (!item) return;
 
       const itemSession = (appDb.sessions || []).find(s => s.id === item.session_id) || activeSession;
-      if (itemSession && isSessionLocked(itemSession)) {
-        showToast('This session is CLOSED and LOCKED. Reopen session to edit records.', 'error');
+      if (itemSession && (isSessionLocked(itemSession) || isFirstCountFrozen(itemSession))) {
+        showToast(isFirstCountFrozen(itemSession)
+          ? 'First count is frozen for reconciliation. Original count cannot be edited.'
+          : 'This session is CLOSED and LOCKED. Reopen session to edit records.', 'error');
         playBeep(false);
         return;
       }
@@ -11117,8 +12195,10 @@
       }
       const item = appDb.items[itmIdx];
       const itemSession = (appDb.sessions || []).find(s => s.id === item.session_id) || activeSession;
-      if (itemSession && isSessionLocked(itemSession)) {
-        showToast('This session is CLOSED and LOCKED. Reopen session to adjust records.', 'error');
+      if (itemSession && (isSessionLocked(itemSession) || isFirstCountFrozen(itemSession))) {
+        showToast(isFirstCountFrozen(itemSession)
+          ? 'First count is frozen for reconciliation. Original count cannot be edited.'
+          : 'This session is CLOSED and LOCKED. Reopen session to adjust records.', 'error');
         return;
       }
       if (!canUserEditRecordDetails(currentUser, item, itemSession)) {
@@ -11181,6 +12261,77 @@
       item.is_verified = true;
       item.last_counted_by = currentUser.role === 'COUNTER' ? actorName : `${actorName} (Adj)`;
       item.last_counted_at = nowIso;
+      item.updated_at = nowIso;
+      item._pendingSync = true;
+
+      appDb.logs.push({
+        id: "log-" + Date.now(),
+        session_id: item.session_id || (activeSession && activeSession.id),
+        item_id: itemId,
+        sku: item.sku,
+        item_name: item.item_name + (item.is_unlisted ? " (Unlisted Edited)" : " (Adjusted)"),
+        user_id: currentUser.id,
+        operator_name: actorName,
+        counted_qty: countQty,
+        remarks: notes,
+        recorded_at: nowIso
+      });
+
+      saveDatabase(appDb, true);
+
+      const patchPayload = {
+        sku: item.sku,
+        item_name: item.item_name,
+        barcode: item.barcode || '',
+        batch_no: item.batch_no || '',
+        uom: item.uom || 'PCS',
+        zone_location: item.zone_location || 'General',
+        total_counted_qty: countQty,
+        remarks: notes,
+        ...(isAdmin ? { system_qty: finalSysQty } : {})
+      };
+      syncItemPatchToCloud(itemId, patchPayload, item);
+
+      if (activeScannedItem && activeScannedItem.id === itemId) {
+        activeScannedItem = { ...item };
+        displayScannedItem(activeScannedItem);
+      }
+
+      logAuditEvent(
+        item.is_unlisted ? 'UNLISTED_ITEM_EDITED' : 'VARIANCE_ADJUSTED',
+        `${currentUser.role} updated ${item.is_unlisted ? 'unlisted ' : ''}SKU ${item.sku}: qty ${countQty} by ${currentUser.username}`,
+        item.sku,
+        'AUDIT'
+      );
+      showToast(`Updated ${item.is_unlisted ? 'unlisted ' : ''}record "${item.sku}"!`, 'success');
+      playBeep(true);
+      closeEditRecordDrawer();
+      updateMetricsAndFeeds();
+      updateLocationDropdowns();
+      filterCounterFloorTable();
+      filterReconciliationTable();
+    }
+
+    // ==========================================
+    // CROSS-PLATFORM FILE & WORKBOOK SAVER (DESKTOP, MOBILE PWA & ANDROID APK)
+    // ==========================================
+    function uint8ToBase64(bytes) {
+      let binary = '';
+      const chunkSize = 0x8000;
+      for (let i = 0; i < bytes.length; i += chunkSize) {
+        binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+      }
+      return btoa(binary);
+    }
+
+    async function saveFileCrossPlatform(dataOrBytes, filename, mimeType = 'application/octet-stream') {
+      const safeName = String(filename || 'export.dat').replace(/[<>:"/\\|?*]+/g, '_');
+      const bytes = dataOrBytes instanceof Uint8Array
+        ? dataOrBytes
+        : (dataOrBytes instanceof ArrayBuffer
+          ? new Uint8Array(dataOrBytes)
+          : new TextEncoder().encode(String(dataOrBytes || '')));
+
       // 1. Native Android APK WebView Bridge
       if (window.AndroidStockStorage && typeof window.AndroidStockStorage.saveFile === 'function') {
         const base64 = uint8ToBase64(bytes);
@@ -13205,8 +14356,10 @@
     // UNLISTED ITEM (ALL USERS CAN ADD)
     // ==========================================
     function openUnlistedItemDrawer(prefilledSku = "") {
-      if (activeSession && activeSession.status === 'CLOSED') {
-        showToast('This session is CLOSED and LOCKED. Cannot add unlisted floor items.', 'error');
+      if (isSessionLocked(activeSession) || isFirstCountFrozen(activeSession)) {
+        showToast(isFirstCountFrozen(activeSession)
+          ? 'First count is frozen for reconciliation. Unlisted first-count items cannot be added.'
+          : 'This session is CLOSED and LOCKED. Cannot add unlisted floor items.', 'error');
         playBeep(false);
         return;
       }
@@ -13230,8 +14383,10 @@
 
     function handleCreateUnlistedItem(e) {
       e.preventDefault();
-      if (activeSession && activeSession.status === 'CLOSED') {
-        showToast('This session is CLOSED and LOCKED. Cannot add unlisted floor items.', 'error');
+      if (isSessionLocked(activeSession) || isFirstCountFrozen(activeSession)) {
+        showToast(isFirstCountFrozen(activeSession)
+          ? 'First count is frozen for reconciliation. Unlisted first-count items cannot be added.'
+          : 'This session is CLOSED and LOCKED. Cannot add unlisted floor items.', 'error');
         playBeep(false);
         return;
       }
@@ -14741,8 +15896,8 @@
             email: user.email,
             chatbot_enabled: user.chatbot_enabled
           })
-        }).catch(() => {});
-      } catch (_) {}
+        }).catch(() => { });
+      } catch (_) { }
 
       await logAuditEvent('USER_UPDATED', `Updated profile for "${user.username}" (${user.role}, Status: ${user.is_active ? 'ACTIVE' : 'DEACTIVATED'}) by ${currentUser.username}`, user.username, 'USER_MGMT');
 
@@ -14813,8 +15968,8 @@
             username: user.username,
             is_active: user.is_active
           })
-        }).catch(() => {});
-      } catch (_) {}
+        }).catch(() => { });
+      } catch (_) { }
 
       const actionName = user.is_active ? 'USER_REACTIVATED' : 'USER_DEACTIVATED';
       const actionDesc = user.is_active
@@ -15176,7 +16331,7 @@
       const backupPayload = {
         backup_metadata: {
           app: "Lina Manufacturing · Enterprise Stock Verification Cloud",
-          version: "5.2.0-SECURED",
+          version: "5.10.0-SECURED",
           exported_at: timestampStr,
           exported_by: currentUser.username,
           actor_role: currentUser.role,
@@ -15185,6 +16340,8 @@
             sessions: (appDb.sessions || []).length,
             items: (appDb.items || []).length,
             scan_logs: (appDb.logs || []).length,
+            reconciliation_cases: (appDb.reconciliation_cases || []).length,
+            count_entries: (appDb.count_entries || []).length,
             audit_trails: (appDb.audit_trails || []).length
           }
         },
@@ -15228,6 +16385,8 @@
           const uCount = (dbToRestore.users || []).length;
           const iCount = (dbToRestore.items || []).length;
           const sCount = (dbToRestore.sessions || []).length;
+          const cCount = (dbToRestore.reconciliation_cases || []).length;
+          const eCount = (dbToRestore.count_entries || []).length;
           const aCount = (dbToRestore.audit_trails || []).length;
 
           const confirmed = confirm(
@@ -15236,6 +16395,8 @@
             `• ${uCount} Registered Users\n` +
             `• ${sCount} Count Sessions\n` +
             `• ${iCount} Stock Master Items\n` +
+            `• ${cCount} Reconciliation Cases\n` +
+            `• ${eCount} Append-Only Count Entries\n` +
             `• ${aCount} Audit Ledger Trails\n\n` +
             `WARNING: Restoring will overwrite the current active database state.\n\n` +
             `Are you sure you want to proceed with full system restore?`
@@ -15290,6 +16451,10 @@
       if (iEl) iEl.textContent = (appDb.items || []).length;
       const lEl = document.getElementById('backupScanLogsCount');
       if (lEl) lEl.textContent = (appDb.logs || []).length;
+      const rcEl = document.getElementById('backupCasesCount');
+      if (rcEl) rcEl.textContent = (appDb.reconciliation_cases || []).length;
+      const ceEl = document.getElementById('backupEntriesCount');
+      if (ceEl) ceEl.textContent = (appDb.count_entries || []).length;
       const aEl = document.getElementById('backupAuditTrailsCount');
       if (aEl) aEl.textContent = (appDb.audit_trails || []).length;
     }
@@ -15503,6 +16668,7 @@
               <span class="badge ${isClosed ? 'badge-discrepancy' : 'badge-matched'}">
                 ${isClosed ? 'Closed & Locked' : 'Active'}
               </span>
+              ${(s.reconciliation_status && s.reconciliation_status !== 'NOT_STARTED') ? `<div style="margin-top: 3px;"><span class="badge ${s.reconciliation_status === 'COMPLETED' ? 'badge-fixed-yes' : 'badge-recon-pending'}" style="font-size: 0.66rem;">Recon: ${escapeHtml(s.reconciliation_status)}</span></div>` : ''}
             </td>
             <td>
               <div style="font-family: var(--font-mono); font-weight: 700; ${isCompleted100 ? 'color: #10b981;' : ''}">${displayProgress}%${isCompleted100 ? ' ✓' : ''}</div>
@@ -15591,7 +16757,7 @@
       refreshLucideIcons(tbody);
     }
 
-    function toggleExecutiveReportApproval(sessionId) {
+    async function toggleExecutiveReportApproval(sessionId) {
       if (!currentUser || (currentUser.role !== 'ADMIN' && currentUser.role !== 'MANAGER')) {
         showToast('Unauthorized: Only Administrators can configure report permissions.', 'error');
         return;
@@ -15605,11 +16771,12 @@
         activeSession.executive_report_approved = s.executive_report_approved;
       }
       saveDatabase(appDb);
+      await syncSessionUpdateToServer(s.id, { executive_report_approved: Boolean(s.executive_report_approved) });
 
       const statusStr = s.executive_report_approved ? 'APPROVED' : 'RESTRICTED';
       logAuditEvent('EXECUTIVE_REPORT_PERMISSION', `Executive report download ${statusStr} for session ${s.session_code} by ${currentUser.username}`, s.session_code, 'ADMIN');
 
-      showToast(`Executive Excel download is now ${statusStr} for session "${s.session_code}".`, s.executive_report_approved ? 'success' : 'info');
+      showToast(`Executive Excel & Power BI reconciliation download is now ${statusStr} for session "${s.session_code}".`, s.executive_report_approved ? 'success' : 'info');
       playBeep(true);
       renderSessionsTable();
     }
@@ -17938,9 +19105,1214 @@
     window.inspectItemFromDashboardModal = inspectItemFromDashboardModal;
 
     // ==========================================
+    // RECONCILIATION WORKLIST & BLIND RECOUNT ENGINE
+    // ==========================================
+    const RECON_REASON_LABELS = {
+      COUNTING_ERROR: 'Counting Error',
+      FOUND_OTHER_LOCATION: 'Found in Another Location',
+      BATCH_MIXUP: 'Batch Mix-up',
+      LOCATION_MIXUP: 'Location Mix-up',
+      DAMAGE: 'Damage',
+      EXPIRED: 'Expired',
+      SYSTEM_POSTING_ERROR: 'System Posting Error',
+      UNRECORDED_ISSUE: 'Unrecorded Issue',
+      UNRECORDED_RECEIPT: 'Unrecorded Receipt',
+      ACTUAL_SHORTAGE: 'Actual Shortage',
+      ACTUAL_SURPLUS: 'Actual Surplus',
+      OTHER: 'Other'
+    };
+
+    const RECON_PBI_HEADERS = [
+      'Session', 'SKU', 'Item Name', 'Batch', 'Zone or Location', 'UOM', 'Expiry Date',
+      'Book Qty', 'First Count Qty', 'Variance', 'Recount Qty', 'Final Accepted Qty',
+      'Variance Fixed', 'Reason', 'Remarks', 'Status', 'First Counter', 'Recounter',
+      'Approved By', 'First Count Date', 'Recount Date', 'Closed Date'
+    ];
+
+    const selectedReconCaseIds = new Set();
+    let _activeDecisionCase = null;
+    let _activeDecisionEntries = [];
+    let _activeBlindRecountTask = null;
+
+    async function reconApiFetch(url, options = {}) {
+      const token = getAuthToken();
+      const headers = {
+        ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+        ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+        ...(options.headers || {})
+      };
+      const res = await fetch(url, {
+        ...options,
+        headers,
+        credentials: 'same-origin'
+      });
+      let data = null;
+      const contentType = res.headers.get('content-type') || '';
+      if (contentType.includes('application/json')) {
+        try { data = await res.json(); } catch (_) { }
+      }
+      return { ok: res.ok, status: res.status, res, data };
+    }
+
+    function getReconScopeSessionId() {
+      const sel = document.getElementById('reconSessionFilter');
+      if (sel && sel.value) return sel.value;
+      if (activeSession && activeSession.id) return activeSession.id;
+      return 'ALL';
+    }
+
+    function getReconStatusBadgeHtml(status) {
+      const st = String(status || 'OPEN').toUpperCase();
+      if (st === 'ASSIGNED') return '<span class="badge badge-recon-assigned">ASSIGNED</span>';
+      if (st === 'RECOUNTED') return '<span class="badge badge-recon-recounted">RECOUNTED</span>';
+      if (st === 'PENDING_APPROVAL') return '<span class="badge badge-recon-pending">PENDING APPROVAL</span>';
+      if (st === 'CLOSED') return '<span class="badge badge-matched">CLOSED</span>';
+      return '<span class="badge badge-recon-open">OPEN</span>';
+    }
+
+    function getVarianceFixedBadgeHtml(varianceFixed) {
+      if (varianceFixed === 'YES') return '<span class="badge badge-fixed-yes">Yes</span>';
+      if (varianceFixed === 'NO') return '<span class="badge badge-fixed-no">No</span>';
+      return '<span class="badge badge-recon-open">Pending</span>';
+    }
+
+    function getReconciliationSummaryClient(casesList) {
+      const total = casesList.length;
+      let open = 0, assigned = 0, recounted = 0, pendingApproval = 0, closed = 0;
+      let fixedYes = 0, fixedNo = 0, pendingDecision = 0;
+      for (const c of casesList) {
+        if (c.status === 'OPEN') open++;
+        else if (c.status === 'ASSIGNED') assigned++;
+        else if (c.status === 'RECOUNTED') recounted++;
+        else if (c.status === 'PENDING_APPROVAL') pendingApproval++;
+        else if (c.status === 'CLOSED') closed++;
+
+        if (c.status === 'CLOSED' && c.variance_fixed === 'YES') fixedYes++;
+        else if (c.status === 'CLOSED' && c.variance_fixed === 'NO') fixedNo++;
+        else pendingDecision++;
+      }
+      const pct = total > 0 ? Math.round((closed / total) * 100) : 0;
+      return { total, open, assigned, recounted, pendingApproval, closed, fixedYes, fixedNo, pendingDecision, pct };
+    }
+
+    function updateDashboardReconciliationCard(sessionObj) {
+      const card = document.getElementById('dashReconciliationProgressCard');
+      if (!card) return;
+      if (!currentUser || currentUser.role === 'COUNTER' || !sessionObj) {
+        card.style.display = 'none';
+        return;
+      }
+      appDb = loadDatabase();
+      const sesCases = (appDb.reconciliation_cases || []).filter(c => c.session_id === sessionObj.id);
+      const reconState = sessionObj.reconciliation_status || 'NOT_STARTED';
+      if (reconState === 'NOT_STARTED' && sesCases.length === 0) {
+        card.style.display = 'none';
+        return;
+      }
+      card.style.display = '';
+      const sum = getReconciliationSummaryClient(sesCases);
+      const stBadge = document.getElementById('dashReconStatusBadge');
+      if (stBadge) {
+        stBadge.textContent = reconState.replace(/_/g, ' ');
+        stBadge.className = 'badge ' + (reconState === 'COMPLETED' ? 'badge-fixed-yes' : 'badge-recon-pending');
+      }
+      const subEl = document.getElementById('dashReconProgressSubtitle');
+      if (subEl) subEl.textContent = `${sum.closed} of ${sum.total} cases closed (${sum.pct}%) · First Count Frozen`;
+      const barEl = document.getElementById('dashReconProgressBar');
+      if (barEl) barEl.style.width = `${sum.pct}%`;
+
+      const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+      setTxt('dashReconTotal', sum.total);
+      setTxt('dashReconOpenAssigned', sum.open + sum.assigned);
+      setTxt('dashReconRecounted', sum.recounted + sum.pendingApproval);
+      setTxt('dashReconFixedYes', sum.fixedYes);
+      setTxt('dashReconFixedNo', sum.fixedNo);
+    }
+
+    function updateMyRecountBadges() {
+      appDb = loadDatabase();
+      const tasks = Array.isArray(appDb.my_recount_tasks) ? appDb.my_recount_tasks : [];
+      const pendingTasks = tasks.filter(t => t.status !== 'CLOSED');
+      const count = pendingTasks.length;
+
+      const tabBadge = document.getElementById('myRecountTasksBadge');
+      if (tabBadge) tabBadge.textContent = count;
+      const mobBadge = document.getElementById('mobileRecountTasksBadge');
+      if (mobBadge) mobBadge.textContent = count;
+      const botBadge = document.getElementById('bottomRecountBadge');
+      if (botBadge) {
+        botBadge.textContent = count;
+        botBadge.style.display = count > 0 ? '' : 'none';
+      }
+
+      const pendQ = getPendingRecountQueue();
+      const banner = document.getElementById('pendingRecountSyncBanner');
+      const txt = document.getElementById('pendingRecountCountText');
+      if (banner) banner.style.display = pendQ.length > 0 ? 'flex' : 'none';
+      if (txt) txt.textContent = `${pendQ.length} recount submission(s)`;
+    }
+
+    function renderReconciliationWorklist() {
+      const tbody = document.getElementById('reconWorklistTableBody');
+      if (!tbody || !currentUser || currentUser.role === 'COUNTER') return;
+      appDb = loadDatabase();
+
+      const scopeId = getReconScopeSessionId();
+      const sessionsMap = new Map((appDb.sessions || []).map(s => [s.id, s]));
+      const targetSes = scopeId !== 'ALL' ? sessionsMap.get(scopeId) : null;
+
+      let allScopeCases = (appDb.reconciliation_cases || []).slice();
+      if (scopeId !== 'ALL') {
+        allScopeCases = allScopeCases.filter(c => c.session_id === scopeId);
+      }
+
+      // Header Status Pill & Controls
+      const stPill = document.getElementById('reconWorklistStatusPill');
+      const progPill = document.getElementById('reconProgressPill');
+      const startBtn = document.getElementById('btnStartReconciliation');
+      const regenBtn = document.getElementById('btnRegenReconciliation');
+      const compBtn = document.getElementById('btnCompleteReconciliation');
+      const forceBtn = document.getElementById('btnForceCompleteReconciliation');
+      const tolInput = document.getElementById('reconToleranceInput');
+      const isMgrAdmin = isManagerOrAdmin(currentUser);
+      const isAdminStrict = currentUser.role === 'ADMIN';
+
+      const sum = getReconciliationSummaryClient(allScopeCases);
+      if (progPill) progPill.textContent = `${sum.closed} / ${sum.total} Closed`;
+      const pctEl = document.getElementById('reconClosurePctLabel');
+      if (pctEl) pctEl.textContent = `${sum.pct}%`;
+      const barEl = document.getElementById('reconClosureProgressBar');
+      if (barEl) barEl.style.width = `${sum.pct}%`;
+
+      if (targetSes) {
+        const rs = targetSes.reconciliation_status || 'NOT_STARTED';
+        if (stPill) {
+          stPill.textContent = rs.replace(/_/g, ' ');
+          stPill.className = 'badge ' + (rs === 'COMPLETED' ? 'badge-fixed-yes' : (rs === 'IN_PROGRESS' ? 'badge-recon-pending' : 'badge-recon-open'));
+        }
+        if (tolInput && document.activeElement !== tolInput) {
+          tolInput.value = Number(targetSes.reconciliation_tolerance || 0);
+        }
+        if (startBtn) startBtn.style.display = (isMgrAdmin && rs === 'NOT_STARTED') ? '' : 'none';
+        if (regenBtn) regenBtn.style.display = (isMgrAdmin && rs !== 'NOT_STARTED') ? '' : 'none';
+        if (compBtn) compBtn.style.display = (isMgrAdmin && rs === 'IN_PROGRESS' && sum.closed === sum.total) ? '' : 'none';
+        if (forceBtn) forceBtn.style.display = (isAdminStrict && rs === 'IN_PROGRESS' && sum.closed < sum.total) ? '' : 'none';
+      } else {
+        if (stPill) {
+          stPill.textContent = 'ALL SESSIONS';
+          stPill.className = 'badge badge-recon-assigned';
+        }
+        if (startBtn) startBtn.style.display = 'none';
+        if (regenBtn) regenBtn.style.display = 'none';
+        if (compBtn) compBtn.style.display = 'none';
+        if (forceBtn) forceBtn.style.display = 'none';
+      }
+
+      // Executive export gate visual state
+      const pbiXlsxBtn = document.getElementById('btnReconPbiXlsx');
+      const pbiCsvBtn = document.getElementById('btnReconPbiCsv');
+      const execAllowedExport = isMgrAdmin || (targetSes
+        ? Boolean(targetSes.executive_report_approved)
+        : (appDb.sessions || []).some(s => s.executive_report_approved));
+      [pbiXlsxBtn, pbiCsvBtn].forEach(b => {
+        if (!b) return;
+        b.style.opacity = execAllowedExport ? '1' : '0.45';
+        b.title = execAllowedExport
+          ? 'Download Power BI Reconciliation Export (22 stable columns)'
+          : 'Blocked: Administrator must approve Executive Report Export on the session first';
+      });
+
+      // KPI Counts
+      const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+      setTxt('reconKpiTotal', sum.total);
+      setTxt('reconKpiOpen', sum.open);
+      setTxt('reconKpiAssigned', sum.assigned);
+      setTxt('reconKpiRecounted', sum.recounted);
+      setTxt('reconKpiPendingApproval', sum.pendingApproval);
+      setTxt('reconKpiClosed', sum.closed);
+      setTxt('reconKpiFixedYes', sum.fixedYes);
+      setTxt('reconKpiFixedNo', sum.fixedNo);
+
+      // Update Zone Filter dropdown
+      const zoneSel = document.getElementById('reconWorklistZoneFilter');
+      if (zoneSel) {
+        const prevZ = zoneSel.value || 'ALL';
+        const zones = Array.from(new Set(allScopeCases.map(c => c.zone_location || 'General'))).sort();
+        zoneSel.innerHTML = '<option value="ALL">Zone: All</option>' +
+          zones.map(z => `<option value="${escapeHtml(z)}">${escapeHtml(z)}</option>`).join('');
+        if (zones.includes(prevZ) || prevZ === 'ALL') zoneSel.value = prevZ;
+      }
+
+      // Apply Filters
+      const qSearch = (document.getElementById('reconWorklistSearch')?.value || '').trim().toLowerCase();
+      const qStatus = document.getElementById('reconWorklistStatusFilter')?.value || 'ALL';
+      const qZone = document.getElementById('reconWorklistZoneFilter')?.value || 'ALL';
+      const qFixed = document.getElementById('reconWorklistFixedFilter')?.value || 'ALL';
+      const qAssigned = document.getElementById('reconWorklistAssignedFilter')?.value || 'ALL';
+
+      const filtered = allScopeCases.filter(c => {
+        if (qStatus !== 'ALL' && c.status !== qStatus) return false;
+        if (qZone !== 'ALL' && (c.zone_location || 'General') !== qZone) return false;
+        if (qFixed === 'YES' && c.variance_fixed !== 'YES') return false;
+        if (qFixed === 'NO' && c.variance_fixed !== 'NO') return false;
+        if (qFixed === 'PENDING' && c.variance_fixed) return false;
+        if (qAssigned === 'UNASSIGNED' && c.assigned_to_user_id) return false;
+        if (qAssigned === 'ASSIGNED' && !c.assigned_to_user_id) return false;
+        if (qAssigned === 'ME' && String(c.assigned_to_user_id || '') !== String(currentUser.id || '')) return false;
+        if (qSearch) {
+          const hay = [c.sku, c.item_name, c.batch_no, c.zone_location, c.barcode, c.assigned_to_name]
+            .map(v => String(v || '').toLowerCase()).join(' ');
+          if (!hay.includes(qSearch)) return false;
+        }
+        return true;
+      });
+
+      const validIds = new Set(allScopeCases.map(c => c.id));
+      Array.from(selectedReconCaseIds).forEach(id => { if (!validIds.has(id)) selectedReconCaseIds.delete(id); });
+      setTxt('reconSelectedCasesCount', selectedReconCaseIds.size);
+
+      if (filtered.length === 0) {
+        const msg = allScopeCases.length === 0
+          ? (targetSes && targetSes.reconciliation_status === 'NOT_STARTED'
+            ? 'Click "Start Reconciliation" above to freeze first counts and auto-create variance cases.'
+            : 'No variance cases recorded for this scope (all items matched!).')
+          : 'No reconciliation cases match the current filters.';
+        tbody.innerHTML = `<tr><td colspan="13" style="text-align: center; padding: 2rem; color: var(--text-dim);">${escapeHtml(msg)}</td></tr>`;
+        refreshLucideIcons(tbody);
+        return;
+      }
+
+      tbody.innerHTML = filtered.slice(0, 300).map(c => {
+        const ses = sessionsMap.get(c.session_id) || null;
+        const sesCode = c.session_code || (ses ? ses.session_code : c.session_id);
+        const blindHidden = c.book_qty_snapshot === undefined;
+        const checked = selectedReconCaseIds.has(c.id) ? 'checked' : '';
+        const isClosed = c.status === 'CLOSED';
+        const varNum = Number(c.first_variance || 0);
+        const varStr = blindHidden ? 'Hidden' : `${varNum > 0 ? '+' : ''}${varNum}`;
+        const varColor = blindHidden ? 'var(--text-dim)' : (varNum === 0 ? 'var(--text-muted)' : (varNum > 0 ? '#10b981' : '#ef4444'));
+        const recDisplay = (c.recount_qty !== null && c.recount_qty !== undefined)
+          ? `<div style="font-family: var(--font-mono); font-weight: 700;">${c.recount_qty}</div><div style="font-size: 0.68rem; color: var(--text-dim);">${escapeHtml(c.recounted_by_name || '')}</div>`
+          : '<span style="color: var(--text-dim); font-size: 0.76rem;">—</span>';
+        const thirdDisplay = (c.final_count_qty !== null && c.final_count_qty !== undefined)
+          ? `<div style="font-size: 0.68rem; color: var(--accent); font-family: var(--font-mono);">3rd: ${c.final_count_qty}</div>` : '';
+        const flagBadge = c.comparison_flag === 'THIRD_COUNT_REQUIRED'
+          ? '<div style="margin-top: 2px;"><span class="badge badge-discrepancy" style="font-size: 0.64rem;">3rd Count Needed</span></div>'
+          : '';
+
+        return `
+          <tr>
+            <td><input type="checkbox" ${checked} onchange="toggleReconCaseSelection('${escapeHtml(c.id)}', this.checked)" /></td>
+            <td><span class="badge" style="font-family: var(--font-mono); font-size: 0.7rem;">${escapeHtml(sesCode)}</span></td>
+            <td>
+              <div style="font-family: var(--font-mono); font-weight: 700; color: var(--accent);">${escapeHtml(c.sku)}</div>
+              <div style="font-weight: 600; font-size: 0.82rem;">${escapeHtml(c.item_name)}</div>
+              ${c.batch_no ? `<span class="badge" style="font-size: 0.68rem; font-family: var(--font-mono);">${escapeHtml(c.batch_no)}</span>` : ''}
+            </td>
+            <td><span class="badge badge-uncounted">${escapeHtml(c.zone_location || 'General')}</span></td>
+            <td><span class="badge" style="font-size: 0.68rem;">${escapeHtml(c.case_type || '')}</span></td>
+            <td style="font-family: var(--font-mono);">${blindHidden ? '<em>Blind</em>' : Number(c.book_qty_snapshot || 0)}</td>
+            <td>
+              ${blindHidden ? '<em>Blind</em>' : `<div style="font-family: var(--font-mono); font-weight: 700;">${c.first_count_qty_snapshot !== null && c.first_count_qty_snapshot !== undefined ? c.first_count_qty_snapshot : '0'}</div>`}
+              <div style="font-size: 0.68rem; color: var(--text-dim);">${escapeHtml(c.first_counter_name || '')}</div>
+            </td>
+            <td style="font-family: var(--font-mono); font-weight: 800; color: ${varColor};">${varStr}</td>
+            <td>${recDisplay}${thirdDisplay}${flagBadge}</td>
+            <td>${getReconStatusBadgeHtml(c.status)}</td>
+            <td>
+              ${c.assigned_to_name ? `<div style="font-weight: 600; font-size: 0.8rem;">${escapeHtml(c.assigned_to_name)}</div>` : '<span style="color: var(--text-dim); font-size: 0.76rem;">Unassigned</span>'}
+              ${c.same_counter_override ? '<div style="font-size: 0.66rem; color: #d97706;">⚠ Admin Override</div>' : ''}
+            </td>
+            <td>
+              ${getVarianceFixedBadgeHtml(c.variance_fixed)}
+              ${c.reason_code ? `<div style="font-size: 0.68rem; color: var(--text-dim); margin-top: 2px;">${escapeHtml(RECON_REASON_LABELS[c.reason_code] || c.reason_code)}</div>` : ''}
+            </td>
+            <td style="white-space: nowrap;">
+              <div style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
+                ${!isClosed ? `<button class="btn btn-secondary btn-sm" onclick="openAssignRecountModal('SINGLE', '${escapeHtml(c.id)}')" title="Assign Recount"><i data-lucide="user-plus" style="width: 13px; height: 13px;"></i><span>Assign</span></button>` : ''}
+                ${(!isClosed && String(c.assigned_to_user_id || '') === String(currentUser.id || '')) ? `<button class="btn btn-secondary btn-sm" onclick="openBlindRecountModal('${escapeHtml(c.id)}')" title="Perform Blind Recount"><i data-lucide="clipboard-check" style="width: 13px; height: 13px; color: #8b5cf6;"></i><span>Recount</span></button>` : ''}
+                <button class="btn ${isClosed ? 'btn-secondary' : 'btn-primary'} btn-sm" onclick="openReconDecisionModal('${escapeHtml(c.id)}')">
+                  <span>${isClosed ? 'View / Audit' : 'Review & Close'}</span>
+                </button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+      refreshLucideIcons(tbody);
+    }
+
+    function toggleReconCaseSelection(caseId, isChecked) {
+      if (isChecked) selectedReconCaseIds.add(caseId);
+      else selectedReconCaseIds.delete(caseId);
+      const cntEl = document.getElementById('reconSelectedCasesCount');
+      if (cntEl) cntEl.textContent = selectedReconCaseIds.size;
+    }
+
+    function toggleReconSelectAll(checked) {
+      const boxes = document.querySelectorAll('#reconWorklistTableBody input[type="checkbox"]');
+      boxes.forEach(cb => {
+        cb.checked = checked;
+        const tr = cb.closest('tr');
+        const oc = cb.getAttribute('onchange') || '';
+        const m = oc.match(/'([^']+)'/);
+        if (m) {
+          if (checked) selectedReconCaseIds.add(m[1]);
+          else selectedReconCaseIds.delete(m[1]);
+        }
+      });
+      const cntEl = document.getElementById('reconSelectedCasesCount');
+      if (cntEl) cntEl.textContent = selectedReconCaseIds.size;
+    }
+
+    function applyReconKpiFilter(type, value) {
+      const stEl = document.getElementById('reconWorklistStatusFilter');
+      const fxEl = document.getElementById('reconWorklistFixedFilter');
+      if (type === 'status' && stEl) {
+        stEl.value = value;
+        if (fxEl) fxEl.value = 'ALL';
+      } else if (type === 'fixed' && fxEl) {
+        fxEl.value = value;
+        if (stEl) stEl.value = 'ALL';
+      }
+      renderReconciliationWorklist();
+    }
+
+    function resetReconWorklistFilters() {
+      const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+      setVal('reconWorklistSearch', '');
+      setVal('reconWorklistStatusFilter', 'ALL');
+      setVal('reconWorklistZoneFilter', 'ALL');
+      setVal('reconWorklistFixedFilter', 'ALL');
+      setVal('reconWorklistAssignedFilter', 'ALL');
+      renderReconciliationWorklist();
+    }
+
+    async function handleBannerReconciliationAction() {
+      if (!activeSession) return;
+      if (isFirstCountFrozen(activeSession)) {
+        switchView('reconciliation');
+        return;
+      }
+      await startSessionReconciliation(activeSession.id);
+    }
+
+    async function startSessionReconciliation(sessionIdOverride) {
+      const scopeId = sessionIdOverride || getReconScopeSessionId();
+      if (!scopeId || scopeId === 'ALL') {
+        showToast('Please select a specific session first to start reconciliation.', 'error');
+        return;
+      }
+      const res = await reconApiFetch(`/api/sessions/${encodeURIComponent(scopeId)}/reconciliation/start`, { method: 'POST', body: JSON.stringify({}) });
+      if (!res.ok) {
+        showToast((res.data && res.data.error) || 'Failed to start reconciliation.', 'error');
+        return;
+      }
+      showToast(`Reconciliation started! First count frozen. Generated ${res.data.created_cases_count || 0} variance case(s).`, 'success');
+      await backgroundSyncCloudDb(0);
+      renderReconciliationWorklist();
+      renderSessionsTable();
+      switchView('reconciliation');
+    }
+
+    async function regenerateSessionReconciliation() {
+      const scopeId = getReconScopeSessionId();
+      if (!scopeId || scopeId === 'ALL') {
+        showToast('Select a specific session to regenerate missing cases.', 'error');
+        return;
+      }
+      const res = await reconApiFetch(`/api/sessions/${encodeURIComponent(scopeId)}/reconciliation/regenerate`, { method: 'POST', body: JSON.stringify({}) });
+      if (!res.ok) {
+        showToast((res.data && res.data.error) || 'Failed to regenerate cases.', 'error');
+        return;
+      }
+      showToast(`Idempotent check complete: ${res.data.created_cases_count || 0} new case(s) added; existing cases preserved.`, 'success');
+      await backgroundSyncCloudDb(0);
+      renderReconciliationWorklist();
+    }
+
+    async function saveReconciliationTolerance() {
+      const scopeId = getReconScopeSessionId();
+      if (!scopeId || scopeId === 'ALL') {
+        showToast('Select a specific session to update tolerance.', 'error');
+        return;
+      }
+      const val = parseFloat(document.getElementById('reconToleranceInput')?.value || '0');
+      const res = await reconApiFetch('/api/stock/session', {
+        method: 'PATCH',
+        body: JSON.stringify({ id: scopeId, reconciliation_tolerance: val })
+      });
+      if (!res.ok) {
+        showToast((res.data && res.data.error) || 'Failed to save tolerance.', 'error');
+        return;
+      }
+      showToast(`Reconciliation variance tolerance saved (±${val}).`, 'success');
+      await backgroundSyncCloudDb(0);
+    }
+
+    async function completeSessionReconciliation() {
+      const scopeId = getReconScopeSessionId();
+      if (!scopeId || scopeId === 'ALL') return;
+      const res = await reconApiFetch(`/api/sessions/${encodeURIComponent(scopeId)}/reconciliation/complete`, { method: 'POST', body: JSON.stringify({}) });
+      if (!res.ok) {
+        showToast((res.data && res.data.error) || 'Cannot mark reconciliation completed yet.', 'error');
+        return;
+      }
+      showToast('Session reconciliation marked COMPLETED!', 'success');
+      await backgroundSyncCloudDb(0);
+      renderReconciliationWorklist();
+      renderSessionsTable();
+    }
+
+    function openForceCompleteModal() {
+      const scopeId = getReconScopeSessionId();
+      if (!scopeId || scopeId === 'ALL') {
+        showToast('Select a specific session first.', 'error');
+        return;
+      }
+      appDb = loadDatabase();
+      const openCnt = (appDb.reconciliation_cases || []).filter(c => c.session_id === scopeId && c.status !== 'CLOSED').length;
+      const cntEl = document.getElementById('forceCompleteOpenCount');
+      if (cntEl) cntEl.textContent = openCnt;
+      const rEl = document.getElementById('forceCompleteReasonInput');
+      if (rEl) rEl.value = '';
+      document.getElementById('forceCompleteReconModalBackdrop').style.display = 'flex';
+    }
+
+    function closeForceCompleteModal() {
+      document.getElementById('forceCompleteReconModalBackdrop').style.display = 'none';
+    }
+
+    async function submitForceCompleteReconciliation(e) {
+      e.preventDefault();
+      const scopeId = getReconScopeSessionId();
+      const reason = (document.getElementById('forceCompleteReasonInput')?.value || '').trim();
+      if (!reason) return;
+      const res = await reconApiFetch(`/api/sessions/${encodeURIComponent(scopeId)}/reconciliation/force-complete`, {
+        method: 'POST',
+        body: JSON.stringify({ reason })
+      });
+      if (!res.ok) {
+        showToast((res.data && res.data.error) || 'Force complete failed.', 'error');
+        return;
+      }
+      closeForceCompleteModal();
+      showToast('Administrator force-completed session reconciliation.', 'success');
+      await backgroundSyncCloudDb(0);
+      renderReconciliationWorklist();
+      renderSessionsTable();
+    }
+
+    function getAssignTargetCases() {
+      appDb = loadDatabase();
+      const mode = document.getElementById('assignModalMode')?.value || 'SINGLE';
+      const allCases = appDb.reconciliation_cases || [];
+      if (mode === 'SINGLE') {
+        const cid = document.getElementById('assignSingleCaseId')?.value;
+        return allCases.filter(c => c.id === cid && c.status !== 'CLOSED');
+      }
+      if (mode === 'BULK') {
+        return allCases.filter(c => selectedReconCaseIds.has(c.id) && c.status !== 'CLOSED');
+      }
+      if (mode === 'ZONE') {
+        const scopeId = getReconScopeSessionId();
+        const zone = document.getElementById('assignZoneSelect')?.value || '';
+        return allCases.filter(c =>
+          (scopeId === 'ALL' || c.session_id === scopeId) &&
+          (c.zone_location || 'General') === zone &&
+          c.status !== 'CLOSED'
+        );
+      }
+      return [];
+    }
+
+    function openAssignRecountModal(mode = 'SINGLE', singleCaseId = '') {
+      if (!currentUser || currentUser.role === 'COUNTER') return;
+      appDb = loadDatabase();
+      if (mode === 'BULK' && selectedReconCaseIds.size === 0) {
+        showToast('Select at least one non-closed variance case using the checkboxes first.', 'info');
+        return;
+      }
+
+      document.getElementById('assignModalMode').value = mode;
+      document.getElementById('assignSingleCaseId').value = singleCaseId || '';
+
+      const zoneGroup = document.getElementById('assignZoneGroup');
+      const zoneSel = document.getElementById('assignZoneSelect');
+      if (mode === 'ZONE') {
+        const scopeId = getReconScopeSessionId();
+        const scopeCases = (appDb.reconciliation_cases || []).filter(c => (scopeId === 'ALL' || c.session_id === scopeId) && c.status !== 'CLOSED');
+        const zones = Array.from(new Set(scopeCases.map(c => c.zone_location || 'General'))).sort();
+        if (zones.length === 0) {
+          showToast('No open/non-closed cases in any zone for this session.', 'info');
+          return;
+        }
+        zoneSel.innerHTML = zones.map(z => `<option value="${escapeHtml(z)}">${escapeHtml(z)}</option>`).join('');
+        zoneGroup.style.display = '';
+      } else {
+        zoneGroup.style.display = 'none';
+      }
+
+      const activeUsers = (appDb.users || []).filter(u => u.is_active !== false);
+      const userSel = document.getElementById('assignTargetUserSelect');
+      userSel.innerHTML = activeUsers.map(u => `<option value="${escapeHtml(u.id)}">${escapeHtml(u.full_name || u.username)} (${escapeHtml(u.role)})</option>`).join('');
+
+      document.getElementById('assignAdminOverrideCheck').checked = false;
+      document.getElementById('assignAdminOverrideReason').value = '';
+
+      const titleEl = document.getElementById('assignModalTitle');
+      const subEl = document.getElementById('assignModalSubtitle');
+      if (mode === 'SINGLE') {
+        const c = (appDb.reconciliation_cases || []).find(x => x.id === singleCaseId);
+        if (titleEl) titleEl.textContent = `Assign Recount: ${c ? c.sku : ''}`;
+        if (subEl) subEl.textContent = c ? `${c.item_name} · Zone: ${c.zone_location || 'General'}` : '';
+      } else if (mode === 'BULK') {
+        if (titleEl) titleEl.textContent = `Bulk Assign ${selectedReconCaseIds.size} Case(s)`;
+        if (subEl) subEl.textContent = 'Assign all selected non-closed cases together';
+      } else {
+        if (titleEl) titleEl.textContent = 'Assign All Cases in Zone';
+        if (subEl) subEl.textContent = 'Assigns all non-closed cases inside the selected zone';
+      }
+
+      checkAssignSameCounterWarning();
+      document.getElementById('assignRecountModalBackdrop').style.display = 'flex';
+    }
+
+    function closeAssignRecountModal() {
+      document.getElementById('assignRecountModalBackdrop').style.display = 'none';
+    }
+
+    function checkAssignSameCounterWarning() {
+      const targetUserId = document.getElementById('assignTargetUserSelect')?.value;
+      const targetUser = (appDb.users || []).find(u => String(u.id) === String(targetUserId));
+      const targetCases = getAssignTargetCases();
+
+      const warnBox = document.getElementById('assignSameCounterWarning');
+      const warnMsg = document.getElementById('assignSameCounterMsg');
+      const adminBox = document.getElementById('assignAdminOverrideBox');
+      const nonAdminNote = document.getElementById('assignNonAdminBlockedNote');
+      const submitBtn = document.getElementById('assignSubmitBtn');
+
+      if (!targetUser || targetCases.length === 0) {
+        if (warnBox) warnBox.style.display = 'none';
+        return;
+      }
+
+      const tUid = String(targetUser.id || '');
+      const tFull = String(targetUser.full_name || '').trim().toLowerCase();
+      const tUser = String(targetUser.username || '').trim().toLowerCase();
+      const conflicts = targetCases.filter(c => {
+        if (c.first_counter_user_id && String(c.first_counter_user_id) === tUid) return true;
+        const fcName = String(c.first_counter_name || '').trim().toLowerCase();
+        return Boolean(fcName && (fcName === tFull || fcName === tUser));
+      });
+
+      if (conflicts.length === 0) {
+        warnBox.style.display = 'none';
+        submitBtn.disabled = false;
+        return;
+      }
+
+      warnBox.style.display = '';
+      warnMsg.textContent = `${targetUser.full_name || targetUser.username} performed the first count on ${conflicts.length} selected SKU(s) (${conflicts.slice(0, 3).map(c => c.sku).join(', ')}). Independent second counter is strongly recommended.`;
+
+      if (currentUser && currentUser.role === 'ADMIN') {
+        adminBox.style.display = '';
+        nonAdminNote.style.display = 'none';
+        submitBtn.disabled = false;
+      } else {
+        adminBox.style.display = 'none';
+        nonAdminNote.style.display = '';
+        submitBtn.disabled = true;
+      }
+    }
+
+    async function submitAssignRecountForm(e) {
+      e.preventDefault();
+      const mode = document.getElementById('assignModalMode')?.value || 'SINGLE';
+      const targetUserId = document.getElementById('assignTargetUserSelect')?.value;
+      const overrideConfirmed = document.getElementById('assignAdminOverrideCheck')?.checked === true;
+      const overrideReason = (document.getElementById('assignAdminOverrideReason')?.value || '').trim();
+
+      let res;
+      if (mode === 'SINGLE') {
+        const cid = document.getElementById('assignSingleCaseId')?.value;
+        res = await reconApiFetch(`/api/reconciliation/cases/${encodeURIComponent(cid)}/assign`, {
+          method: 'POST',
+          body: JSON.stringify({
+            assigned_to_user_id: targetUserId,
+            override_same_counter: overrideConfirmed,
+            override_reason: overrideReason
+          })
+        });
+      } else if (mode === 'BULK') {
+        res = await reconApiFetch('/api/reconciliation/cases/bulk-assign', {
+          method: 'POST',
+          body: JSON.stringify({
+            case_ids: Array.from(selectedReconCaseIds),
+            assigned_to_user_id: targetUserId,
+            override_same_counter: overrideConfirmed,
+            override_reason: overrideReason
+          })
+        });
+      } else {
+        const scopeId = getReconScopeSessionId();
+        const zone = document.getElementById('assignZoneSelect')?.value || '';
+        res = await reconApiFetch('/api/reconciliation/cases/bulk-assign', {
+          method: 'POST',
+          body: JSON.stringify({
+            session_id: scopeId === 'ALL' ? '' : scopeId,
+            zone,
+            assigned_to_user_id: targetUserId,
+            override_same_counter: overrideConfirmed,
+            override_reason: overrideReason
+          })
+        });
+      }
+
+      if (!res.ok) {
+        showToast((res.data && res.data.error) || 'Failed to assign recount task.', 'error');
+        return;
+      }
+
+      closeAssignRecountModal();
+      selectedReconCaseIds.clear();
+      showToast(`Assigned ${res.data.assigned_count || 1} recount task(s) successfully.`, 'success');
+      await backgroundSyncCloudDb(0);
+      renderReconciliationWorklist();
+      updateMyRecountBadges();
+    }
+
+    function renderMyRecountTasks() {
+      const container = document.getElementById('myRecountTasksContainer');
+      if (!container || !currentUser) return;
+      appDb = loadDatabase();
+      updateMyRecountBadges();
+
+      const rawTasks = (appDb.my_recount_tasks || []).filter(t => t.status !== 'CLOSED');
+      const zoneSel = document.getElementById('myRecountZoneFilter');
+      if (zoneSel) {
+        const prevZ = zoneSel.value || 'ALL';
+        const zones = Array.from(new Set(rawTasks.map(t => t.zone_location || 'General'))).sort();
+        zoneSel.innerHTML = '<option value="ALL">All Zones</option>' +
+          zones.map(z => `<option value="${escapeHtml(z)}">${escapeHtml(z)}</option>`).join('');
+        if (zones.includes(prevZ) || prevZ === 'ALL') zoneSel.value = prevZ;
+      }
+
+      const q = (document.getElementById('myRecountSearchInput')?.value || '').trim().toLowerCase();
+      const qz = document.getElementById('myRecountZoneFilter')?.value || 'ALL';
+
+      const filtered = rawTasks.filter(t => {
+        if (qz !== 'ALL' && (t.zone_location || 'General') !== qz) return false;
+        if (q) {
+          const hay = [t.sku, t.item_name, t.batch_no, t.zone_location, t.barcode, t.session_code]
+            .map(v => String(v || '').toLowerCase()).join(' ');
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      const badge = document.getElementById('myRecountPendingSummaryBadge');
+      if (badge) badge.textContent = `${filtered.length} task(s)`;
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<div style="text-align: center; padding: 2.5rem; color: var(--text-dim);">No assigned recount tasks matching your filter.</div>`;
+        return;
+      }
+
+      // Strictly Blind UI: never render book_qty_snapshot, first_count_qty_snapshot, or variance
+      container.innerHTML = filtered.map(t => {
+        const hasRecount = t.recount_qty !== null && t.recount_qty !== undefined;
+        return `
+          <div class="recount-task-card">
+            <div style="flex: 1; min-width: 240px;">
+              <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; margin-bottom: 4px;">
+                <span class="badge" style="font-family: var(--font-mono);">${escapeHtml(t.session_code || t.session_id)}</span>
+                ${getReconStatusBadgeHtml(t.status)}
+                ${t._pendingSync ? '<span class="badge badge-recon-open">Queued Offline</span>' : ''}
+              </div>
+              <div style="font-weight: 800; font-size: 0.96rem;">${escapeHtml(t.item_name)}</div>
+              <div style="font-size: 0.78rem; color: var(--text-dim); margin-top: 3px; font-family: var(--font-mono);">
+                SKU: <strong>${escapeHtml(t.sku)}</strong> ·
+                Batch: <strong>${escapeHtml(t.batch_no || '—')}</strong> ·
+                Zone: <strong>${escapeHtml(t.zone_location || 'General')}</strong> ·
+                UOM: <strong>${escapeHtml(t.uom || 'PCS')}</strong> ·
+                Expiry: <strong>${escapeHtml(t.expiry_date || '—')}</strong>
+              </div>
+              ${hasRecount ? `<div style="font-size: 0.75rem; color: #7c3aed; font-weight: 700; margin-top: 4px;">Submitted Recount: ${t.recount_qty} ${escapeHtml(t.uom || 'PCS')}</div>` : ''}
+            </div>
+            <div>
+              <button class="btn btn-primary" onclick="openBlindRecountModal('${escapeHtml(t.id)}')">
+                <i data-lucide="scan-barcode" style="width: 15px; height: 15px;"></i>
+                <span>${hasRecount ? 'Submit New Recount' : 'Enter Blind Recount'}</span>
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+      refreshLucideIcons(container);
+    }
+
+    async function syncMyRecountTasksNow() {
+      await backgroundSyncCloudDb(0);
+      renderMyRecountTasks();
+      showToast('Recount tasks synced with server.', 'info');
+    }
+
+    function openBlindRecountModal(caseId) {
+      appDb = loadDatabase();
+      const task = (appDb.my_recount_tasks || []).find(t => t.id === caseId)
+        || (appDb.reconciliation_cases || []).find(t => t.id === caseId);
+      if (!task) {
+        showToast('Assigned recount task not found.', 'error');
+        return;
+      }
+      _activeBlindRecountTask = task;
+
+      // Render strictly blind item metadata only (NO Book Qty, NO 1st Count Qty, NO Variance)
+      document.getElementById('blindRecountCaseId').value = task.id;
+      document.getElementById('blindRecountItemName').textContent = task.item_name || '';
+      document.getElementById('blindRecountItemMeta').textContent = `Session: ${task.session_code || task.session_id} · Status: ${task.status}`;
+      document.getElementById('blindRecountSku').textContent = task.sku || '—';
+      document.getElementById('blindRecountBatch').textContent = task.batch_no || '—';
+      document.getElementById('blindRecountZone').textContent = task.zone_location || 'General';
+      document.getElementById('blindRecountUom').textContent = task.uom || 'PCS';
+      document.getElementById('blindRecountExpiry').textContent = task.expiry_date || '—';
+      document.getElementById('blindRecountBarcode').textContent = task.barcode || task.sku || '—';
+
+      document.getElementById('blindRecountVerifyBarcode').value = '';
+      document.getElementById('blindRecountBarcodeStatus').textContent = '';
+      document.getElementById('blindRecountQtyInput').value = '';
+      document.getElementById('blindRecountNoteInput').value = '';
+      document.getElementById('blindRecountConfirmCheck').checked = false;
+
+      document.getElementById('blindRecountModalBackdrop').style.display = 'flex';
+      setTimeout(() => document.getElementById('blindRecountQtyInput')?.focus(), 80);
+    }
+
+    function closeBlindRecountModal() {
+      document.getElementById('blindRecountModalBackdrop').style.display = 'none';
+      _activeBlindRecountTask = null;
+    }
+
+    function checkBlindRecountBarcodeMatch() {
+      const el = document.getElementById('blindRecountBarcodeStatus');
+      const val = (document.getElementById('blindRecountVerifyBarcode')?.value || '').trim().toLowerCase();
+      if (!el || !_activeBlindRecountTask) return;
+      if (!val) { el.textContent = ''; return; }
+      const matches = [_activeBlindRecountTask.sku, _activeBlindRecountTask.barcode]
+        .filter(Boolean).some(v => String(v).trim().toLowerCase() === val);
+      el.textContent = matches ? '✓ Barcode/SKU verified!' : '⚠ Scanned value does not match SKU/Barcode';
+      el.style.color = matches ? '#10b981' : '#d97706';
+    }
+
+    async function submitBlindRecountForm(e) {
+      e.preventDefault();
+      const caseId = document.getElementById('blindRecountCaseId')?.value;
+      const qtyRaw = (document.getElementById('blindRecountQtyInput')?.value || '').trim();
+      const qty = parseFloat(qtyRaw);
+      const note = (document.getElementById('blindRecountNoteInput')?.value || '').trim();
+      if (!Number.isFinite(qty) || qty < 0) {
+        showToast('Enter a valid non-negative recount quantity.', 'error');
+        return;
+      }
+
+      const idempotencyKey = generateRecountIdempotencyKey(caseId);
+      const queuePayload = {
+        case_id: caseId,
+        counted_qty: qty,
+        note,
+        idempotency_key: idempotencyKey,
+        counted_at: new Date().toISOString(),
+        device_platform: window.AndroidStockStorage ? 'ANDROID_APK' : 'WEB_PWA'
+      };
+
+      enqueuePendingRecountSync(queuePayload);
+
+      // Optimistic local state update (blind safe)
+      appDb = loadDatabase();
+      const tIdx = (appDb.my_recount_tasks || []).findIndex(t => t.id === caseId);
+      if (tIdx !== -1) {
+        appDb.my_recount_tasks[tIdx].recount_qty = qty;
+        appDb.my_recount_tasks[tIdx].status = 'PENDING_APPROVAL';
+        appDb.my_recount_tasks[tIdx].recounted_at = queuePayload.counted_at;
+        appDb.my_recount_tasks[tIdx]._pendingSync = true;
+        saveDatabase(appDb, true);
+      }
+
+      const syncRes = await postSingleRecountToCloud(queuePayload);
+      if (syncRes.ok) {
+        removePendingRecountSync(idempotencyKey);
+        showToast('Blind recount recorded successfully as new RECOUNT entry!', 'success');
+        await backgroundSyncCloudDb(0);
+      } else if (syncRes.status >= 400 && syncRes.status < 500 && syncRes.status !== 401 && syncRes.status !== 429) {
+        removePendingRecountSync(idempotencyKey);
+        showToast(syncRes.error || 'Recount rejected by server.', 'error');
+        return;
+      } else {
+        showToast('Offline / network issue — recount saved locally with idempotency protection and will sync automatically.', 'warning');
+      }
+
+      const openNext = document.getElementById('blindRecountNextCheck')?.checked;
+      closeBlindRecountModal();
+      renderMyRecountTasks();
+      renderReconciliationWorklist();
+
+      if (openNext) {
+        appDb = loadDatabase();
+        const nextTask = (appDb.my_recount_tasks || []).find(t => t.id !== caseId && t.status === 'ASSIGNED');
+        if (nextTask) {
+          openBlindRecountModal(nextTask.id);
+        }
+      }
+    }
+
+    async function openReconDecisionModal(caseId) {
+      if (!currentUser || currentUser.role === 'COUNTER') return;
+      const res = await reconApiFetch(`/api/reconciliation/cases/${encodeURIComponent(caseId)}`);
+      if (!res.ok || !res.data || !res.data.case) {
+        showToast((res.data && res.data.error) || 'Failed to load case details.', 'error');
+        return;
+      }
+      _activeDecisionCase = res.data.case;
+      _activeDecisionEntries = res.data.entries || [];
+      renderReconDecisionModalContent();
+      document.getElementById('reconDecisionModalBackdrop').style.display = 'flex';
+    }
+
+    function closeReconDecisionModal() {
+      document.getElementById('reconDecisionModalBackdrop').style.display = 'none';
+      _activeDecisionCase = null;
+      _activeDecisionEntries = [];
+    }
+
+    function renderReconDecisionModalContent() {
+      const c = _activeDecisionCase;
+      if (!c) return;
+      const blindHidden = c.book_qty_snapshot === undefined;
+      const isClosed = c.status === 'CLOSED';
+      const isAdminStrict = currentUser && currentUser.role === 'ADMIN';
+
+      document.getElementById('decisionCaseId').value = c.id;
+      document.getElementById('decisionCaseStatusBadge').outerHTML = `<span class="badge" id="decisionCaseStatusBadge">${escapeHtml(c.status)}</span>`;
+      document.getElementById('decisionCaseTypeBadge').textContent = c.case_type || 'VARIANCE';
+      const fxBadge = document.getElementById('decisionFixedBadge');
+      if (fxBadge) fxBadge.innerHTML = `Variance Fixed: ${getVarianceFixedBadgeHtml(c.variance_fixed)}`;
+
+      document.getElementById('decisionItemTitle').textContent = `${c.sku} — ${c.item_name}`;
+      document.getElementById('decisionItemMeta').textContent = `Session: ${c.session_code || c.session_id} · Batch: ${c.batch_no || '—'} · Zone: ${c.zone_location || 'General'} · UOM: ${c.uom || 'PCS'} · Expiry: ${c.expiry_date || '—'}`;
+
+      document.getElementById('decBookQty').textContent = blindHidden ? 'Hidden' : Number(c.book_qty_snapshot || 0);
+      document.getElementById('decFirstQty').textContent = blindHidden ? 'Hidden' : (c.first_count_qty_snapshot !== null && c.first_count_qty_snapshot !== undefined ? c.first_count_qty_snapshot : '0');
+      document.getElementById('decFirstCounterMeta').textContent = `${c.first_counter_name || '—'}`;
+      document.getElementById('decFirstVar').textContent = blindHidden ? 'Hidden' : `${Number(c.first_variance || 0) > 0 ? '+' : ''}${Number(c.first_variance || 0)}`;
+      document.getElementById('decRecountQty').textContent = (c.recount_qty !== null && c.recount_qty !== undefined) ? c.recount_qty : '—';
+      document.getElementById('decRecounterMeta').textContent = c.recounted_by_name ? `${c.recounted_by_name}` : 'Awaiting recount';
+      document.getElementById('decFinalCountQty').textContent = (c.final_count_qty !== null && c.final_count_qty !== undefined) ? c.final_count_qty : '—';
+      document.getElementById('decAcceptedQty').textContent = (c.final_accepted_qty !== null && c.final_accepted_qty !== undefined) ? c.final_accepted_qty : 'Pending';
+
+      // Suggestion Banner (never auto-closes)
+      const sugBanner = document.getElementById('reconSuggestionBanner');
+      const sugText = document.getElementById('reconSuggestionText');
+      if (!blindHidden && c.comparison_flag) {
+        let msg = '';
+        if (c.comparison_flag === 'RECOUNT_MATCHED_BOOK') {
+          msg = 'Comparison Suggestion: Recount matches Book Qty. Suggest Fixed = Yes, Reason = Counting Error (Manual confirmation required).';
+        } else if (c.comparison_flag === 'RECOUNT_MATCHED_FIRST') {
+          msg = `Comparison Suggestion: Recount confirms First Count. Suggest Fixed = No, Reason = ${RECON_REASON_LABELS[c.suggested_reason] || c.suggested_reason}.`;
+        } else if (c.comparison_flag === 'THIRD_COUNT_REQUIRED') {
+          msg = 'Flagged for Supervisor 3rd Count (FINAL): Recount differs from both Book Qty and First Count.';
+        }
+        sugText.textContent = msg;
+        sugBanner.style.display = msg ? 'flex' : 'none';
+      } else {
+        sugBanner.style.display = 'none';
+      }
+
+      // Entries History List
+      const listEl = document.getElementById('reconEntriesHistoryList');
+      if (_activeDecisionEntries.length === 0) {
+        listEl.innerHTML = '<div style="font-size: 0.78rem; color: var(--text-dim); padding: 0.6rem;">No count entries recorded for this case yet.</div>';
+      } else {
+        listEl.innerHTML = _activeDecisionEntries.map(ent => {
+          const canVoid = !ent.is_voided && !isClosed && (ent.count_type === 'RECOUNT' || ent.count_type === 'FINAL');
+          const dt = ent.counted_at ? new Date(ent.counted_at).toLocaleString() : '';
+          return `
+            <div class="recon-entry-row ${ent.is_voided ? 'is-voided' : ''}">
+              <div>
+                <div style="display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap;">
+                  <span class="badge" style="font-family: var(--font-mono); font-size: 0.7rem;">${escapeHtml(ent.count_type)}</span>
+                  <strong style="font-family: var(--font-mono); font-size: 0.92rem; ${ent.is_voided ? 'text-decoration: line-through;' : ''}">${ent.counted_qty} ${escapeHtml(c.uom || 'PCS')}</strong>
+                  <span style="font-size: 0.75rem; color: var(--text-dim);">by ${escapeHtml(ent.counted_by_name || '')} · ${escapeHtml(dt)}</span>
+                  ${ent.is_voided ? '<span class="badge badge-fixed-no">VOIDED</span>' : ''}
+                </div>
+                ${ent.note ? `<div style="font-size: 0.74rem; color: var(--text-dim); margin-top: 2px;">Note: ${escapeHtml(ent.note)}</div>` : ''}
+                ${ent.is_voided ? `<div style="font-size: 0.74rem; color: #dc2626; margin-top: 2px;">Voided by ${escapeHtml(ent.voided_by_name || '')}: ${escapeHtml(ent.void_reason || '')}</div>` : ''}
+              </div>
+              ${canVoid ? `<button type="button" class="btn btn-secondary btn-sm" onclick="promptVoidCountEntry('${escapeHtml(ent.id)}')">Void</button>` : ''}
+            </div>
+          `;
+        }).join('');
+      }
+
+      document.getElementById('btnToggleFinalCountForm').style.display = isClosed ? 'none' : '';
+      document.getElementById('reconFinalCountBox').style.display = 'none';
+      document.getElementById('reconVoidEntryBox').style.display = 'none';
+
+      // Close Decision Inputs (Fixed stays empty until closed)
+      const fxEl = document.getElementById('decVarianceFixedInput');
+      const rsEl = document.getElementById('decReasonCodeInput');
+      const faEl = document.getElementById('decFinalAcceptedQtyInput');
+      const rmEl = document.getElementById('decRemarksInput');
+      const submitBtn = document.getElementById('btnCloseReconCaseSubmit');
+      const roNotice = document.getElementById('decClosedReadonlyNotice');
+
+      fxEl.value = isClosed ? (c.variance_fixed || '') : '';
+      rsEl.value = c.reason_code || '';
+      faEl.value = (c.final_accepted_qty !== null && c.final_accepted_qty !== undefined)
+        ? c.final_accepted_qty
+        : ((c.final_count_qty !== null && c.final_count_qty !== undefined) ? c.final_count_qty : ((c.recount_qty !== null && c.recount_qty !== undefined) ? c.recount_qty : ''));
+      rmEl.value = c.remarks || '';
+
+      [fxEl, rsEl, faEl, rmEl].forEach(el => { el.disabled = isClosed; });
+      if (submitBtn) submitBtn.style.display = isClosed ? 'none' : '';
+      if (roNotice) roNotice.style.display = isClosed ? 'block' : 'none';
+
+      const reopenSec = document.getElementById('decAdminReopenSection');
+      if (reopenSec) reopenSec.style.display = (isClosed && isAdminStrict) ? 'block' : 'none';
+      updateCloseDecisionRemarksRequirement();
+    }
+
+    function applyReconSuggestionToForm() {
+      const c = _activeDecisionCase;
+      if (!c || c.status === 'CLOSED') return;
+      if (c.suggested_fixed) document.getElementById('decVarianceFixedInput').value = c.suggested_fixed;
+      if (c.suggested_reason) document.getElementById('decReasonCodeInput').value = c.suggested_reason;
+      if (c.recount_qty !== null && c.recount_qty !== undefined) {
+        document.getElementById('decFinalAcceptedQtyInput').value = c.recount_qty;
+      }
+      updateCloseDecisionRemarksRequirement();
+    }
+
+    function updateCloseDecisionRemarksRequirement() {
+      const fx = document.getElementById('decVarianceFixedInput')?.value;
+      const rs = document.getElementById('decReasonCodeInput')?.value;
+      const mandatory = fx === 'NO' || rs === 'OTHER';
+      const badge = document.getElementById('decRemarksRequiredBadge');
+      const ta = document.getElementById('decRemarksInput');
+      if (badge) badge.style.display = mandatory ? 'inline' : 'none';
+      if (ta) ta.required = mandatory;
+    }
+
+    function toggleFinalCountEntryBox() {
+      const box = document.getElementById('reconFinalCountBox');
+      if (!box) return;
+      box.style.display = box.style.display === 'none' ? 'block' : 'none';
+    }
+
+    async function submitSupervisorFinalCount() {
+      const c = _activeDecisionCase;
+      if (!c) return;
+      const qty = parseFloat((document.getElementById('reconFinalCountQtyInput')?.value || '').trim());
+      const note = (document.getElementById('reconFinalCountNoteInput')?.value || '').trim();
+      if (!Number.isFinite(qty) || qty < 0) {
+        showToast('Enter a valid 3rd/final count quantity.', 'error');
+        return;
+      }
+      const res = await reconApiFetch(`/api/reconciliation/cases/${encodeURIComponent(c.id)}/final-count`, {
+        method: 'POST',
+        body: JSON.stringify({
+          counted_qty: qty,
+          note,
+          idempotency_key: generateRecountIdempotencyKey(`${c.id}-final`)
+        })
+      });
+      if (!res.ok) {
+        showToast((res.data && res.data.error) || 'Failed to save supervisor 3rd count.', 'error');
+        return;
+      }
+      showToast('Supervisor FINAL (3rd) count entry saved!', 'success');
+      document.getElementById('reconFinalCountQtyInput').value = '';
+      document.getElementById('reconFinalCountNoteInput').value = '';
+      await openReconDecisionModal(c.id);
+      await backgroundSyncCloudDb(0);
+      renderReconciliationWorklist();
+    }
+
+    function promptVoidCountEntry(entryId) {
+      document.getElementById('voidEntryTargetId').value = entryId;
+      document.getElementById('voidEntryReasonInput').value = '';
+      document.getElementById('reconVoidEntryBox').style.display = 'block';
+    }
+
+    async function confirmVoidCountEntry() {
+      const c = _activeDecisionCase;
+      const entryId = document.getElementById('voidEntryTargetId')?.value;
+      const reason = (document.getElementById('voidEntryReasonInput')?.value || '').trim();
+      if (!entryId || !reason) {
+        showToast('Written reason is mandatory to void a count entry.', 'error');
+        return;
+      }
+      const res = await reconApiFetch(`/api/reconciliation/entries/${encodeURIComponent(entryId)}/void`, {
+        method: 'POST',
+        body: JSON.stringify({ reason })
+      });
+      if (!res.ok) {
+        showToast((res.data && res.data.error) || 'Failed to void count entry.', 'error');
+        return;
+      }
+      showToast('Count entry voided while preserving historical ledger record.', 'success');
+      await openReconDecisionModal(c.id);
+      await backgroundSyncCloudDb(0);
+      renderReconciliationWorklist();
+    }
+
+    async function submitCloseCaseDecision(e) {
+      e.preventDefault();
+      const caseId = document.getElementById('decisionCaseId')?.value;
+      const variance_fixed = document.getElementById('decVarianceFixedInput')?.value;
+      const reason_code = document.getElementById('decReasonCodeInput')?.value;
+      const finalAcceptedRaw = (document.getElementById('decFinalAcceptedQtyInput')?.value || '').trim();
+      const final_accepted_qty = parseFloat(finalAcceptedRaw);
+      const remarks = (document.getElementById('decRemarksInput')?.value || '').trim();
+
+      if (!variance_fixed || !reason_code || finalAcceptedRaw === '' || !Number.isFinite(final_accepted_qty)) {
+        showToast('Variance Fixed, Reason Code, and Final Accepted Qty are required.', 'error');
+        return;
+      }
+      if ((variance_fixed === 'NO' || reason_code === 'OTHER') && !remarks) {
+        showToast('Remarks are mandatory when Variance Fixed is No or Reason is Other.', 'error');
+        return;
+      }
+
+      const res = await reconApiFetch(`/api/reconciliation/cases/${encodeURIComponent(caseId)}/close`, {
+        method: 'POST',
+        body: JSON.stringify({ variance_fixed, reason_code, final_accepted_qty, remarks })
+      });
+      if (!res.ok) {
+        showToast((res.data && res.data.error) || 'Failed to close reconciliation case.', 'error');
+        return;
+      }
+
+      closeReconDecisionModal();
+      showToast('Reconciliation case closed! Closed record is now read-only.', 'success');
+      await backgroundSyncCloudDb(0);
+      renderReconciliationWorklist();
+      updateMyRecountBadges();
+    }
+
+    async function submitReopenCase() {
+      const c = _activeDecisionCase;
+      if (!c) return;
+      const reason = (document.getElementById('decReopenReasonInput')?.value || '').trim();
+      if (!reason) {
+        showToast('Mandatory Admin reason required to reopen a closed case.', 'error');
+        return;
+      }
+      const res = await reconApiFetch(`/api/reconciliation/cases/${encodeURIComponent(c.id)}/reopen`, {
+        method: 'POST',
+        body: JSON.stringify({ reason })
+      });
+      if (!res.ok) {
+        showToast((res.data && res.data.error) || 'Reopen failed.', 'error');
+        return;
+      }
+      showToast('Closed case reopened for Admin/Executive review.', 'success');
+      await openReconDecisionModal(c.id);
+      await backgroundSyncCloudDb(0);
+      renderReconciliationWorklist();
+    }
+
+    async function downloadReconciliationPowerBi(format = 'xlsx') {
+      if (!currentUser || currentUser.role === 'COUNTER') {
+        showToast('Forbidden: Counters cannot export reconciliation reports.', 'error');
+        return;
+      }
+      const scopeId = getReconScopeSessionId();
+      appDb = loadDatabase();
+      const targetSes = scopeId !== 'ALL' ? (appDb.sessions || []).find(s => s.id === scopeId) : null;
+      if (isExecutive(currentUser) && !isManagerOrAdmin(currentUser)) {
+        const allowed = targetSes
+          ? Boolean(targetSes.executive_report_approved)
+          : (appDb.sessions || []).some(s => s.executive_report_approved);
+        if (!allowed) {
+          showToast('Executive export is restricted until Administrator approves Executive Report Export for the session.', 'error');
+          return;
+        }
+      }
+
+      const token = getAuthToken();
+      const url = `/api/sessions/${encodeURIComponent(scopeId)}/reconciliation/export?format=${encodeURIComponent(format)}`;
+      try {
+        const res = await fetch(url, {
+          headers: token ? { 'Authorization': `Bearer ${token}` } : {},
+          credentials: 'same-origin'
+        });
+        if (!res.ok) {
+          let errMsg = `Export failed (${res.status})`;
+          try { const j = await res.json(); if (j && j.error) errMsg = j.error; } catch (_) { }
+          showToast(errMsg, 'error');
+          return;
+        }
+        const dateStr = new Date().toISOString().slice(0, 10);
+        const sesLabel = targetSes ? String(targetSes.session_code || scopeId).replace(/[^a-zA-Z0-9_-]+/g, '_') : 'ALL_SESSIONS';
+        if (format === 'csv') {
+          const csvText = await res.text();
+          await saveFileCrossPlatform(csvText, `Lina_Reconciliation_PowerBI_${sesLabel}_${dateStr}.csv`, 'text/csv;charset=utf-8;');
+        } else {
+          const ab = await res.arrayBuffer();
+          await saveFileCrossPlatform(new Uint8Array(ab), `Lina_Reconciliation_PowerBI_${sesLabel}_${dateStr}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        }
+        showToast(`Power BI Reconciliation ${format.toUpperCase()} downloaded (ready for SharePoint upload)!`, 'success');
+      } catch (err) {
+        showToast('Network error downloading reconciliation export: ' + (err.message || err), 'error');
+      }
+    }
+
+    window.isFirstCountFrozen = isFirstCountFrozen;
+    window.RECON_PBI_HEADERS = RECON_PBI_HEADERS;
+    window.updateMyRecountBadges = updateMyRecountBadges;
+    window.renderReconciliationWorklist = renderReconciliationWorklist;
+    window.toggleReconCaseSelection = toggleReconCaseSelection;
+    window.toggleReconSelectAll = toggleReconSelectAll;
+    window.applyReconKpiFilter = applyReconKpiFilter;
+    window.resetReconWorklistFilters = resetReconWorklistFilters;
+    window.handleBannerReconciliationAction = handleBannerReconciliationAction;
+    window.startSessionReconciliation = startSessionReconciliation;
+    window.regenerateSessionReconciliation = regenerateSessionReconciliation;
+    window.saveReconciliationTolerance = saveReconciliationTolerance;
+    window.completeSessionReconciliation = completeSessionReconciliation;
+    window.openForceCompleteModal = openForceCompleteModal;
+    window.closeForceCompleteModal = closeForceCompleteModal;
+    window.submitForceCompleteReconciliation = submitForceCompleteReconciliation;
+    window.openAssignRecountModal = openAssignRecountModal;
+    window.closeAssignRecountModal = closeAssignRecountModal;
+    window.checkAssignSameCounterWarning = checkAssignSameCounterWarning;
+    window.submitAssignRecountForm = submitAssignRecountForm;
+    window.renderMyRecountTasks = renderMyRecountTasks;
+    window.syncMyRecountTasksNow = syncMyRecountTasksNow;
+    window.openBlindRecountModal = openBlindRecountModal;
+    window.closeBlindRecountModal = closeBlindRecountModal;
+    window.checkBlindRecountBarcodeMatch = checkBlindRecountBarcodeMatch;
+    window.submitBlindRecountForm = submitBlindRecountForm;
+    window.openReconDecisionModal = openReconDecisionModal;
+    window.closeReconDecisionModal = closeReconDecisionModal;
+    window.applyReconSuggestionToForm = applyReconSuggestionToForm;
+    window.updateCloseDecisionRemarksRequirement = updateCloseDecisionRemarksRequirement;
+    window.toggleFinalCountEntryBox = toggleFinalCountEntryBox;
+    window.submitSupervisorFinalCount = submitSupervisorFinalCount;
+    window.promptVoidCountEntry = promptVoidCountEntry;
+    window.confirmVoidCountEntry = confirmVoidCountEntry;
+    window.submitCloseCaseDecision = submitCloseCaseDecision;
+    window.submitReopenCase = submitReopenCase;
+    window.downloadReconciliationPowerBi = downloadReconciliationPowerBi;
+    window.flushPendingRecountQueue = flushPendingRecountQueue;
+    window.getPendingRecountQueue = getPendingRecountQueue;
+
+    // ==========================================
     // LIVE APP UPDATE NOTIFICATION & NETWORK RECOVERY
     // ==========================================
-    window.LINA_CLIENT_VERSION = '5.9.0';
+    window.LINA_CLIENT_VERSION = '5.10.0';
     let _pendingSwRegistration = null;
     let _latestServerVersionInfo = null;
     let _isApplyingSystemUpdate = false;
@@ -18285,14 +20657,14 @@
     if ('caches' in window) {
       caches.keys().then(keys => {
         keys.forEach(k => {
-          if (k !== 'lina-stock-cache-v9') caches.delete(k);
+          if (k !== 'lina-stock-cache-v10') caches.delete(k);
         });
       }).catch(() => { });
     }
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js?v=9').then((reg) => {
+        navigator.serviceWorker.register('./sw.js?v=10').then((reg) => {
           _pendingSwRegistration = reg;
           // Proactively check for updates on startup
           reg.update().catch(() => { });
@@ -18461,6 +20833,12 @@
       aria-label="Discrepancies">
       <i data-lucide="scale"></i>
       <span>Variances</span>
+    </button>
+    <button class="mobile-bottom-tab counter-only-flex" data-view="recount-tasks"
+      onclick="mobileNavigateTo('recount-tasks')" aria-label="My Recounts">
+      <i data-lucide="clipboard-check"></i>
+      <span>Recounts</span>
+      <span class="tab-badge" id="bottomRecountBadge" style="display: none;">0</span>
     </button>
     <button class="mobile-bottom-tab" onclick="toggleMobileNavDrawer(true)" aria-label="Open Navigation Menu">
       <i data-lucide="menu"></i>

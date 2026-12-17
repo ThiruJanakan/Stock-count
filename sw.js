@@ -3,7 +3,7 @@
  * Progressive Web Application (PWA) Service Worker
  */
 
-const CACHE_NAME = 'lina-stock-cache-v9';
+const CACHE_NAME = 'lina-stock-cache-v10';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -91,8 +91,8 @@ self.addEventListener('fetch', (event) => {
         if (networkResponse && networkResponse.status === 200) {
           const responseToCache = networkResponse.clone();
           caches.open(CACHE_NAME).then((cache) => {
-            cache.put(event.request, responseToCache).catch(() => {});
-          }).catch(() => {});
+            cache.put(event.request, responseToCache).catch(() => { });
+          }).catch(() => { });
         }
         if (networkResponse && networkResponse.status === 404) {
           return caches.match('/404.html').then((cached404) => cached404 || networkResponse);
@@ -118,8 +118,8 @@ self.addEventListener('fetch', (event) => {
         if (event.request.url.startsWith('http://') || event.request.url.startsWith('https://')) {
           const responseToCache = networkResponse.clone();
           caches.open(CACHE_NAME).then((cache) => {
-            cache.put(event.request, responseToCache).catch(() => {});
-          }).catch(() => {});
+            cache.put(event.request, responseToCache).catch(() => { });
+          }).catch(() => { });
         }
         return networkResponse;
       }).catch(() => {
