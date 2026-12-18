@@ -1179,21 +1179,30 @@ module.exports = async function handler(req, res) {
         else if (k === 'assigned_all' || k === 'assigned_user_ids' || k === 'recount_show_qtys') staffFields[k] = v;
         else coreFields[k] = v;
       }
+      const patchTasks = [];
       if (Object.keys(coreFields).length > 0) {
-        await supabaseRequest(`count_sessions?id=eq.${encodeURIComponent(sessionId)}`, 'PATCH', coreFields);
+        patchTasks.push(supabaseRequest(`count_sessions?id=eq.${encodeURIComponent(sessionId)}`, 'PATCH', coreFields, { 'Prefer': 'return=minimal' }));
       }
       if (Object.keys(reconFields).length > 0) {
-        await supabaseRequest(`count_sessions?id=eq.${encodeURIComponent(sessionId)}`, 'PATCH', reconFields).catch(() => { });
+        patchTasks.push(supabaseRequest(`count_sessions?id=eq.${encodeURIComponent(sessionId)}`, 'PATCH', reconFields, { 'Prefer': 'return=minimal' }).catch(() => { }));
       }
+      let staffPatchPromise = null;
       if (Object.keys(staffFields).length > 0) {
-        const staffPatchRes = await supabaseRequest(`count_sessions?id=eq.${encodeURIComponent(sessionId)}`, 'PATCH', staffFields);
-        if (staffPatchRes && staffPatchRes.status >= 400 && isSupabaseMissingSchema(staffPatchRes)) {
-          const migHint = staffFields.recount_show_qtys !== undefined
-            ? 'database/migrations/20261217_recount_qty_visibility_supabase.sql'
-            : 'database/migrations/20261217_session_staff_assignment_supabase.sql';
-          return sendJson(503, {
-            error: `Session visibility / staff columns are not yet initialized in Supabase. Run ${migHint} first.`
-          });
+        staffPatchPromise = supabaseRequest(`count_sessions?id=eq.${encodeURIComponent(sessionId)}`, 'PATCH', staffFields, { 'Prefer': 'return=minimal' });
+        patchTasks.push(staffPatchPromise);
+      }
+      if (patchTasks.length > 0) {
+        await Promise.all(patchTasks);
+        if (staffPatchPromise) {
+          const staffPatchRes = await staffPatchPromise;
+          if (staffPatchRes && staffPatchRes.status >= 400 && isSupabaseMissingSchema(staffPatchRes)) {
+            const migHint = staffFields.recount_show_qtys !== undefined
+              ? 'database/migrations/20261217_recount_qty_visibility_supabase.sql'
+              : 'database/migrations/20261217_session_staff_assignment_supabase.sql';
+            return sendJson(503, {
+              error: `Session visibility / staff columns are not yet initialized in Supabase. Run ${migHint} first.`
+            });
+          }
         }
       }
     }

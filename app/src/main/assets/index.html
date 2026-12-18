@@ -7217,7 +7217,7 @@
         <input type="hidden" id="assignSingleCaseId" value="" />
         <div class="form-group" id="assignZoneGroup" style="display: none;">
           <label class="form-label">Select Zone / Location</label>
-          <select id="assignZoneSelect" class="form-select" onchange="checkAssignSameCounterWarning()"></select>
+          <select id="assignZoneSelect" class="form-select" onchange="onAssignZoneSelectionChange()"></select>
         </div>
         <div class="form-group" id="assignModeBehaviorWrap" style="display: none;">
           <label class="form-label">Allocation Behavior</label>
@@ -20795,13 +20795,17 @@
         });
       } catch (_) { }
 
-      try {
-        ['reconWorklistStatusFilter', 'reconWorklistZoneFilter', 'reconWorklistFixedFilter', 'reconWorklistAssignedFilter'].forEach(selId => {
-          const el = document.getElementById(selId);
-          if (el) autoFitSelectWidth(el, 120, 280, false);
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => {
+          try {
+            ['reconWorklistStatusFilter', 'reconWorklistZoneFilter', 'reconWorklistFixedFilter', 'reconWorklistAssignedFilter'].forEach(selId => {
+              const el = document.getElementById(selId);
+              if (el) autoFitSelectWidth(el, 120, 280, false);
+            });
+            if (rwSel) autoFitSelectWidth(rwSel, 220, 580, false);
+          } catch (_) { }
         });
-        if (rwSel) autoFitSelectWidth(rwSel, 220, 580, false);
-      } catch (_) { }
+      }
 
       const filtered = allScopeCases.filter(c => {
         if (qStatus !== 'ALL' && c.status !== qStatus) return false;
@@ -20833,7 +20837,6 @@
             : 'No variance cases recorded for this scope (all items matched!).')
           : 'No reconciliation cases match the current filters.';
         tbody.innerHTML = `<tr><td colspan="13" style="text-align: center; padding: 2rem; color: var(--text-dim);">${escapeHtml(msg)}</td></tr>`;
-        refreshLucideIcons(tbody);
         return;
       }
 
@@ -20907,8 +20910,8 @@
             </td>
             <td style="white-space: nowrap;">
               <div style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
-                ${!isClosed ? `<button class="btn btn-secondary btn-sm" onclick="openAssignRecountModal('SINGLE', '${escapeHtml(c.id)}')" title="Assign Recount"><i data-lucide="user-plus" style="width: 13px; height: 13px;"></i><span>Assign</span></button>` : ''}
-                ${(!isClosed && isCurrentUserAssigned) ? `<button class="btn btn-secondary btn-sm" onclick="openBlindRecountModal('${escapeHtml(c.id)}')" title="Perform Recount"><i data-lucide="clipboard-check" style="width: 13px; height: 13px; color: #8b5cf6;"></i><span>Recount</span></button>` : ''}
+                ${!isClosed ? `<button class="btn btn-secondary btn-sm" onclick="openAssignRecountModal('SINGLE', '${escapeHtml(c.id)}')" title="Assign Recount"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/></svg><span>Assign</span></button>` : ''}
+                ${(!isClosed && isCurrentUserAssigned) ? `<button class="btn btn-secondary btn-sm" onclick="openBlindRecountModal('${escapeHtml(c.id)}')" title="Perform Recount"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#8b5cf6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></svg><span>Recount</span></button>` : ''}
                 <button class="btn ${isClosed ? 'btn-secondary' : 'btn-primary'} btn-sm" onclick="openReconDecisionModal('${escapeHtml(c.id)}')">
                   <span>${isClosed ? 'View / Audit' : 'Review & Close'}</span>
                 </button>
@@ -20917,7 +20920,6 @@
           </tr>
         `;
       }).join('');
-      refreshLucideIcons(tbody);
     }
 
     function toggleReconCaseSelection(caseId, isChecked) {
@@ -21204,8 +21206,13 @@
 
     const _assignRecountSelectedIds = new Set();
     let _assignRecountInFlight = false;
+    let _assignTargetCasesCache = [];
+    const _assignConflictSkusByUserId = new Map();
 
-    function getAssignTargetCases() {
+    function getAssignTargetCases(useCache = false) {
+      if (useCache && Array.isArray(_assignTargetCasesCache) && _assignTargetCasesCache.length > 0) {
+        return _assignTargetCasesCache;
+      }
       appDb = loadDatabase();
       const mode = document.getElementById('assignModalMode')?.value || 'SINGLE';
       const allCases = appDb.reconciliation_cases || [];
@@ -21233,6 +21240,19 @@
       return [];
     }
 
+    function rebuildAssignTargetCache() {
+      _assignTargetCasesCache = getAssignTargetCases(false);
+      _assignConflictSkusByUserId.clear();
+      const activeUsers = (appDb.users || []).filter(u => u.is_active !== false);
+      for (const u of activeUsers) {
+        const confCases = findSameCounterConflicts(u, _assignTargetCasesCache);
+        if (confCases.length > 0) {
+          _assignConflictSkusByUserId.set(String(u.id), confCases.map(c => c.sku || c.id));
+        }
+      }
+      return _assignTargetCasesCache;
+    }
+
     function updateAssignSelectedBadge() {
       const el = document.getElementById('assignSelectedUsersBadge');
       if (el) el.textContent = `${_assignRecountSelectedIds.size} selected`;
@@ -21241,8 +21261,6 @@
     function renderAssignTargetUsersList() {
       const listEl = document.getElementById('assignTargetUsersList');
       if (!listEl) return;
-      appDb = loadDatabase();
-      const targetCases = getAssignTargetCases();
       const q = (document.getElementById('assignUserSearchInput')?.value || '').trim().toLowerCase();
       const roleRank = { COUNTER: 0, EXECUTIVE: 1, SUPERVISOR: 2, MANAGER: 3, ADMIN: 4 };
       const activeUsers = (appDb.users || [])
@@ -21268,10 +21286,10 @@
       listEl.innerHTML = filtered.map(u => {
         const uid = String(u.id);
         const isChecked = _assignRecountSelectedIds.has(uid);
-        const confCount = findSameCounterConflicts(u, targetCases).length;
+        const confCount = (_assignConflictSkusByUserId.get(uid) || []).length;
         const display = u.full_name || u.username;
         return `
-          <label style="display: flex; align-items: flex-start; gap: 0.45rem; padding: 0.45rem 0.55rem; border-radius: var(--radius-sm); border: 1px solid ${isChecked ? 'var(--accent)' : 'var(--border)'}; background: ${isChecked ? 'rgba(59, 130, 246, 0.08)' : 'var(--bg-surface)'}; cursor: pointer; font-size: 0.8rem;">
+          <label data-assign-uid="${escapeHtml(uid)}" style="display: flex; align-items: flex-start; gap: 0.45rem; padding: 0.45rem 0.55rem; border-radius: var(--radius-sm); border: 1px solid ${isChecked ? 'var(--accent)' : 'var(--border)'}; background: ${isChecked ? 'rgba(59, 130, 246, 0.08)' : 'var(--bg-surface)'}; cursor: pointer; font-size: 0.8rem;">
             <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="toggleAssignRecountUser('${escapeHtml(uid)}', this.checked)" style="margin-top: 2px; accent-color: var(--accent);" />
             <div style="min-width: 0; flex: 1;">
               <div class="counter-name-exact" style="font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(display)}</div>
@@ -21296,28 +21314,35 @@
       if (checked) _assignRecountSelectedIds.add(uid);
       else _assignRecountSelectedIds.delete(uid);
       updateAssignSelectedBadge();
-      renderAssignTargetUsersList();
+      const listEl = document.getElementById('assignTargetUsersList');
+      const card = listEl && Array.from(listEl.querySelectorAll('label[data-assign-uid]')).find(el => el.getAttribute('data-assign-uid') === uid);
+      if (card) {
+        card.style.borderColor = checked ? 'var(--accent)' : 'var(--border)';
+        card.style.background = checked ? 'rgba(59, 130, 246, 0.08)' : 'var(--bg-surface)';
+        const chk = card.querySelector('input[type="checkbox"]');
+        if (chk) chk.checked = checked;
+      } else {
+        renderAssignTargetUsersList();
+      }
       checkAssignSameCounterWarning();
     }
 
     function selectAllCountersInAssignModal(selectAll) {
       if (!selectAll) {
-        const modeBehaviorWrap = document.getElementById('assignModeBehaviorWrap');
-      const modeBehaviorSel = document.getElementById('assignModeBehaviorSelect');
-      const singleHintEl = document.getElementById('assignSingleHintNote');
-      if (modeBehaviorWrap) modeBehaviorWrap.style.display = (mode === 'BULK' || mode === 'ZONE') ? '' : 'none';
-      if (modeBehaviorSel) modeBehaviorSel.value = 'REPLACE';
-      if (singleHintEl) singleHintEl.style.display = mode === 'SINGLE' ? '' : 'none';
-
-      _assignRecountSelectedIds.clear();
+        _assignRecountSelectedIds.clear();
       } else {
-        appDb = loadDatabase();
-        const targetCases = getAssignTargetCases();
+        _assignRecountSelectedIds.clear();
         const counters = (appDb.users || []).filter(u => u.is_active !== false && u.role === 'COUNTER');
-        const safeCounters = counters.filter(u => findSameCounterConflicts(u, targetCases).length === 0);
+        const safeCounters = counters.filter(u => (_assignConflictSkusByUserId.get(String(u.id)) || []).length === 0);
         const pool = safeCounters.length > 0 ? safeCounters : counters;
         pool.forEach(u => _assignRecountSelectedIds.add(String(u.id)));
       }
+      renderAssignTargetUsersList();
+      checkAssignSameCounterWarning();
+    }
+
+    function onAssignZoneSelectionChange() {
+      rebuildAssignTargetCache();
       renderAssignTargetUsersList();
       checkAssignSameCounterWarning();
     }
@@ -21357,7 +21382,7 @@
       if (singleHintEl) singleHintEl.style.display = mode === 'SINGLE' ? '' : 'none';
 
       _assignRecountSelectedIds.clear();
-      const targetCases = getAssignTargetCases();
+      const targetCases = rebuildAssignTargetCache();
       if (mode === 'SINGLE' && targetCases[0]) {
         getCaseAssignedUserIdsClient(targetCases[0]).forEach(uid => _assignRecountSelectedIds.add(uid));
       }
@@ -21394,7 +21419,7 @@
     function checkAssignSameCounterWarning() {
       const selectedIds = Array.from(_assignRecountSelectedIds);
       const selectedUsers = (appDb.users || []).filter(u => selectedIds.includes(String(u.id)));
-      const targetCases = getAssignTargetCases();
+      const targetCases = getAssignTargetCases(true);
 
       const warnBox = document.getElementById('assignSameCounterWarning');
       const warnMsg = document.getElementById('assignSameCounterMsg');
@@ -21408,18 +21433,26 @@
         return;
       }
 
-      const conflicts = targetCases.filter(c => selectedUsers.some(u => findSameCounterConflicts(u, [c]).length > 0));
-      const conflictUsers = selectedUsers.filter(u => findSameCounterConflicts(u, targetCases).length > 0);
+      const conflictUsers = [];
+      const conflictSkuSet = new Set();
+      for (const u of selectedUsers) {
+        const skus = _assignConflictSkusByUserId.get(String(u.id)) || [];
+        if (skus.length > 0) {
+          conflictUsers.push(u);
+          for (const sku of skus) conflictSkuSet.add(sku);
+        }
+      }
 
-      if (conflicts.length === 0) {
+      if (conflictUsers.length === 0) {
         warnBox.style.display = 'none';
         submitBtn.disabled = false;
         return;
       }
 
       const conflictNames = conflictUsers.map(u => u.full_name || u.username).join(', ');
+      const sampleSkus = Array.from(conflictSkuSet).slice(0, 3).join(', ');
       warnBox.style.display = '';
-      warnMsg.textContent = `${conflictNames} performed the first count on ${conflicts.length} selected SKU(s) (${conflicts.slice(0, 3).map(c => c.sku).join(', ')}). Independent counter(s) recommended.`;
+      warnMsg.textContent = `${conflictNames} performed the first count on ${conflictSkuSet.size} selected SKU(s) (${sampleSkus}). Independent counter(s) recommended.`;
 
       if (currentUser && currentUser.role === 'ADMIN') {
         adminBox.style.display = '';
@@ -21442,19 +21475,19 @@
         return;
       }
       const selectedUsers = (appDb.users || []).filter(u => selectedIds.includes(String(u.id)));
-      const targetCases = getAssignTargetCases();
-      const conflicts = targetCases.filter(c => selectedUsers.some(u => findSameCounterConflicts(u, [c]).length > 0));
+      const hasConflicts = selectedUsers.some(u => (_assignConflictSkusByUserId.get(String(u.id)) || []).length > 0);
       const overrideConfirmed = document.getElementById('assignAdminOverrideCheck')?.checked === true;
       const overrideReason = (document.getElementById('assignAdminOverrideReason')?.value || '').trim();
 
-      if (conflicts.length > 0) {
+      if (hasConflicts) {
         checkAssignSameCounterWarning();
         if (!currentUser || currentUser.role !== 'ADMIN') {
           showToast('Only an Administrator can override assigning a recount to the same first counter. Please deselect that user.', 'error', 5000);
           return;
         }
         if (!overrideConfirmed || !overrideReason) {
-          showToast(`Segregation warning: Check "Admin Override" and enter a written reason (${conflicts.length} case(s) counted by selected operator), or choose other counters.`, 'warning', 6000);
+          const conflictSkusCount = new Set(selectedUsers.flatMap(u => _assignConflictSkusByUserId.get(String(u.id)) || [])).size;
+          showToast(`Segregation warning: Check "Admin Override" and enter a written reason (${conflictSkusCount} case(s) counted by selected operator), or choose other counters.`, 'warning', 6000);
           const chk = document.getElementById('assignAdminOverrideCheck');
           const reasonInp = document.getElementById('assignAdminOverrideReason');
           if (!overrideConfirmed && chk) chk.focus();
@@ -21530,12 +21563,15 @@
           return;
         }
 
-        // Instant optimistic local state merge — no blocking UI wait on full cloud download
+        // Instant optimistic UI transition: close modal & notify immediately, persist localStorage deferred
+        closeAssignRecountModal();
+        selectedReconCaseIds.clear();
+        showToast(`Assigned ${res.data.assigned_count || 1} recount task(s) to ${selectedIds.length} recounter(s).`, 'success');
+
         const returnedCases = Array.isArray(res.data && res.data.cases)
           ? res.data.cases
           : ((res.data && res.data.case) ? [res.data.case] : []);
         if (returnedCases.length > 0) {
-          appDb = loadDatabase();
           const caseMap = new Map((appDb.reconciliation_cases || []).map(c => [c.id, c]));
           const myTaskMap = new Map((appDb.my_recount_tasks || []).map(t => [t.id, t]));
           const uidStr = String(currentUser ? currentUser.id : '');
@@ -21552,21 +21588,12 @@
           }
           appDb.reconciliation_cases = Array.from(caseMap.values());
           appDb.my_recount_tasks = Array.from(myTaskMap.values());
-          saveDatabase(appDb, true);
+          saveDatabase(appDb, false);
         }
 
-        closeAssignRecountModal();
-        selectedReconCaseIds.clear();
-        showToast(`Assigned ${res.data.assigned_count || 1} recount task(s) to ${selectedIds.length} recounter(s).`, 'success');
+        window._lastLiveReconSyncAt = Date.now();
         renderReconciliationWorklist();
         updateMyRecountBadges();
-        // Refresh full cloud snapshot quietly in the background
-        backgroundSyncCloudDb(0).then(() => {
-          try {
-            renderReconciliationWorklist();
-            updateMyRecountBadges();
-          } catch (_) { }
-        }).catch(() => { });
       } finally {
         _assignRecountInFlight = false;
         if (submitBtn) {
@@ -22314,6 +22341,7 @@
     window.selectAllCountersInAssignModal = selectAllCountersInAssignModal;
     window.filterAssignRecountUsers = filterAssignRecountUsers;
     window.checkAssignSameCounterWarning = checkAssignSameCounterWarning;
+    window.onAssignZoneSelectionChange = onAssignZoneSelectionChange;
     window.submitAssignRecountForm = submitAssignRecountForm;
     window.openRecountTaskSession = openRecountTaskSession;
     window.closeRecountTaskSession = closeRecountTaskSession;

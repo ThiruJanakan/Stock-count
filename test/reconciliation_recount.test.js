@@ -2034,4 +2034,116 @@ describe('Lina Stock Count · Reconciliation & Blind Recount Suite', () => {
       if (prevKey === undefined) delete process.env.SUPABASE_SECRET_KEY; else process.env.SUPABASE_SECRET_KEY = prevKey;
     }
   });
+
+  test('TST-REC-14: Vercel bulk-assign 98 cases uses minimal Prefer headers, parallel reads/writes, and Server-Timing', async () => {
+    const https = require('node:https');
+    const { EventEmitter } = require('node:events');
+    const { signSessionToken } = require('../lib/security');
+    const apiModulePath = require.resolve('../api/index.js');
+
+    const prevSkip = process.env.SKIP_SUPABASE;
+    const prevUrl = process.env.SUPABASE_URL;
+    const prevKey = process.env.SUPABASE_SECRET_KEY;
+    const origHttpsRequest = https.request;
+
+    const adminUser = { id: 'u-admin', username: 'Chinthaka', full_name: 'Central Admin', role: 'ADMIN', is_active: true };
+    const c1User = { id: 'u-c1', username: 'Indunil', full_name: 'Indunil Buddhika', role: 'COUNTER', is_active: true };
+    const mockCases = Array.from({ length: 98 }, (_, idx) => ({
+      id: `rc-fast-${String(idx + 1).padStart(3, '0')}`,
+      session_id: 'ses-fast-98',
+      sku: `PM/CAP/${String(idx + 1).padStart(3, '0')}`,
+      item_name: `Cap Item ${idx + 1}`,
+      zone_location: 'Warehouse A',
+      status: 'OPEN',
+      first_counter_user_id: 'u-c1',
+      first_counter_name: 'Indunil Buddhika',
+      book_qty_snapshot: 100,
+      first_count_qty_snapshot: 95,
+      first_variance: -5,
+      assigned_to_user_ids: []
+    }));
+
+    const sbCalls = [];
+    try {
+      process.env.SKIP_SUPABASE = 'false';
+      process.env.SUPABASE_URL = 'https://mock.supabase.local';
+      process.env.SUPABASE_SECRET_KEY = 'mock-secret-key';
+
+      https.request = (opts, cb) => {
+        const reqEmitter = new EventEmitter();
+        reqEmitter.write = () => {};
+        reqEmitter.end = () => {
+          const reqPath = String(opts.path || '');
+          const method = String(opts.method || 'GET').toUpperCase();
+          sbCalls.push({ method, path: reqPath, prefer: opts.headers && opts.headers.Prefer });
+          let payload = [];
+          if (reqPath.includes('/stock_users')) {
+            payload = reqPath.includes('id=eq.u-c1') ? [c1User] : [adminUser, c1User];
+          }
+          else if (reqPath.includes('/reconciliation_cases') && method === 'GET') payload = mockCases;
+          else if (reqPath.includes('/audit_trails') && method === 'GET') payload = [{ event_hash: 'prev-hash-999' }];
+          const resEmitter = new EventEmitter();
+          resEmitter.statusCode = 200;
+          process.nextTick(() => {
+            cb(resEmitter);
+            resEmitter.emit('data', JSON.stringify(payload));
+            resEmitter.emit('end');
+          });
+        };
+        return reqEmitter;
+      };
+
+      delete require.cache[apiModulePath];
+      const vercelHandler = require('../api/index.js');
+      const token = signSessionToken(adminUser);
+
+      const reqBody = JSON.stringify({
+        session_id: 'ses-fast-98',
+        case_ids: mockCases.map(c => c.id),
+        assigned_to_user_ids: ['u-c1'],
+        override_same_counter: true,
+        override_reason: 'Authorized recount'
+      });
+
+      const fakeReq = new EventEmitter();
+      fakeReq.url = '/api/reconciliation/cases/bulk-assign';
+      fakeReq.method = 'POST';
+      fakeReq.headers = { host: 'localhost', authorization: `Bearer ${token}`, 'content-type': 'application/json' };
+      fakeReq.socket = { remoteAddress: '127.0.0.1' };
+      let statusCode = 0;
+      let resHeaders = {};
+      let body = '';
+      await new Promise((resolve) => {
+        const fakeRes = {
+          setHeader: () => {},
+          writeHead: (code, hdrs) => { statusCode = code; resHeaders = hdrs || {}; },
+          end: (chunk) => { body = String(chunk || ''); resolve(); }
+        };
+        vercelHandler(fakeReq, fakeRes).catch((err) => { statusCode = 500; body = String(err); resolve(); });
+        process.nextTick(() => {
+          fakeReq.emit('data', reqBody);
+          fakeReq.emit('end');
+        });
+      });
+
+      assert.strictEqual(statusCode, 200, body);
+      const parsed = JSON.parse(body);
+      assert.strictEqual(parsed.assigned_count, 98);
+      assert.ok(String(resHeaders['Server-Timing'] || '').includes('db-read;dur='), 'Must expose Server-Timing header');
+      assert.ok(String(resHeaders['Server-Timing'] || '').includes('db-write;dur='), 'Must expose Server-Timing write duration');
+
+      // Ensure 1 user read + 1 case read + 1 audit-head read + 1 PATCH (return=minimal) + 1 audit POST (return=minimal) = 5 total calls across 2 RTT waves
+      assert.strictEqual(sbCalls.length, 5, `Expected exactly 5 Supabase calls across 2 parallel RTT waves, got ${sbCalls.length}`);
+      const patchCall = sbCalls.find(c => c.method === 'PATCH' && c.path.includes('/reconciliation_cases'));
+      const auditPostCall = sbCalls.find(c => c.method === 'POST' && c.path.includes('/audit_trails'));
+      assert.strictEqual(patchCall.prefer, 'return=minimal', 'Bulk PATCH must request return=minimal to avoid echoing 98 rows');
+      assert.strictEqual(auditPostCall.prefer, 'return=minimal', 'Bulk audit POST must request return=minimal');
+    } finally {
+      https.request = origHttpsRequest;
+      delete require.cache[apiModulePath];
+      if (prevSkip === undefined) delete process.env.SKIP_SUPABASE; else process.env.SKIP_SUPABASE = prevSkip;
+      if (prevUrl === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = prevUrl;
+      if (prevKey === undefined) delete process.env.SUPABASE_SECRET_KEY; else process.env.SUPABASE_SECRET_KEY = prevKey;
+    }
+  });
 });
