@@ -2518,7 +2518,7 @@
 
     .recon-ref-qty-modal-box {
       display: none;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
       gap: 0.55rem;
       margin-bottom: 1rem;
       padding: 0.75rem;
@@ -4930,6 +4930,12 @@
             <option value="NO">Fixed: No</option>
             <option value="PENDING">Fixed: Pending</option>
           </select>
+          <select id="reconWorklistVarianceFilter" class="form-select" style="width: auto; max-width: 100%; height: 36px;"
+            onchange="renderReconciliationWorklist()">
+            <option value="ALL">Variance: All</option>
+            <option value="EXCESS">Excess / Surplus (+)</option>
+            <option value="SHORTAGE">Shortage (-)</option>
+          </select>
           <select id="reconWorklistAssignedFilter" class="form-select" style="width: auto; max-width: 100%; height: 36px;"
             onchange="renderReconciliationWorklist()">
             <option value="ALL">Assigned: Anyone</option>
@@ -5144,10 +5150,22 @@
           <span id="myRecountActiveSessionVisTag" class="vis-tag vis-tag-blind">Blind Recount</span>
         </div>
 
-        <div style="display: flex; gap: 0.65rem; flex-wrap: wrap; margin-bottom: 1rem;">
-          <input type="text" id="myRecountSearchInput" class="form-input" style="flex: 1; min-width: 200px;"
+        <div style="display: flex; gap: 0.55rem; flex-wrap: wrap; align-items: center; margin-bottom: 1rem;">
+          <input type="text" id="myRecountSearchInput" class="form-input" style="flex: 1; min-width: 190px;"
             placeholder="Search session or item by Session Code, Title, SKU, Barcode, Batch, Zone..."
             oninput="renderMyRecountTasks()" />
+          <select id="myRecountStatusFilter" class="form-select" style="width: auto; max-width: 100%;"
+            onchange="renderMyRecountTasks()">
+            <option value="ALL">Status: All</option>
+            <option value="PENDING">Pending Only</option>
+            <option value="RECOUNTED">Recounted Only</option>
+          </select>
+          <select id="myRecountVarianceFilter" class="form-select" style="width: auto; max-width: 100%; display: none;"
+            onchange="renderMyRecountTasks()">
+            <option value="ALL">Variance: All</option>
+            <option value="EXCESS">Excess / Surplus (+)</option>
+            <option value="SHORTAGE">Shortage (-)</option>
+          </select>
           <select id="myRecountZoneFilter" class="form-select" style="max-width: 190px; display: none;"
             onchange="renderMyRecountTasks()">
             <option value="ALL">All Zones</option>
@@ -7127,7 +7145,7 @@
     <div class="custom-modal-dialog"
       style="max-width: 520px; width: 95%; max-height: calc(100dvh - 2rem); overflow-y: auto; margin: auto;">
       <div
-        style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; margin-bottom: 0.9rem;">
+        style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; margin-bottom: 0.65rem;">
         <div>
           <span class="badge" id="blindRecountModeTag" style="background: rgba(139, 92, 246, 0.14); color: #7c3aed; margin-bottom: 4px;">STRICT
             BLIND RECOUNT</span>
@@ -7139,10 +7157,26 @@
             style="width: 16px; height: 16px;"></i></button>
       </div>
 
+      <div id="blindRecountNavStrip"
+        style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.75rem; padding: 0.45rem 0.65rem; background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--radius-md);">
+        <button type="button" class="btn btn-secondary btn-sm" id="blindRecountPrevBtn" onclick="navigateBlindRecountTask(-1)">
+          <span>&larr; Before</span>
+        </button>
+        <div style="display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; justify-content: center;">
+          <span id="blindRecountPosLabel" style="font-size: 0.78rem; font-weight: 700; font-family: var(--font-mono); color: var(--text);">1 / 1</span>
+          <span class="badge" id="blindRecountSkippedPill" style="display: none; background: rgba(245, 158, 11, 0.16); color: #b45309; font-size: 0.68rem;">Skipped</span>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" id="blindRecountNextBtn" onclick="navigateBlindRecountTask(1)" title="Skip this item and jump to the next item">
+          <span>Next (Skip) &rarr;</span>
+        </button>
+      </div>
+
       <div id="blindRecountRefQtyBox" class="recon-ref-qty-modal-box">
         <div><span style="color: var(--text-dim);">System Qty:</span> <strong id="blindRecountBookQty"
             style="font-family: var(--font-mono);">—</strong></div>
         <div><span style="color: var(--text-dim);">1st Count Qty:</span> <strong id="blindRecountFirstQty"
+            style="font-family: var(--font-mono);">—</strong></div>
+        <div><span style="color: var(--text-dim);">Variance:</span> <strong id="blindRecountVariance"
             style="font-family: var(--font-mono);">—</strong></div>
       </div>
 
@@ -7544,6 +7578,84 @@
     // ==========================================
     const LINA_LOGO_DATA = "data:image/jpeg;base64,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";
     const DB_KEY = "LINA_STOCK_CENTRAL_DB_V2";
+    const TAB_AUTH_KEY = "LINA_TAB_AUTH_USER";
+    let _tabAuthSession = null;
+
+    function getTabAuthSession() {
+      if (_tabAuthSession && _tabAuthSession.id) return _tabAuthSession;
+      try {
+        if (typeof sessionStorage !== 'undefined') {
+          const ssRaw = sessionStorage.getItem(TAB_AUTH_KEY);
+          if (ssRaw) {
+            const parsed = JSON.parse(ssRaw);
+            if (parsed && parsed.id) {
+              _tabAuthSession = parsed;
+              return _tabAuthSession;
+            }
+          }
+        }
+      } catch (_) { }
+      try {
+        const lsRaw = localStorage.getItem("LINA_AUTH_USER");
+        if (lsRaw) {
+          const parsed = JSON.parse(lsRaw);
+          if (parsed && parsed.id && (!currentUser || !currentUser.id || String(currentUser.id) === String(parsed.id))) {
+            return parsed;
+          }
+        }
+      } catch (_) { }
+      return null;
+    }
+
+    function setTabAuthSession(authObj, seedLocalStorage = true) {
+      _tabAuthSession = authObj ? { ...authObj } : null;
+      try {
+        if (typeof sessionStorage !== 'undefined') {
+          if (_tabAuthSession) sessionStorage.setItem(TAB_AUTH_KEY, JSON.stringify(_tabAuthSession));
+          else sessionStorage.removeItem(TAB_AUTH_KEY);
+        }
+      } catch (_) { }
+      if (seedLocalStorage && _tabAuthSession) {
+        try {
+          localStorage.setItem("LINA_AUTH_USER", JSON.stringify(_tabAuthSession));
+        } catch (_) { }
+      }
+    }
+
+    function clearTabAuthSession() {
+      const prevUid = (_tabAuthSession && _tabAuthSession.id) || (currentUser && currentUser.id) || '';
+      _tabAuthSession = null;
+      try {
+        if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(TAB_AUTH_KEY);
+      } catch (_) { }
+      try {
+        const lsRaw = localStorage.getItem("LINA_AUTH_USER");
+        if (lsRaw) {
+          const lsParsed = JSON.parse(lsRaw);
+          if (!prevUid || !lsParsed || !lsParsed.id || String(lsParsed.id) === String(prevUid)) {
+            localStorage.removeItem("LINA_AUTH_USER");
+          }
+        }
+      } catch (_) {
+        try { localStorage.removeItem("LINA_AUTH_USER"); } catch (__) { }
+      }
+    }
+
+    function getActiveStorageUserId() {
+      if (currentUser && currentUser.id) return String(currentUser.id);
+      const tabAuth = getTabAuthSession();
+      return (tabAuth && tabAuth.id) ? String(tabAuth.id) : '';
+    }
+
+    function getActiveDbKey() {
+      const uid = getActiveStorageUserId();
+      return uid ? `${DB_KEY}::${uid}` : DB_KEY;
+    }
+
+    function getActiveSessionStorageKey() {
+      const uid = getActiveStorageUserId();
+      return uid ? `LINA_ACTIVE_SESSION_ID::${uid}` : 'LINA_ACTIVE_SESSION_ID';
+    }
 
     const DEFAULT_CHATBOT_SETTINGS = {
       enabled_roles: ['ADMIN', 'MANAGER', 'EXECUTIVE', 'COUNTER'],
@@ -7875,12 +7987,13 @@
         clearTimeout(_saveDbTimer);
         _saveDbTimer = null;
       }
+      const storageKey = getActiveDbKey();
       try {
-        localStorage.setItem(DB_KEY, JSON.stringify(targetDb));
+        localStorage.setItem(storageKey, JSON.stringify(targetDb));
       } catch (err) {
         if (Array.isArray(targetDb.audit_trails) && targetDb.audit_trails.length > 250) {
           targetDb.audit_trails = targetDb.audit_trails.slice(0, 250);
-          try { localStorage.setItem(DB_KEY, JSON.stringify(targetDb)); } catch (_) { }
+          try { localStorage.setItem(storageKey, JSON.stringify(targetDb)); } catch (_) { }
         }
       }
     }
@@ -7888,16 +8001,30 @@
     window.addEventListener('pagehide', () => flushDatabaseSync());
     window.addEventListener('beforeunload', () => flushDatabaseSync());
     window.addEventListener('storage', (e) => {
-      if (e.key === DB_KEY) _appDbCache = null;
+      if (e.key === getActiveDbKey()) _appDbCache = null;
     });
 
     function loadDatabase() {
       if (_appDbCache) return _appDbCache;
       try {
-        const raw = localStorage.getItem(DB_KEY);
+        const activeDbKey = getActiveDbKey();
+        const raw = localStorage.getItem(activeDbKey);
         if (!raw) {
-          _appDbCache = DEFAULT_DB;
-          saveDatabase(DEFAULT_DB, true);
+          const freshDb = JSON.parse(JSON.stringify(DEFAULT_DB));
+          // When creating a per-user cache, seed ONLY public user directory if legacy cache exists (never leak sessions/items/cases across users)
+          if (activeDbKey !== DB_KEY) {
+            try {
+              const legacyRaw = localStorage.getItem(DB_KEY);
+              if (legacyRaw) {
+                const legacyParsed = JSON.parse(legacyRaw);
+                if (legacyParsed && Array.isArray(legacyParsed.users) && legacyParsed.users.length > 0) {
+                  freshDb.users = legacyParsed.users;
+                }
+              }
+            } catch (_) { }
+          }
+          _appDbCache = freshDb;
+          saveDatabase(_appDbCache, true);
           return _appDbCache;
         }
         const parsed = JSON.parse(raw);
@@ -7953,7 +8080,7 @@
           parsed.sessions = [];
           parsed.items = [];
           parsed.logs = [];
-          localStorage.removeItem('LINA_ACTIVE_SESSION_ID');
+          localStorage.removeItem(getActiveSessionStorageKey());
           localStorage.setItem('LINA_DB_VERSION', 'HANDOVER_CLEAN_V1');
           saveDatabase(parsed, true);
         }
@@ -8373,10 +8500,8 @@
     // ==========================================
     function getAuthToken() {
       try {
-        const raw = localStorage.getItem("LINA_AUTH_USER");
-        if (!raw) return '';
-        const parsed = JSON.parse(raw);
-        return parsed.token || '';
+        const tabAuth = getTabAuthSession();
+        return (tabAuth && tabAuth.token) ? tabAuth.token : '';
       } catch (_) {
         return '';
       }
@@ -8607,14 +8732,8 @@
         return;
       }
 
-      // 1. Resolve active authenticated user
-      let authUser = currentUser;
-      if (!authUser) {
-        try {
-          const raw = localStorage.getItem("LINA_AUTH_USER");
-          if (raw) authUser = JSON.parse(raw);
-        } catch (_) { }
-      }
+      // 1. Resolve active authenticated user for THIS tab
+      let authUser = currentUser || getTabAuthSession();
 
       // 2. Strict Role Guard: Floor counters are restricted from creating or updating sessions on cloud server
       if (!authUser || authUser.role === 'COUNTER') {
@@ -8668,13 +8787,7 @@
 
     async function syncSessionUpdateToServer(sessionId, updateFields) {
       if (!sessionId || !updateFields) return;
-      let authUser = currentUser;
-      if (!authUser) {
-        try {
-          const raw = localStorage.getItem("LINA_AUTH_USER");
-          if (raw) authUser = JSON.parse(raw);
-        } catch (_) { }
-      }
+      const authUser = currentUser || getTabAuthSession();
       if (!authUser || authUser.role === 'COUNTER') return;
       try {
         const token = getAuthToken();
@@ -8692,13 +8805,7 @@
 
     async function syncSessionDeleteToServer(sessionId) {
       if (!sessionId) return { ok: false, status: 400 };
-      let authUser = currentUser;
-      if (!authUser) {
-        try {
-          const raw = localStorage.getItem("LINA_AUTH_USER");
-          if (raw) authUser = JSON.parse(raw);
-        } catch (_) { }
-      }
+      const authUser = currentUser || getTabAuthSession();
       if (!authUser || authUser.role === 'COUNTER') return { ok: false, status: 403 };
       try {
         const token = getAuthToken();
@@ -8735,17 +8842,16 @@
 
     function safeMergeServerDatabase(serverDb) {
       if (!serverDb || typeof serverDb !== 'object') return;
+      if (serverDb.authenticated_user && currentUser && serverDb.authenticated_user.id &&
+        String(serverDb.authenticated_user.id) !== String(currentUser.id)) {
+        console.warn(`[Tab Isolation] Ignored server DB snapshot belonging to ${serverDb.authenticated_user.username} while active tab user is ${currentUser.username}.`);
+        return;
+      }
       const localDb = loadDatabase();
       if (!Array.isArray(serverDb.sessions)) serverDb.sessions = [];
       if (!Array.isArray(serverDb.items)) serverDb.items = [];
 
-      let authUser = currentUser;
-      if (!authUser) {
-        try {
-          const raw = localStorage.getItem("LINA_AUTH_USER");
-          if (raw) authUser = JSON.parse(raw);
-        } catch (_) { }
-      }
+      const authUser = currentUser || getTabAuthSession();
       const canSyncSessions = authUser && authUser.role !== 'COUNTER';
 
       // Exclude any sessions pending deletion locally or deleted in the last few minutes (beats in-flight GET races)
@@ -8766,7 +8872,7 @@
         localDb.sessions = [];
         localDb.items = [];
         localDb.logs = [];
-        localStorage.removeItem('LINA_ACTIVE_SESSION_ID');
+        localStorage.removeItem(getActiveSessionStorageKey());
         activeSession = null;
       } else {
         const unsyncedLocalCreates = (localDb.sessions || []).filter(ls =>
@@ -8806,9 +8912,9 @@
       if (Array.isArray(serverDb.logs)) {
         serverDb.logs = serverDb.logs.filter(l => validSessionIds.has(l.session_id));
       }
-      const savedActiveSesId = localStorage.getItem('LINA_ACTIVE_SESSION_ID');
+      const savedActiveSesId = localStorage.getItem(getActiveSessionStorageKey());
       if (savedActiveSesId && !validSessionIds.has(savedActiveSesId)) {
-        localStorage.removeItem('LINA_ACTIVE_SESSION_ID');
+        localStorage.removeItem(getActiveSessionStorageKey());
         activeSession = null;
       }
       try {
@@ -9191,6 +9297,7 @@
       if (_cloudSyncPromise) return _cloudSyncPromise;
       const token = getAuthToken();
       if (!token) return null;
+      const expectedUid = currentUser && currentUser.id ? String(currentUser.id) : '';
       _cloudSyncPromise = (async () => {
         try {
           await flushPendingSessionDeletes();
@@ -9204,6 +9311,10 @@
           credentials: 'same-origin'
         });
         const serverDb = res.ok ? await res.json() : null;
+        if (expectedUid && (!currentUser || String(currentUser.id) !== expectedUid)) return null;
+        if (serverDb && serverDb.authenticated_user && expectedUid && String(serverDb.authenticated_user.id) !== expectedUid) {
+          return null;
+        }
         if (serverDb && Array.isArray(serverDb.sessions)) {
           safeMergeServerDatabase(serverDb);
           window._lastLiveReconSyncAt = Date.now();
@@ -9223,16 +9334,22 @@
       // Automatically migrate any legacy unhashed accounts on startup
       await migrateLegacyPasswords(appDb);
 
-      const savedUser = localStorage.getItem("LINA_AUTH_USER");
+      const savedUser = getTabAuthSession();
       if (savedUser) {
         try {
-          const parsed = JSON.parse(savedUser);
+          const parsed = typeof savedUser === 'string' ? JSON.parse(savedUser) : savedUser;
           const isSigValid = await verifySessionToken(parsed);
           if (isSigValid) {
+            setTabAuthSession(parsed, false);
+            currentUser = parsed;
+            _appDbCache = null;
             appDb = loadDatabase();
-            const realUser = appDb.users.find(u => u.id === parsed.id);
-            if (realUser && realUser.is_active && realUser.role === parsed.role) {
-              currentUser = realUser;
+            const realUser = (appDb.users || []).find(u => u.id === parsed.id);
+            const activeUser = (realUser && realUser.is_active && realUser.role === parsed.role)
+              ? realUser
+              : ((!realUser && parsed.token && parsed.role) ? parsed : null);
+            if (activeUser) {
+              currentUser = activeUser;
               onUserAuthenticated();
 
               // Background sync authoritative cloud database (flushing deletes & pending counts first)
@@ -9243,10 +9360,10 @@
             }
           }
           // Invalid session signature or unauthorized role elevation detected
-          localStorage.removeItem("LINA_AUTH_USER");
+          clearTabAuthSession();
           currentUser = null;
         } catch (e) {
-          localStorage.removeItem("LINA_AUTH_USER");
+          clearTabAuthSession();
           currentUser = null;
         }
       }
@@ -9520,17 +9637,28 @@
           updateLoginLoading('Opening workspace...', 65);
           const data = await res.json();
           clearClientFailedAttempts(uName);
-          currentUser = data.user;
-          localStorage.setItem("LINA_AUTH_USER", JSON.stringify({
+          let clientSig = '';
+          try { const sTok = await generateSessionToken(data.user); clientSig = sTok.sig || ''; } catch (_) { }
+          const authPayload = {
             id: data.user.id,
             username: data.user.username,
             full_name: data.user.full_name,
             role: data.user.role,
+            sig: clientSig,
             token: data.token,
             login_at: Date.now()
-          }));
+          };
+          currentUser = data.user;
+          setTabAuthSession(authPayload, true);
+          _appDbCache = null;
+          _activeRecountTaskSessionId = null;
+          _lastCloudSyncAt = 0;
+          selectedReconCaseIds.clear();
+          _recountModalQueue = [];
+          _skippedRecountCaseIds.clear();
 
           const cachedDb = loadDatabase();
+          appDb = cachedDb;
           const hasWarmCache = Boolean(
             cachedDb &&
             Array.isArray(cachedDb.sessions) && cachedDb.sessions.length > 0 &&
@@ -9627,7 +9755,10 @@
         clearClientFailedAttempts(uName);
         currentUser = found;
         const signedToken = await generateSessionToken(found);
-        localStorage.setItem("LINA_AUTH_USER", JSON.stringify(signedToken));
+        setTabAuthSession(signedToken, true);
+        _appDbCache = null;
+        _activeRecountTaskSessionId = null;
+        appDb = loadDatabase();
         await logAuditEvent('LOGIN_SUCCESS', `User ${found.full_name || found.username} (${found.role}) authenticated locally`, found.username, 'AUTH');
         showToast(`Welcome back, ${escapeHtml(found.full_name || found.username)}!`, 'success');
         resetIdleTimer();
@@ -9646,8 +9777,13 @@
     }
 
     function handleLogout() {
-      // Invalidate server session and clear HttpOnly cookie
-      fetch('/api/auth/logout', { method: 'POST' }).catch(() => { });
+      // Invalidate THIS tab's server session cleanly without revoking another tab's user session
+      const logoutToken = getAuthToken();
+      fetch('/api/auth/logout', {
+        method: 'POST',
+        headers: logoutToken ? { 'Authorization': `Bearer ${logoutToken}` } : {},
+        credentials: 'same-origin'
+      }).catch(() => { });
       if (idleTimeoutHandle) clearTimeout(idleTimeoutHandle);
 
       if (activeScannedItem && activeScannedItem.id) {
@@ -9665,9 +9801,12 @@
       if (currentUser) {
         logAuditEvent('LOGOUT', `User ${currentUser.username} (${currentUser.role}) logged out`, currentUser.username, 'AUTH');
       }
-      localStorage.removeItem("LINA_AUTH_USER");
+      clearTabAuthSession();
       currentUser = null;
+      _appDbCache = null;
       _activeRecountTaskSessionId = null;
+      _recountModalQueue = [];
+      _skippedRecountCaseIds.clear();
       chatbotConversationHistory = [];
       const chatContainer = document.getElementById('chatbotMessagesContainer');
       if (chatContainer) chatContainer.innerHTML = '';
@@ -10048,11 +10187,11 @@
       const visibleSessions = getVisibleSessionsForUser(currentUser);
       populateSessionDateFilters(visibleSessions);
 
-      const savedActiveId = localStorage.getItem('LINA_ACTIVE_SESSION_ID');
+      const savedActiveId = localStorage.getItem(getActiveSessionStorageKey());
 
       if (!visibleSessions || visibleSessions.length === 0) {
         activeSession = null;
-        localStorage.removeItem('LINA_ACTIVE_SESSION_ID');
+        localStorage.removeItem(getActiveSessionStorageKey());
         const allSessionsList = appDb.sessions || [];
         const isCounterBlocked = currentUser && currentUser.role === 'COUNTER' && allSessionsList.length > 0;
         const hasOpenUnassigned = isCounterBlocked && allSessionsList.some(s => !isSessionLocked(s));
@@ -10103,7 +10242,7 @@
         }
         activeSession = target;
         if (activeSession) {
-          localStorage.setItem('LINA_ACTIVE_SESSION_ID', activeSession.id);
+          localStorage.setItem(getActiveSessionStorageKey(), activeSession.id);
         }
 
         populateFilteredSessionDropdowns(visibleSessions);
@@ -10315,7 +10454,7 @@
         activeSession = s;
         _floorRenderLimit = 150;
         _reconRenderLimit = 150;
-        localStorage.setItem('LINA_ACTIVE_SESSION_ID', s.id);
+        localStorage.setItem(getActiveSessionStorageKey(), s.id);
         const rSel = document.getElementById('reconSessionFilter');
         if (rSel && rSel.value !== 'ALL') {
           rSel.value = s.id;
@@ -11064,7 +11203,11 @@
 
     async function fetchServerHolds() {
       try {
-        const res = await fetch('/api/stock/holds');
+        const token = getAuthToken();
+        const res = await fetch('/api/stock/holds', {
+          headers: token ? { 'Authorization': `Bearer ${token}` } : {},
+          credentials: 'same-origin'
+        });
         if (res.ok) {
           const data = await res.json();
           if (data && Array.isArray(data.holds)) {
@@ -15909,7 +16052,7 @@
       appDb.sessions.push(newSession);
       appDb.items = appDb.items.concat(itemsToCommit);
       activeSession = newSession;
-      localStorage.setItem('LINA_ACTIVE_SESSION_ID', newSession.id);
+      localStorage.setItem(getActiveSessionStorageKey(), newSession.id);
 
       saveDatabase(appDb);
       const staffSummary = assignedAll ? 'All Counters' : `${assignedUserIds.length} assigned counter(s)`;
@@ -16582,7 +16725,7 @@
       activeSession = s;
       window.sheetReplacementTargetSession = s;
       window._uploadModeIntent = 'REPLACE';
-      localStorage.setItem('LINA_ACTIVE_SESSION_ID', s.id);
+      localStorage.setItem(getActiveSessionStorageKey(), s.id);
       refreshActiveSession();
 
       // Clear any prior preview to ensure clean state
@@ -18254,7 +18397,7 @@
       appDb.sessions = (appDb.sessions || []).filter(s => s.id !== sessionId);
       if (wasActiveSession) {
         activeSession = null;
-        localStorage.removeItem('LINA_ACTIVE_SESSION_ID');
+        localStorage.removeItem(getActiveSessionStorageKey());
       }
 
       // 3. Delete authoritatively from Cloud DB
@@ -18276,7 +18419,7 @@
         const nextVisible = getVisibleSessionsForUser(currentUser);
         if (nextVisible.length > 0) {
           activeSession = nextVisible[0];
-          localStorage.setItem('LINA_ACTIVE_SESSION_ID', activeSession.id);
+          localStorage.setItem(getActiveSessionStorageKey(), activeSession.id);
         }
       }
 
@@ -20483,6 +20626,8 @@
     let _activeDecisionEntries = [];
     let _activeBlindRecountTask = null;
     let _activeRecountTaskSessionId = null;
+    let _recountModalQueue = [];
+    const _skippedRecountCaseIds = new Set();
 
     async function reconApiFetch(url, options = {}) {
       const token = getAuthToken();
@@ -20786,6 +20931,7 @@
       const qStatus = document.getElementById('reconWorklistStatusFilter')?.value || 'ALL';
       const qZone = document.getElementById('reconWorklistZoneFilter')?.value || 'ALL';
       const qFixed = document.getElementById('reconWorklistFixedFilter')?.value || 'ALL';
+      const qVariance = document.getElementById('reconWorklistVarianceFilter')?.value || 'ALL';
       const qAssigned = document.getElementById('reconWorklistAssignedFilter')?.value || 'ALL';
 
       try {
@@ -20798,7 +20944,7 @@
       if (typeof requestAnimationFrame === 'function') {
         requestAnimationFrame(() => {
           try {
-            ['reconWorklistStatusFilter', 'reconWorklistZoneFilter', 'reconWorklistFixedFilter', 'reconWorklistAssignedFilter'].forEach(selId => {
+            ['reconWorklistStatusFilter', 'reconWorklistZoneFilter', 'reconWorklistFixedFilter', 'reconWorklistVarianceFilter', 'reconWorklistAssignedFilter'].forEach(selId => {
               const el = document.getElementById(selId);
               if (el) autoFitSelectWidth(el, 120, 280, false);
             });
@@ -20813,6 +20959,12 @@
         if (qFixed === 'YES' && c.variance_fixed !== 'YES') return false;
         if (qFixed === 'NO' && c.variance_fixed !== 'NO') return false;
         if (qFixed === 'PENDING' && c.variance_fixed) return false;
+        if (qVariance !== 'ALL') {
+          if (c.book_qty_snapshot === undefined) return false;
+          const varNum = resolveRecountTaskVariance(c);
+          if (qVariance === 'EXCESS' && !(varNum !== null && varNum > 0)) return false;
+          if (qVariance === 'SHORTAGE' && !(varNum !== null && varNum < 0)) return false;
+        }
         const assignedIds = getCaseAssignedUserIdsClient(c);
         if (qAssigned === 'UNASSIGNED' && assignedIds.length > 0) return false;
         if (qAssigned === 'ASSIGNED' && assignedIds.length === 0) return false;
@@ -20964,6 +21116,7 @@
       setVal('reconWorklistStatusFilter', 'ALL');
       setVal('reconWorklistZoneFilter', 'ALL');
       setVal('reconWorklistFixedFilter', 'ALL');
+      setVal('reconWorklistVarianceFilter', 'ALL');
       setVal('reconWorklistAssignedFilter', 'ALL');
       renderReconciliationWorklist();
     }
@@ -21603,22 +21756,61 @@
       }
     }
 
-    function openRecountTaskSession(sessionId) {
-      _activeRecountTaskSessionId = sessionId || null;
+    function resetMyRecountTaskFilters(clearSkipped = true) {
       const searchEl = document.getElementById('myRecountSearchInput');
       if (searchEl) searchEl.value = '';
+      const statusSel = document.getElementById('myRecountStatusFilter');
+      if (statusSel) statusSel.value = 'ALL';
+      const varSel = document.getElementById('myRecountVarianceFilter');
+      if (varSel) varSel.value = 'ALL';
       const zoneSel = document.getElementById('myRecountZoneFilter');
       if (zoneSel) zoneSel.value = 'ALL';
+      if (clearSkipped) _skippedRecountCaseIds.clear();
+    }
+
+    function openRecountTaskSession(sessionId) {
+      _activeRecountTaskSessionId = sessionId || null;
+      resetMyRecountTaskFilters(true);
       renderMyRecountTasks();
     }
 
     function closeRecountTaskSession() {
       _activeRecountTaskSessionId = null;
-      const searchEl = document.getElementById('myRecountSearchInput');
-      if (searchEl) searchEl.value = '';
-      const zoneSel = document.getElementById('myRecountZoneFilter');
-      if (zoneSel) zoneSel.value = 'ALL';
+      resetMyRecountTaskFilters(true);
       renderMyRecountTasks();
+    }
+
+    function resolveRecountTaskVariance(t) {
+      if (!t || t.book_qty_snapshot === undefined || t.book_qty_snapshot === null) return null;
+      if (t.first_variance !== undefined && t.first_variance !== null && t.first_variance !== '') {
+        const fv = Number(t.first_variance);
+        if (Number.isFinite(fv)) return fv;
+      }
+      const book = Number(t.book_qty_snapshot);
+      const first = (t.first_count_qty_snapshot !== null && t.first_count_qty_snapshot !== undefined && t.first_count_qty_snapshot !== '')
+        ? Number(t.first_count_qty_snapshot)
+        : 0;
+      if (!Number.isFinite(book) || !Number.isFinite(first)) return null;
+      return Number((first - book).toFixed(4));
+    }
+
+    function formatVarianceChipHtml(varNum, uom = '') {
+      if (varNum === null || varNum === undefined || !Number.isFinite(varNum)) return '—';
+      const uomSuffix = uom ? ` ${escapeHtml(uom)}` : '';
+      if (varNum > 0) {
+        return `<strong style="color: #059669;">+${escapeHtml(String(varNum))}${uomSuffix} (Excess)</strong>`;
+      }
+      if (varNum < 0) {
+        return `<strong style="color: #dc2626;">${escapeHtml(String(varNum))}${uomSuffix} (Shortage)</strong>`;
+      }
+      return `<strong>0${uomSuffix}</strong>`;
+    }
+
+    function isRecountTaskSubmittedByMe(t) {
+      if (!t) return false;
+      const uid = currentUser ? String(currentUser.id || '') : '';
+      return (t.my_recount_qty !== null && t.my_recount_qty !== undefined)
+        || (t.recount_qty !== null && t.recount_qty !== undefined && (!t.recounted_by_user_id || String(t.recounted_by_user_id) === uid));
     }
 
     function renderMyRecountTasks() {
@@ -21636,14 +21828,33 @@
 
       const subtitleEl = document.getElementById('myRecountTasksSubtitle');
       const navBarEl = document.getElementById('myRecountSessionNavBar');
+      const statusSel = document.getElementById('myRecountStatusFilter');
+      const varSel = document.getElementById('myRecountVarianceFilter');
       const zoneSel = document.getElementById('myRecountZoneFilter');
       const badge = document.getElementById('myRecountPendingSummaryBadge');
       const q = (document.getElementById('myRecountSearchInput')?.value || '').trim().toLowerCase();
 
       // View Mode A: Grouped Recount Sessions List
       if (!_activeRecountTaskSessionId) {
+        _recountModalQueue = [];
         if (navBarEl) navBarEl.style.display = 'none';
         if (zoneSel) zoneSel.style.display = 'none';
+        if (varSel) {
+          varSel.style.display = 'none';
+          varSel.value = 'ALL';
+        }
+        if (statusSel) {
+          statusSel.style.display = '';
+          const totalAllPend = rawTasks.filter(t => !isRecountTaskSubmittedByMe(t)).length;
+          const totalAllRec = rawTasks.length - totalAllPend;
+          const prevSt = statusSel.value || 'ALL';
+          statusSel.innerHTML =
+            `<option value="ALL">Status: All (${rawTasks.length})</option>` +
+            `<option value="PENDING">Pending Only (${totalAllPend})</option>` +
+            `<option value="RECOUNTED">Recounted Only (${totalAllRec})</option>`;
+          statusSel.value = ['ALL', 'PENDING', 'RECOUNTED'].includes(prevSt) ? prevSt : 'ALL';
+        }
+        const qsTop = statusSel ? (statusSel.value || 'ALL') : 'ALL';
 
         const groupsMap = new Map();
         rawTasks.forEach(t => {
@@ -21664,6 +21875,11 @@
         });
 
         let groups = Array.from(groupsMap.values());
+        if (qsTop === 'PENDING') {
+          groups = groups.filter(g => g.tasks.some(t => !isRecountTaskSubmittedByMe(t)));
+        } else if (qsTop === 'RECOUNTED') {
+          groups = groups.filter(g => g.tasks.some(t => isRecountTaskSubmittedByMe(t)));
+        }
         if (q) {
           groups = groups.filter(g => {
             const sesHay = `${g.sessionCode} ${g.sessionTitle}`.toLowerCase();
@@ -21674,10 +21890,8 @@
         }
 
         groups.sort((a, b) => {
-          const hasMine = (t) => (t.my_recount_qty !== null && t.my_recount_qty !== undefined)
-            || (t.recount_qty !== null && t.recount_qty !== undefined && (!t.recounted_by_user_id || String(t.recounted_by_user_id) === String(currentUser.id)));
-          const aPend = a.tasks.filter(t => !hasMine(t)).length;
-          const bPend = b.tasks.filter(t => !hasMine(t)).length;
+          const aPend = a.tasks.filter(t => !isRecountTaskSubmittedByMe(t)).length;
+          const bPend = b.tasks.filter(t => !isRecountTaskSubmittedByMe(t)).length;
           if (bPend !== aPend) return bPend - aPend;
           return String(b.sessionCode).localeCompare(String(a.sessionCode));
         });
@@ -21699,11 +21913,8 @@
           return;
         }
 
-        const hasMineTask = (t) => (t.my_recount_qty !== null && t.my_recount_qty !== undefined)
-          || (t.recount_qty !== null && t.recount_qty !== undefined && (!t.recounted_by_user_id || String(t.recounted_by_user_id) === String(currentUser.id)));
-
         container.innerHTML = groups.map(g => {
-          const pendingCnt = g.tasks.filter(t => !hasMineTask(t)).length;
+          const pendingCnt = g.tasks.filter(t => !isRecountTaskSubmittedByMe(t)).length;
           const submittedCnt = g.tasks.length - pendingCnt;
           const queuedCnt = g.tasks.filter(t => t._pendingSync).length;
           const zones = Array.from(new Set(g.tasks.map(t => t.zone_location || 'General')));
@@ -21756,9 +21967,9 @@
       const activeSessionShowQtys = Boolean(
         sessionTasks.some(t => t.recount_show_qtys) || (sesObj && sesObj.recount_show_qtys)
       );
-      const hasMineDetail = (t) => (t.my_recount_qty !== null && t.my_recount_qty !== undefined)
-        || (t.recount_qty !== null && t.recount_qty !== undefined && (!t.recounted_by_user_id || String(t.recounted_by_user_id) === String(currentUser.id)));
-      const sesSubmittedCnt = sessionTasks.filter(hasMineDetail).length;
+      const hasAnyVisibleVar = activeSessionShowQtys && sessionTasks.some(t => t.book_qty_snapshot !== undefined);
+      const sesSubmittedCnt = sessionTasks.filter(isRecountTaskSubmittedByMe).length;
+      const sesPendingCnt = sessionTasks.length - sesSubmittedCnt;
       const sesZonesList = Array.from(new Set(sessionTasks.map(t => t.zone_location || 'General')));
       const sesStartStr = (sesObj && (sesObj.reconciliation_started_at || sesObj.created_at))
         ? new Date(sesObj.reconciliation_started_at || sesObj.created_at).toLocaleString() : '';
@@ -21780,8 +21991,35 @@
 
       if (subtitleEl) {
         subtitleEl.textContent = activeSessionShowQtys
-          ? 'System Qty & 1st Count Qty are enabled by Supervisor/Admin for this session.'
+          ? 'System Qty, 1st Count Qty & Variance are enabled by Supervisor/Admin for this session.'
           : 'Strict Blind Verification: Only SKU, Item Name, Batch, Zone/Location, UOM, and Expiry are visible.';
+      }
+
+      if (statusSel) {
+        statusSel.style.display = '';
+        const prevSt = statusSel.value || 'ALL';
+        statusSel.innerHTML =
+          `<option value="ALL">Status: All (${sessionTasks.length})</option>` +
+          `<option value="PENDING">Pending Only (${sesPendingCnt})</option>` +
+          `<option value="RECOUNTED">Recounted Only (${sesSubmittedCnt})</option>`;
+        statusSel.value = ['ALL', 'PENDING', 'RECOUNTED'].includes(prevSt) ? prevSt : 'ALL';
+      }
+
+      if (varSel) {
+        if (hasAnyVisibleVar) {
+          varSel.style.display = '';
+          const prevVar = varSel.value || 'ALL';
+          const excessCnt = sessionTasks.filter(t => { const v = resolveRecountTaskVariance(t); return v !== null && v > 0; }).length;
+          const shortCnt = sessionTasks.filter(t => { const v = resolveRecountTaskVariance(t); return v !== null && v < 0; }).length;
+          varSel.innerHTML =
+            `<option value="ALL">Variance: All</option>` +
+            `<option value="EXCESS">Excess (+) (${excessCnt})</option>` +
+            `<option value="SHORTAGE">Shortage (-) (${shortCnt})</option>`;
+          varSel.value = ['ALL', 'EXCESS', 'SHORTAGE'].includes(prevVar) ? prevVar : 'ALL';
+        } else {
+          varSel.style.display = 'none';
+          varSel.value = 'ALL';
+        }
       }
 
       if (zoneSel) {
@@ -21794,8 +22032,19 @@
       }
 
       const qz = zoneSel ? (zoneSel.value || 'ALL') : 'ALL';
+      const qs = statusSel ? (statusSel.value || 'ALL') : 'ALL';
+      const qv = (varSel && hasAnyVisibleVar) ? (varSel.value || 'ALL') : 'ALL';
+
       const filtered = sessionTasks.filter(t => {
         if (qz !== 'ALL' && (t.zone_location || 'General') !== qz) return false;
+        const isRec = isRecountTaskSubmittedByMe(t);
+        if (qs === 'PENDING' && isRec) return false;
+        if (qs === 'RECOUNTED' && !isRec) return false;
+        if (qv !== 'ALL') {
+          const vNum = resolveRecountTaskVariance(t);
+          if (qv === 'EXCESS' && !(vNum !== null && vNum > 0)) return false;
+          if (qv === 'SHORTAGE' && !(vNum !== null && vNum < 0)) return false;
+        }
         if (q) {
           const hay = [t.sku, t.item_name, t.batch_no, t.zone_location, t.barcode, t.session_code]
             .map(v => String(v || '').toLowerCase()).join(' ');
@@ -21803,6 +22052,8 @@
         }
         return true;
       });
+
+      _recountModalQueue = filtered.map(t => t.id);
 
       if (badge) badge.textContent = `${filtered.length} task(s) in session`;
 
@@ -21812,16 +22063,19 @@
       }
 
       container.innerHTML = filtered.map(t => {
-        const hasRecount = hasMineDetail(t);
+        const hasRecount = isRecountTaskSubmittedByMe(t);
+        const isSkipped = !hasRecount && _skippedRecountCaseIds.has(t.id);
         const myShownQty = (t.my_recount_qty !== null && t.my_recount_qty !== undefined) ? t.my_recount_qty : t.recount_qty;
         const myRecTimeRaw = t.my_recounted_at || (hasRecount ? t.recounted_at : '');
         const myRecTimeStr = myRecTimeRaw ? new Date(myRecTimeRaw).toLocaleString() : '';
         const sharedIds = getCaseAssignedUserIdsClient(t);
         const canShowRefQtys = Boolean(t.recount_show_qtys) && t.book_qty_snapshot !== undefined;
+        const varNum = canShowRefQtys ? resolveRecountTaskVariance(t) : null;
         const refQtyHtml = canShowRefQtys
           ? `<div class="recon-ref-qty-row">
                <span>System Qty: <strong>${escapeHtml(String(t.book_qty_snapshot))}</strong> ${escapeHtml(t.uom || 'PCS')}</span>
                <span>1st Count Qty: <strong>${t.first_count_qty_snapshot !== null && t.first_count_qty_snapshot !== undefined ? escapeHtml(String(t.first_count_qty_snapshot)) : '—'}</strong> ${escapeHtml(t.uom || 'PCS')}</span>
+               <span>Variance: ${formatVarianceChipHtml(varNum, t.uom || 'PCS')}</span>
              </div>`
           : '';
         return `
@@ -21830,6 +22084,7 @@
               <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; margin-bottom: 4px;">
                 <span class="badge" style="font-family: var(--font-mono);">${escapeHtml(t.session_code || t.session_id)}</span>
                 ${getReconStatusBadgeHtml(hasRecount ? t.status : 'ASSIGNED')}
+                ${isSkipped ? '<span class="badge" style="background: rgba(245, 158, 11, 0.16); color: #b45309; font-size: 0.68rem;">Skipped</span>' : ''}
                 ${sharedIds.length > 1 ? `<span class="badge" style="font-size: 0.68rem;">${sharedIds.length} Recounters Assigned</span>` : ''}
                 ${t._pendingSync ? '<span class="badge badge-recon-open">Queued Offline</span>' : ''}
               </div>
@@ -21873,14 +22128,37 @@
       }
       _activeBlindRecountTask = task;
 
+      // Ensure ordered navigation queue is populated for Prev/Next stepping
+      if (!Array.isArray(_recountModalQueue) || !_recountModalQueue.includes(task.id)) {
+        const sameSesTasks = (appDb.my_recount_tasks || []).filter(t =>
+          t && t.status !== 'CLOSED' && (!task.session_id || t.session_id === task.session_id)
+        );
+        _recountModalQueue = sameSesTasks.length > 0 ? sameSesTasks.map(t => t.id) : [task.id];
+      }
+
+      const qIdx = _recountModalQueue.indexOf(task.id);
+      const prevBtn = document.getElementById('blindRecountPrevBtn');
+      const nextBtn = document.getElementById('blindRecountNextBtn');
+      const posEl = document.getElementById('blindRecountPosLabel');
+      const skipPill = document.getElementById('blindRecountSkippedPill');
+      const alreadyMine = isRecountTaskSubmittedByMe(task);
+      if (prevBtn) prevBtn.disabled = qIdx <= 0;
+      if (nextBtn) {
+        nextBtn.disabled = qIdx === -1 || qIdx >= _recountModalQueue.length - 1;
+        nextBtn.innerHTML = alreadyMine ? '<span>Next &rarr;</span>' : '<span>Next (Skip) &rarr;</span>';
+      }
+      if (posEl) posEl.textContent = qIdx >= 0 ? `${qIdx + 1} / ${_recountModalQueue.length}` : '1 / 1';
+      if (skipPill) skipPill.style.display = (!alreadyMine && _skippedRecountCaseIds.has(task.id)) ? '' : 'none';
+
       const showRefQtys = Boolean(task.recount_show_qtys) && task.book_qty_snapshot !== undefined;
       const modeTagEl = document.getElementById('blindRecountModeTag');
       const refBoxEl = document.getElementById('blindRecountRefQtyBox');
       const bookEl = document.getElementById('blindRecountBookQty');
       const firstEl = document.getElementById('blindRecountFirstQty');
+      const varEl = document.getElementById('blindRecountVariance');
 
       if (modeTagEl) {
-        modeTagEl.textContent = showRefQtys ? 'RECOUNT · SYSTEM & 1ST QTY SHOWN' : 'STRICT BLIND RECOUNT';
+        modeTagEl.textContent = showRefQtys ? 'RECOUNT · SYSTEM, 1ST QTY & VARIANCE SHOWN' : 'STRICT BLIND RECOUNT';
         modeTagEl.style.background = showRefQtys ? 'rgba(14, 165, 233, 0.14)' : 'rgba(139, 92, 246, 0.14)';
         modeTagEl.style.color = showRefQtys ? '#0284c7' : '#7c3aed';
       }
@@ -21895,10 +22173,21 @@
           ? `${task.first_count_qty_snapshot !== null && task.first_count_qty_snapshot !== undefined ? task.first_count_qty_snapshot : '—'} ${task.uom || 'PCS'}`
           : '—';
       }
+      if (varEl) {
+        if (showRefQtys) {
+          const vNum = resolveRecountTaskVariance(task);
+          varEl.innerHTML = formatVarianceChipHtml(vNum, task.uom || 'PCS');
+        } else {
+          varEl.textContent = '—';
+        }
+      }
 
       document.getElementById('blindRecountCaseId').value = task.id;
       document.getElementById('blindRecountItemName').textContent = task.item_name || '';
-      document.getElementById('blindRecountItemMeta').textContent = `Session: ${task.session_code || task.session_id} · Status: ${task.status}`;
+      const myQtyTxt = alreadyMine
+        ? ` · My Recount: ${(task.my_recount_qty !== null && task.my_recount_qty !== undefined) ? task.my_recount_qty : task.recount_qty} ${task.uom || 'PCS'}`
+        : '';
+      document.getElementById('blindRecountItemMeta').textContent = `Session: ${task.session_code || task.session_id} · Status: ${task.status}${myQtyTxt}`;
       document.getElementById('blindRecountSku').textContent = task.sku || '—';
       document.getElementById('blindRecountBatch').textContent = task.batch_no || '—';
       document.getElementById('blindRecountZone').textContent = task.zone_location || 'General';
@@ -21914,6 +22203,22 @@
 
       document.getElementById('blindRecountModalBackdrop').style.display = 'flex';
       setTimeout(() => document.getElementById('blindRecountQtyInput')?.focus(), 80);
+    }
+
+    function navigateBlindRecountTask(delta) {
+      const curId = document.getElementById('blindRecountCaseId')?.value || (_activeBlindRecountTask && _activeBlindRecountTask.id);
+      if (!curId || !Array.isArray(_recountModalQueue) || _recountModalQueue.length === 0) return;
+      const curIdx = _recountModalQueue.indexOf(curId);
+      if (curIdx === -1) return;
+      const nextIdx = curIdx + (delta >= 0 ? 1 : -1);
+      if (nextIdx < 0 || nextIdx >= _recountModalQueue.length) return;
+
+      // Pressing Next on a pending item marks it Skipped so Submit & open next won't return to it
+      if (delta > 0 && _activeBlindRecountTask && !isRecountTaskSubmittedByMe(_activeBlindRecountTask)) {
+        _skippedRecountCaseIds.add(curId);
+        renderMyRecountTasks();
+      }
+      openBlindRecountModal(_recountModalQueue[nextIdx]);
     }
 
     function closeBlindRecountModal() {
@@ -21996,22 +22301,56 @@
       }
 
       const openNext = document.getElementById('blindRecountNextCheck')?.checked;
+      const prevQueue = Array.isArray(_recountModalQueue) ? _recountModalQueue.slice() : [];
+      const prevIdx = prevQueue.indexOf(caseId);
+      _skippedRecountCaseIds.delete(caseId);
+
       closeBlindRecountModal();
       renderMyRecountTasks();
       renderReconciliationWorklist();
 
       if (openNext) {
         appDb = loadDatabase();
-        const isPendingForMe = (t) => (t.my_recount_qty === null || t.my_recount_qty === undefined)
-          && (t.recount_qty === null || t.recount_qty === undefined || (t.recounted_by_user_id && String(t.recounted_by_user_id) !== String(currentUser.id)));
-        const nextTask = (appDb.my_recount_tasks || []).find(t =>
-          t.id !== caseId
-          && t.status !== 'CLOSED'
-          && isPendingForMe(t)
-          && (!_activeRecountTaskSessionId || t.session_id === _activeRecountTaskSessionId)
+        const taskById = new Map((appDb.my_recount_tasks || []).map(t => [t.id, t]));
+        const isEligibleNext = (t) => Boolean(
+          t &&
+          t.id !== caseId &&
+          t.status !== 'CLOSED' &&
+          !isRecountTaskSubmittedByMe(t) &&
+          !_skippedRecountCaseIds.has(t.id) &&
+          (!_activeRecountTaskSessionId || t.session_id === _activeRecountTaskSessionId)
         );
-        if (nextTask) {
-          openBlindRecountModal(nextTask.id);
+        let nextTaskId = null;
+        if (prevQueue.length > 0 && prevIdx !== -1) {
+          // 1) Strictly advance forward from current position in queue (never jump back to skipped items)
+          for (let i = prevIdx + 1; i < prevQueue.length; i++) {
+            const cand = taskById.get(prevQueue[i]);
+            if (isEligibleNext(cand)) { nextTaskId = cand.id; break; }
+          }
+          // 2) Only wrap before current index for unskipped pending items
+          if (!nextTaskId) {
+            for (let i = 0; i < prevIdx; i++) {
+              const cand = taskById.get(prevQueue[i]);
+              if (isEligibleNext(cand)) { nextTaskId = cand.id; break; }
+            }
+          }
+        } else {
+          const nextFallback = (appDb.my_recount_tasks || []).find(t => isEligibleNext(t));
+          nextTaskId = nextFallback ? nextFallback.id : null;
+        }
+
+        if (nextTaskId) {
+          openBlindRecountModal(nextTaskId);
+        } else if (_skippedRecountCaseIds.size > 0) {
+          const skippedPendingCnt = (appDb.my_recount_tasks || []).filter(t =>
+            t && t.status !== 'CLOSED' &&
+            !isRecountTaskSubmittedByMe(t) &&
+            _skippedRecountCaseIds.has(t.id) &&
+            (!_activeRecountTaskSessionId || t.session_id === _activeRecountTaskSessionId)
+          ).length;
+          if (skippedPendingCnt > 0) {
+            showToast(`All unskipped items finished (${skippedPendingCnt} skipped item(s) still pending in list).`, 'info', 4500);
+          }
         }
       }
     }
@@ -22349,6 +22688,9 @@
     window.syncMyRecountTasksNow = syncMyRecountTasksNow;
     window.openBlindRecountModal = openBlindRecountModal;
     window.closeBlindRecountModal = closeBlindRecountModal;
+    window.navigateBlindRecountTask = navigateBlindRecountTask;
+    window.resolveRecountTaskVariance = resolveRecountTaskVariance;
+    window.resetMyRecountTaskFilters = resetMyRecountTaskFilters;
     window.checkBlindRecountBarcodeMatch = checkBlindRecountBarcodeMatch;
     window.submitBlindRecountForm = submitBlindRecountForm;
     window.openReconDecisionModal = openReconDecisionModal;
@@ -23321,9 +23663,9 @@
     // Run theme initialization immediately
     initTheme();
 
-    // Realtime storage listener across multi-windows/browsers
+    // Realtime storage listener across multi-windows/browsers (strictly scoped to THIS user's DB cache key)
     window.addEventListener('storage', (e) => {
-      if (e && e.key && e.key !== DB_KEY) return;
+      if (e && e.key && e.key !== getActiveDbKey()) return;
       refreshActiveSession();
       renderUsersTable();
       renderSessionsTable();

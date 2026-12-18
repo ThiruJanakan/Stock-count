@@ -700,14 +700,18 @@ module.exports = async function handler(req, res) {
   // --------------------------------------------------------------------------
   if (reqUrl.endsWith('/api/auth/logout') && reqMethod === 'POST') {
     const cookies = parseCookies(req);
-    const token = cookies['LINA_AUTH_SESSION'] || (req.headers['authorization'] || '').replace('Bearer ', '').trim();
+    const authHeader = req.headers['authorization'] || '';
+    const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const cookieToken = cookies['LINA_AUTH_SESSION'] || '';
+    const token = bearerToken || cookieToken;
     if (token) {
       revokeSessionToken(token);
     }
     logSecurityEvent('AUTH_LOGOUT', 'User logged out and session revoked', req);
-    return sendJson(200, { success: true }, {
+    const shouldClearCookie = !bearerToken || !cookieToken || bearerToken === cookieToken;
+    return sendJson(200, { success: true }, shouldClearCookie ? {
       'Set-Cookie': 'LINA_AUTH_SESSION=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0; Secure'
-    });
+    } : {});
   }
 
   // --------------------------------------------------------------------------
@@ -937,6 +941,12 @@ module.exports = async function handler(req, res) {
     return sendJson(200, {
       source: 'SUPABASE_CLOUD',
       partial: Boolean(isLiteMode),
+      authenticated_user: {
+        id: authUser.id,
+        username: authUser.username,
+        full_name: authUser.full_name || authUser.username,
+        role: authUser.role
+      },
       users: safeUsers,
       sessions: enrichedSessions,
       items: items,

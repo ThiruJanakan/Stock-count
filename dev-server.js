@@ -134,7 +134,7 @@ const SUPABASE_PUBLISHABLE_KEY = SKIP_SUPABASE ? '' : (process.env.SUPABASE_PUBL
 let SUPABASE_HOST = '';
 try {
   if (SUPABASE_URL) SUPABASE_HOST = new URL(SUPABASE_URL).hostname;
-} catch (_) {}
+} catch (_) { }
 
 try {
   if (!fs.existsSync(DATA_DIR)) {
@@ -144,7 +144,7 @@ try {
   if (!fs.existsSync(dbDir)) {
     fs.mkdirSync(dbDir, { recursive: true });
   }
-} catch (_) {}
+} catch (_) { }
 
 // ============================================================================
 // 1. SUPABASE REST API CLIENT HELPER
@@ -233,32 +233,32 @@ function initSqliteDatabase() {
     }
 
     // Idempotent column migration for existing SQLite databases
-    try { db.exec("ALTER TABLE count_sessions ADD COLUMN executive_report_approved INTEGER NOT NULL DEFAULT 0"); } catch (_) {}
-    try { db.exec("ALTER TABLE count_sessions ADD COLUMN first_count_frozen INTEGER NOT NULL DEFAULT 0"); } catch (_) {}
-    try { db.exec("ALTER TABLE count_sessions ADD COLUMN reconciliation_status TEXT NOT NULL DEFAULT 'NOT_STARTED'"); } catch (_) {}
-    try { db.exec("ALTER TABLE count_sessions ADD COLUMN reconciliation_started_at TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE count_sessions ADD COLUMN reconciliation_started_by TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE count_sessions ADD COLUMN reconciliation_completed_at TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE count_sessions ADD COLUMN reconciliation_completed_by TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE count_sessions ADD COLUMN reconciliation_force_completed INTEGER NOT NULL DEFAULT 0"); } catch (_) {}
-    try { db.exec("ALTER TABLE count_sessions ADD COLUMN reconciliation_force_reason TEXT DEFAULT ''"); } catch (_) {}
-    try { db.exec("ALTER TABLE count_sessions ADD COLUMN reconciliation_tolerance REAL NOT NULL DEFAULT 0"); } catch (_) {}
-    try { db.exec("ALTER TABLE count_sessions ADD COLUMN assigned_all INTEGER NOT NULL DEFAULT 1"); } catch (_) {}
-    try { db.exec("ALTER TABLE count_sessions ADD COLUMN assigned_user_ids TEXT NOT NULL DEFAULT '[]'"); } catch (_) {}
-    try { db.exec("ALTER TABLE count_sessions ADD COLUMN recount_show_qtys INTEGER NOT NULL DEFAULT 0"); } catch (_) {}
-    try { db.exec("ALTER TABLE reconciliation_cases ADD COLUMN assigned_to_user_ids TEXT NOT NULL DEFAULT '[]'"); } catch (_) {}
+    try { db.exec("ALTER TABLE count_sessions ADD COLUMN executive_report_approved INTEGER NOT NULL DEFAULT 0"); } catch (_) { }
+    try { db.exec("ALTER TABLE count_sessions ADD COLUMN first_count_frozen INTEGER NOT NULL DEFAULT 0"); } catch (_) { }
+    try { db.exec("ALTER TABLE count_sessions ADD COLUMN reconciliation_status TEXT NOT NULL DEFAULT 'NOT_STARTED'"); } catch (_) { }
+    try { db.exec("ALTER TABLE count_sessions ADD COLUMN reconciliation_started_at TEXT"); } catch (_) { }
+    try { db.exec("ALTER TABLE count_sessions ADD COLUMN reconciliation_started_by TEXT"); } catch (_) { }
+    try { db.exec("ALTER TABLE count_sessions ADD COLUMN reconciliation_completed_at TEXT"); } catch (_) { }
+    try { db.exec("ALTER TABLE count_sessions ADD COLUMN reconciliation_completed_by TEXT"); } catch (_) { }
+    try { db.exec("ALTER TABLE count_sessions ADD COLUMN reconciliation_force_completed INTEGER NOT NULL DEFAULT 0"); } catch (_) { }
+    try { db.exec("ALTER TABLE count_sessions ADD COLUMN reconciliation_force_reason TEXT DEFAULT ''"); } catch (_) { }
+    try { db.exec("ALTER TABLE count_sessions ADD COLUMN reconciliation_tolerance REAL NOT NULL DEFAULT 0"); } catch (_) { }
+    try { db.exec("ALTER TABLE count_sessions ADD COLUMN assigned_all INTEGER NOT NULL DEFAULT 1"); } catch (_) { }
+    try { db.exec("ALTER TABLE count_sessions ADD COLUMN assigned_user_ids TEXT NOT NULL DEFAULT '[]'"); } catch (_) { }
+    try { db.exec("ALTER TABLE count_sessions ADD COLUMN recount_show_qtys INTEGER NOT NULL DEFAULT 0"); } catch (_) { }
+    try { db.exec("ALTER TABLE reconciliation_cases ADD COLUMN assigned_to_user_ids TEXT NOT NULL DEFAULT '[]'"); } catch (_) { }
     try {
       db.exec("UPDATE reconciliation_cases SET assigned_to_user_ids = json_array(assigned_to_user_id) WHERE assigned_to_user_id IS NOT NULL AND TRIM(assigned_to_user_id) != '' AND (assigned_to_user_ids IS NULL OR assigned_to_user_ids = '[]')");
-    } catch (_) {}
-    try { db.exec("ALTER TABLE stock_items ADD COLUMN is_verified INTEGER NOT NULL DEFAULT 0"); } catch (_) {}
-    try { db.exec("ALTER TABLE stock_items ADD COLUMN last_counted_by TEXT DEFAULT ''"); } catch (_) {}
-    try { db.exec("ALTER TABLE stock_items ADD COLUMN last_counted_at TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE stock_items ADD COLUMN first_counted_qty REAL"); } catch (_) {}
-    try { db.exec("ALTER TABLE stock_items ADD COLUMN first_counted_by TEXT DEFAULT ''"); } catch (_) {}
-    try { db.exec("ALTER TABLE stock_items ADD COLUMN first_counted_at TEXT"); } catch (_) {}
-    try { db.exec("ALTER TABLE stock_items ADD COLUMN first_count_frozen INTEGER NOT NULL DEFAULT 0"); } catch (_) {}
-    try { db.exec("ALTER TABLE stock_items ADD COLUMN remarks TEXT DEFAULT ''"); } catch (_) {}
-    try { db.exec("ALTER TABLE count_logs ADD COLUMN remarks TEXT DEFAULT ''"); } catch (_) {}
+    } catch (_) { }
+    try { db.exec("ALTER TABLE stock_items ADD COLUMN is_verified INTEGER NOT NULL DEFAULT 0"); } catch (_) { }
+    try { db.exec("ALTER TABLE stock_items ADD COLUMN last_counted_by TEXT DEFAULT ''"); } catch (_) { }
+    try { db.exec("ALTER TABLE stock_items ADD COLUMN last_counted_at TEXT"); } catch (_) { }
+    try { db.exec("ALTER TABLE stock_items ADD COLUMN first_counted_qty REAL"); } catch (_) { }
+    try { db.exec("ALTER TABLE stock_items ADD COLUMN first_counted_by TEXT DEFAULT ''"); } catch (_) { }
+    try { db.exec("ALTER TABLE stock_items ADD COLUMN first_counted_at TEXT"); } catch (_) { }
+    try { db.exec("ALTER TABLE stock_items ADD COLUMN first_count_frozen INTEGER NOT NULL DEFAULT 0"); } catch (_) { }
+    try { db.exec("ALTER TABLE stock_items ADD COLUMN remarks TEXT DEFAULT ''"); } catch (_) { }
+    try { db.exec("ALTER TABLE count_logs ADD COLUMN remarks TEXT DEFAULT ''"); } catch (_) { }
 
     const userCount = db.prepare("SELECT COUNT(*) AS count FROM users").get();
     if (!userCount || userCount.count === 0) {
@@ -318,7 +318,7 @@ async function dbGetUserByUsername(username) {
   if (sqliteDb) {
     try {
       return sqliteDb.prepare("SELECT * FROM users WHERE LOWER(username) = LOWER(?) OR LOWER(full_name) = LOWER(?)").get(canonical, canonical);
-    } catch (_) {}
+    } catch (_) { }
   }
   return null;
 }
@@ -335,7 +335,7 @@ async function dbGetSessionById(sessionId) {
   if (sqliteDb) {
     try {
       return sqliteDb.prepare("SELECT * FROM count_sessions WHERE id = ?").get(sessionId);
-    } catch (_) {}
+    } catch (_) { }
   }
   return null;
 }
@@ -351,7 +351,7 @@ async function dbGetItemById(itemId) {
   if (sqliteDb) {
     try {
       return sqliteDb.prepare("SELECT * FROM stock_items WHERE id = ?").get(itemId);
-    } catch (_) {}
+    } catch (_) { }
   }
   return null;
 }
@@ -471,7 +471,7 @@ async function dbGetFullDatabase(authUser) {
     } else if (sqliteDb && (!casesRes || isSupabaseMissingSchema(casesRes))) {
       try {
         allCasesRaw = sqliteDb.prepare('SELECT * FROM reconciliation_cases ORDER BY updated_at DESC, id ASC').all().map(normalizeCaseRow);
-      } catch (_) {}
+      } catch (_) { }
     }
 
     let allEntriesRaw = [];
@@ -480,7 +480,7 @@ async function dbGetFullDatabase(authUser) {
     } else if (sqliteDb && (!entriesRes || isSupabaseMissingSchema(entriesRes))) {
       try {
         allEntriesRaw = sqliteDb.prepare('SELECT * FROM count_entries ORDER BY counted_at DESC, id ASC').all().map(normalizeEntryRow);
-      } catch (_) {}
+      } catch (_) { }
     }
 
     const role = authUser ? String(authUser.role || '').toUpperCase() : '';
@@ -489,14 +489,14 @@ async function dbGetFullDatabase(authUser) {
     const reconciliationCases = (role === 'COUNTER')
       ? []
       : allCasesRaw.map(c => {
-          const ses = sessionById.get(c.session_id) || null;
-          return {
-            ...sanitizeReconciliationCaseForRole(c, authUser, ses),
-            session_code: ses ? ses.session_code : c.session_id,
-            session_title: ses ? ses.title : '',
-            recount_show_qtys: Boolean(ses && ses.recount_show_qtys)
-          };
-        });
+        const ses = sessionById.get(c.session_id) || null;
+        return {
+          ...sanitizeReconciliationCaseForRole(c, authUser, ses),
+          session_code: ses ? ses.session_code : c.session_id,
+          session_title: ses ? ses.title : '',
+          recount_show_qtys: Boolean(ses && ses.recount_show_qtys)
+        };
+      });
 
     const sanitizedEntries = allEntriesRaw
       .map(e => sanitizeCountEntryForRole(e, authUser, sessionById.get(e.session_id) || null))
@@ -504,6 +504,12 @@ async function dbGetFullDatabase(authUser) {
 
     return {
       source: 'SUPABASE_CLOUD',
+      authenticated_user: authUser ? {
+        id: authUser.id,
+        username: authUser.username,
+        full_name: authUser.full_name || authUser.username,
+        role: authUser.role
+      } : null,
       users: safeUsers,
       sessions: visibleSessions.map(s => {
         const st = sessionStatsMap.get(s.id);
@@ -608,7 +614,7 @@ async function dbGetFullDatabase(authUser) {
   try {
     sqliteCases = sqliteDb.prepare('SELECT * FROM reconciliation_cases ORDER BY updated_at DESC, id ASC').all().map(normalizeCaseRow);
     sqliteEntries = sqliteDb.prepare('SELECT * FROM count_entries ORDER BY counted_at DESC, id ASC').all().map(normalizeEntryRow);
-  } catch (_) {}
+  } catch (_) { }
 
   const role = authUser ? String(authUser.role || '').toUpperCase() : '';
   const myRecountTasks = buildMyRecountTasksForUser(sqliteCases, sqliteEntries, sessionById, authUser);
@@ -616,13 +622,13 @@ async function dbGetFullDatabase(authUser) {
   const reconciliationCases = (role === 'COUNTER')
     ? []
     : sqliteCases.map(c => {
-        const ses = sessionById.get(c.session_id) || null;
-        return {
-          ...sanitizeReconciliationCaseForRole(c, authUser, ses),
-          session_code: ses ? ses.session_code : c.session_id,
-          session_title: ses ? ses.title : ''
-        };
-      });
+      const ses = sessionById.get(c.session_id) || null;
+      return {
+        ...sanitizeReconciliationCaseForRole(c, authUser, ses),
+        session_code: ses ? ses.session_code : c.session_id,
+        session_title: ses ? ses.title : ''
+      };
+    });
 
   const sanitizedEntries = sqliteEntries
     .map(e => sanitizeCountEntryForRole(e, authUser, sessionById.get(e.session_id) || null))
@@ -630,6 +636,12 @@ async function dbGetFullDatabase(authUser) {
 
   return {
     source: 'SQLITE_LOCAL',
+    authenticated_user: authUser ? {
+      id: authUser.id,
+      username: authUser.username,
+      full_name: authUser.full_name || authUser.username,
+      role: authUser.role
+    } : null,
     users: usersRaw.map(u => sanitizeUser({ ...u, is_active: Boolean(u.is_active) })),
     sessions: sessionsRaw.map(s => ({ ...s, count_type: fromDbCountType(s.count_type) })),
     items,
@@ -728,7 +740,7 @@ async function dbInsertCountRecord(authUser, sku, countedQty, batchNo, location,
       is_verified: true,
       last_counted_by: actorDisplay,
       last_counted_at: now
-    }).catch(() => {});
+    }).catch(() => { });
 
     // Update in local SQLite
     if (sqliteDb) {
@@ -762,7 +774,7 @@ async function dbInsertCountRecord(authUser, sku, countedQty, batchNo, location,
   };
 
   // Sync to Supabase & SQLite
-  supabaseRequest('count_logs', 'POST', logPayload).catch(() => {});
+  supabaseRequest('count_logs', 'POST', logPayload).catch(() => { });
   if (sqliteDb) {
     sqliteDb.prepare(`
       INSERT INTO count_logs (id, session_id, item_id, sku, item_name, batch_no, location, qty_counted, counted_by, remarks, timestamp)
@@ -784,7 +796,7 @@ async function dbInsertCountRecord(authUser, sku, countedQty, batchNo, location,
           INSERT INTO audit_trails (id, timestamp, user_id, username, role, action, category, details, target, prev_hash, event_hash)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `).run(remRow.id, remRow.timestamp, remRow.user_id, remRow.username, remRow.role, remRow.action, remRow.category, remRow.details, remRow.target, remRow.prev_hash, remRow.event_hash);
-      } catch (_) {}
+      } catch (_) { }
     }
   }
 
@@ -800,7 +812,7 @@ function dbLogAuditEvent(user, action, details, target = '', category = 'SYSTEM'
     try {
       const lastEvent = sqliteDb.prepare("SELECT event_hash, id FROM audit_trails ORDER BY timestamp DESC LIMIT 1").get();
       if (lastEvent) prevHash = lastEvent.event_hash || lastEvent.id;
-    } catch (_) {}
+    } catch (_) { }
   }
 
   const actorId = user ? user.id : 'anonymous';
@@ -826,14 +838,14 @@ function dbLogAuditEvent(user, action, details, target = '', category = 'SYSTEM'
   };
 
   // Sync to Supabase & SQLite
-  supabaseRequest('audit_trails', 'POST', auditRow).catch(() => {});
+  supabaseRequest('audit_trails', 'POST', auditRow).catch(() => { });
   if (sqliteDb) {
     try {
       sqliteDb.prepare(`
         INSERT INTO audit_trails (id, timestamp, user_id, username, role, action, category, details, target, prev_hash, event_hash)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(eventId, now, actorId, actorName, actorRole, action, category, details, target, prevHash, eventHash);
-    } catch (_) {}
+    } catch (_) { }
   }
 }
 
@@ -911,7 +923,7 @@ const server = http.createServer(async (req, res) => {
         return sendJson(400, { error: 'Malicious query parameter detected. Request blocked by security firewall.' });
       }
     }
-  } catch (_) {}
+  } catch (_) { }
 
   if (reqMethod === 'OPTIONS') {
     res.writeHead(204, {
@@ -1140,15 +1152,19 @@ const server = http.createServer(async (req, res) => {
     // ------------------------------------------------------------------------
     if (reqUrl === '/api/auth/logout' && reqMethod === 'POST') {
       const cookies = parseCookies(req);
-      const token = cookies['LINA_AUTH_SESSION'] || (req.headers['authorization'] || '').replace('Bearer ', '').trim();
+      const authHeader = req.headers['authorization'] || '';
+      const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+      const cookieToken = cookies['LINA_AUTH_SESSION'] || '';
+      const token = bearerToken || cookieToken;
       if (token) {
         revokeSessionToken(token);
         activeSessions.delete(token);
       }
       logSecurityEvent('AUTH_LOGOUT', 'User logged out', req);
-      return sendJson(200, { success: true }, {
+      const shouldClearCookie = !bearerToken || !cookieToken || bearerToken === cookieToken;
+      return sendJson(200, { success: true }, shouldClearCookie ? {
         'Set-Cookie': 'LINA_AUTH_SESSION=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0'
-      });
+      } : {});
     }
 
     // ------------------------------------------------------------------------
@@ -1325,7 +1341,7 @@ const server = http.createServer(async (req, res) => {
                 }
                 sqliteDb.exec('COMMIT');
               } catch (txErr) {
-                try { sqliteDb.exec('ROLLBACK'); } catch (_) {}
+                try { sqliteDb.exec('ROLLBACK'); } catch (_) { }
                 throw txErr;
               }
             }
@@ -1443,7 +1459,7 @@ const server = http.createServer(async (req, res) => {
             await supabaseRequest(`count_sessions?id=eq.${encodeURIComponent(sessionId)}`, 'PATCH', coreFields);
           }
           if (Object.keys(reconFields).length > 0) {
-            await supabaseRequest(`count_sessions?id=eq.${encodeURIComponent(sessionId)}`, 'PATCH', reconFields).catch(() => {});
+            await supabaseRequest(`count_sessions?id=eq.${encodeURIComponent(sessionId)}`, 'PATCH', reconFields).catch(() => { });
           }
           if (Object.keys(staffFields).length > 0) {
             const staffPatchRes = await supabaseRequest(`count_sessions?id=eq.${encodeURIComponent(sessionId)}`, 'PATCH', staffFields);
@@ -1519,8 +1535,8 @@ const server = http.createServer(async (req, res) => {
         }
 
         if (SUPABASE_HOST && SUPABASE_SECRET_KEY) {
-          await supabaseRequest(`count_entries?session_id=eq.${encodeURIComponent(sessionId)}`, 'DELETE').catch(() => {});
-          await supabaseRequest(`reconciliation_cases?session_id=eq.${encodeURIComponent(sessionId)}`, 'DELETE').catch(() => {});
+          await supabaseRequest(`count_entries?session_id=eq.${encodeURIComponent(sessionId)}`, 'DELETE').catch(() => { });
+          await supabaseRequest(`reconciliation_cases?session_id=eq.${encodeURIComponent(sessionId)}`, 'DELETE').catch(() => { });
           await supabaseRequest(`count_logs?session_id=eq.${encodeURIComponent(sessionId)}`, 'DELETE');
           await supabaseRequest(`stock_items?session_id=eq.${encodeURIComponent(sessionId)}`, 'DELETE');
           const delSesRes = await supabaseRequest(`count_sessions?id=eq.${encodeURIComponent(sessionId)}`, 'DELETE');
@@ -1532,12 +1548,12 @@ const server = http.createServer(async (req, res) => {
           try {
             sqliteDb.prepare("DELETE FROM count_entries WHERE session_id = ?").run(sessionId);
             sqliteDb.prepare("DELETE FROM reconciliation_cases WHERE session_id = ?").run(sessionId);
-          } catch (_) {}
+          } catch (_) { }
           try {
             sqliteDb.prepare("DELETE FROM count_logs WHERE session_id = ?").run(sessionId);
             sqliteDb.prepare("DELETE FROM stock_items WHERE session_id = ?").run(sessionId);
             sqliteDb.prepare("DELETE FROM count_sessions WHERE id = ?").run(sessionId);
-          } catch (_) {}
+          } catch (_) { }
         }
         dbLogAuditEvent(authUser, 'SESSION_DELETED', `Deleted session ${sessionId}`, sessionId, 'SESSION');
       }
@@ -2117,7 +2133,7 @@ const server = http.createServer(async (req, res) => {
           }
         }
 
-        const items = sqliteDb 
+        const items = sqliteDb
           ? (sessionId ? sqliteDb.prepare("SELECT * FROM stock_items WHERE session_id = ?").all(sessionId) : sqliteDb.prepare("SELECT * FROM stock_items").all())
           : [];
 

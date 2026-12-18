@@ -2146,4 +2146,217 @@ describe('Lina Stock Count · Reconciliation & Blind Recount Suite', () => {
       if (prevKey === undefined) delete process.env.SUPABASE_SECRET_KEY; else process.env.SUPABASE_SECRET_KEY = prevKey;
     }
   });
+
+  test('TST-REC-15: Multi-tab auth/storage isolation prevents Chrome concurrent Admin + Counter session bleed', async () => {
+    const vm = require('node:vm');
+
+    // 1. Live dev-server: Bearer token beats conflicting LINA_AUTH_SESSION cookie and stamps authenticated_user
+    const pawanTemp = await loginAs('cnt_two', 'CntTwoPass#2026');
+    const adminRes = await apiRequest('/api/stock/db', {
+      token: adminAuth.token,
+      headers: { Cookie: `LINA_AUTH_SESSION=${pawanTemp.token}` }
+    });
+    assert.strictEqual(adminRes.status, 200);
+    assert.ok(adminRes.json.authenticated_user, 'Server /api/stock/db must stamp authenticated_user');
+    assert.strictEqual(adminRes.json.authenticated_user.id, adminAuth.user.id);
+    assert.strictEqual(adminRes.json.authenticated_user.role, 'ADMIN');
+    assert.ok(Array.isArray(adminRes.json.reconciliation_cases) && adminRes.json.reconciliation_cases.length > 0, 'Admin request with Pawan cookie must still return Admin reconciliation_cases');
+
+    // 2. Logout with Bearer token revokes only Pawan's token and does NOT expire Admin's cookie
+    const logoutRes = await apiRequest('/api/auth/logout', {
+      method: 'POST',
+      token: pawanTemp.token,
+      headers: { Cookie: `LINA_AUTH_SESSION=${adminAuth.token}` }
+    });
+    assert.strictEqual(logoutRes.status, 200);
+    const setCookieHeader = String((logoutRes.headers && logoutRes.headers['set-cookie']) || '');
+    assert.ok(!setCookieHeader.includes('Max-Age=0'), 'Logging out Bearer user must not clear another user cookie');
+
+    const pawanRevokedCheck = await apiRequest('/api/auth/session', { token: pawanTemp.token });
+    assert.strictEqual(pawanRevokedCheck.status, 401, 'Logged-out Pawan token must be revoked');
+    const adminStillValid = await apiRequest('/api/auth/session', { token: adminAuth.token });
+    assert.strictEqual(adminStillValid.status, 200, 'Admin session must stay active after Pawan logs out');
+
+    // 3. Frontend synced public/index.html isolates per-tab sessionStorage + per-user DB key + rejects mismatched authenticated_user merge
+    const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+    assert.ok(html.includes('const TAB_AUTH_KEY = "LINA_TAB_AUTH_USER";'), 'Frontend must isolate active tab auth in sessionStorage');
+    assert.ok(html.includes('String(serverDb.authenticated_user.id) !== String(currentUser.id)'), 'safeMergeServerDatabase must reject mismatched server user snapshots');
+    assert.ok(html.includes("fetch('/api/stock/holds', {"), 'fetchServerHolds must pass per-tab Bearer header');
+
+    const tabBlockStart = html.indexOf('const DB_KEY = "LINA_STOCK_CENTRAL_DB_V2";');
+    const tabBlockEnd = html.indexOf('const DEFAULT_CHATBOT_SETTINGS');
+    assert.ok(tabBlockStart !== -1 && tabBlockEnd > tabBlockStart);
+
+    const sharedLocal = new Map();
+    const makeLocalStorage = () => ({
+      getItem: (k) => (sharedLocal.has(k) ? sharedLocal.get(k) : null),
+      setItem: (k, v) => sharedLocal.set(k, String(v)),
+      removeItem: (k) => sharedLocal.delete(k)
+    });
+    const makeSessionStorage = () => {
+      const m = new Map();
+      return {
+        getItem: (k) => (m.has(k) ? m.get(k) : null),
+        setItem: (k, v) => m.set(k, String(v)),
+        removeItem: (k) => m.delete(k)
+      };
+    };
+    const fnAuthTokStart = html.indexOf('function getAuthToken()');
+    const fnAuthTokEnd = html.indexOf('const _syncedSessionCache = new Set();');
+    const sliceCode = html.slice(tabBlockStart, tabBlockEnd) + '\n' + html.slice(fnAuthTokStart, fnAuthTokEnd);
+
+    const tabAdmin = { currentUser: null, localStorage: makeLocalStorage(), sessionStorage: makeSessionStorage() };
+    const tabPawan = { currentUser: null, localStorage: makeLocalStorage(), sessionStorage: makeSessionStorage() };
+    vm.runInNewContext(sliceCode, tabAdmin);
+    vm.runInNewContext(sliceCode, tabPawan);
+
+    // Tab 1 signs in as Admin
+    tabAdmin.currentUser = { id: 'u-admin', username: 'Chinthaka', role: 'ADMIN' };
+    tabAdmin.setTabAuthSession({ id: 'u-admin', username: 'Chinthaka', role: 'ADMIN', token: 'tok-admin-1' }, true);
+
+    // Tab 2 signs in as Pawan in the SAME Chrome browser (overwrites shared localStorage['LINA_AUTH_USER'])
+    tabPawan.currentUser = { id: 'u-c2', username: 'Pawan', role: 'COUNTER' };
+    tabPawan.setTabAuthSession({ id: 'u-c2', username: 'Pawan', role: 'COUNTER', token: 'tok-pawan-2' }, true);
+
+    assert.strictEqual(tabAdmin.getAuthToken(), 'tok-admin-1', 'Tab 1 Admin MUST keep Admin Bearer token even after Pawan logs in on Tab 2');
+    assert.strictEqual(tabPawan.getAuthToken(), 'tok-pawan-2', 'Tab 2 Pawan MUST use Pawan Bearer token');
+    assert.strictEqual(tabAdmin.getActiveDbKey(), 'LINA_STOCK_CENTRAL_DB_V2::u-admin', 'Admin DB cache key isolated per user');
+    assert.strictEqual(tabPawan.getActiveDbKey(), 'LINA_STOCK_CENTRAL_DB_V2::u-c2', 'Pawan DB cache key isolated per user');
+    assert.strictEqual(tabAdmin.getActiveSessionStorageKey(), 'LINA_ACTIVE_SESSION_ID::u-admin');
+    assert.strictEqual(tabPawan.getActiveSessionStorageKey(), 'LINA_ACTIVE_SESSION_ID::u-c2');
+  });
+
+  test('TST-REC-16: Recount Prev/Next skip navigation, Recounted/Pending & Excess/Shortage filters, and Variance display', async () => {
+    const vm = require('node:vm');
+    const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+
+    for (const marker of [
+      'id="blindRecountPrevBtn"',
+      'id="blindRecountNextBtn"',
+      'id="blindRecountPosLabel"',
+      'id="blindRecountSkippedPill"',
+      'id="blindRecountVariance"',
+      'id="myRecountStatusFilter"',
+      'id="myRecountVarianceFilter"',
+      'id="reconWorklistVarianceFilter"',
+      'navigateBlindRecountTask',
+      'resolveRecountTaskVariance'
+    ]) {
+      assert.ok(html.includes(marker), `public/index.html missing expected recount nav/filter marker: ${marker}`);
+    }
+
+    const startIdx = html.indexOf('function resetMyRecountTaskFilters(clearSkipped = true)');
+    const endIdx = html.indexOf('async function openReconDecisionModal(caseId)');
+    assert.ok(startIdx !== -1 && endIdx > startIdx, 'Must locate recount navigation block');
+
+    const mockTasks = [
+      { id: 'c1', session_id: 'ses-rec-nav', session_code: 'SC-NAV', sku: 'SKU-1', item_name: 'Item One (Shortage)', zone_location: 'Z1', uom: 'kg', status: 'ASSIGNED', recount_show_qtys: true, book_qty_snapshot: 91.06, first_count_qty_snapshot: 29.56, my_recount_qty: null, recount_qty: null },
+      { id: 'c2', session_id: 'ses-rec-nav', session_code: 'SC-NAV', sku: 'SKU-2', item_name: 'Item Two (Excess)', zone_location: 'Z1', uom: 'PCS', status: 'ASSIGNED', recount_show_qtys: true, book_qty_snapshot: 10, first_count_qty_snapshot: 15, my_recount_qty: null, recount_qty: null },
+      { id: 'c3', session_id: 'ses-rec-nav', session_code: 'SC-NAV', sku: 'SKU-3', item_name: 'Item Three (Shortage)', zone_location: 'Z2', uom: 'PCS', status: 'ASSIGNED', recount_show_qtys: true, book_qty_snapshot: 30, first_count_qty_snapshot: 20, my_recount_qty: null, recount_qty: null },
+      { id: 'c4', session_id: 'ses-rec-nav', session_code: 'SC-NAV', sku: 'SKU-4', item_name: 'Item Four (Recounted Excess)', zone_location: 'Z2', uom: 'PCS', status: 'PENDING_APPROVAL', recount_show_qtys: true, book_qty_snapshot: 5, first_count_qty_snapshot: 8, my_recount_qty: 8, recount_qty: 8, recounted_by_user_id: 'u-c2' },
+      { id: 'c5-blind', session_id: 'ses-rec-blind', session_code: 'SC-BLIND', sku: 'SKU-5', item_name: 'Blind Item', zone_location: 'Z1', uom: 'PCS', status: 'ASSIGNED', recount_show_qtys: false, my_recount_qty: null, recount_qty: null }
+    ];
+    const mockDb = {
+      sessions: [
+        { id: 'ses-rec-nav', session_code: 'SC-NAV', title: 'Visible Nav Ses', recount_show_qtys: true },
+        { id: 'ses-rec-blind', session_code: 'SC-BLIND', title: 'Blind Ses', recount_show_qtys: false }
+      ],
+      my_recount_tasks: mockTasks,
+      reconciliation_cases: []
+    };
+
+    const elStore = new Map();
+    const getEl = (id) => {
+      if (!elStore.has(id)) {
+        elStore.set(id, { id, value: '', innerHTML: '', textContent: '', checked: false, disabled: false, style: {} });
+      }
+      return elStore.get(id);
+    };
+    getEl('myRecountStatusFilter').value = 'ALL';
+    getEl('myRecountVarianceFilter').value = 'ALL';
+    getEl('myRecountZoneFilter').value = 'ALL';
+    getEl('blindRecountNextCheck').checked = true;
+
+    const toasts = [];
+    const sandbox = {
+      window: {},
+      appDb: mockDb,
+      currentUser: { id: 'u-c2', username: 'Pawan', role: 'COUNTER' },
+      _activeBlindRecountTask: null,
+      _activeRecountTaskSessionId: 'ses-rec-nav',
+      _recountModalQueue: [],
+      _skippedRecountCaseIds: new Set(),
+      document: { getElementById: getEl },
+      escapeHtml: (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'),
+      loadDatabase: () => mockDb,
+      saveDatabase: () => {},
+      updateMyRecountBadges: () => {},
+      refreshLucideIcons: () => {},
+      renderReconciliationWorklist: () => {},
+      getCaseAssignedUserIdsClient: () => ['u-c2'],
+      getReconStatusBadgeHtml: (st) => `<span class="badge">${st}</span>`,
+      generateRecountIdempotencyKey: (cid) => 'idem-' + cid,
+      enqueuePendingRecountSync: () => {},
+      removePendingRecountSync: () => {},
+      postSingleRecountToCloud: async () => ({ ok: true }),
+      backgroundSyncCloudDb: async () => {},
+      showToast: (msg, type) => toasts.push({ msg, type }),
+      setTimeout: () => {}
+    };
+
+    vm.runInNewContext(html.slice(startIdx, endIdx), sandbox);
+
+    // 1. Variance calculation (visible vs blind)
+    assert.strictEqual(sandbox.resolveRecountTaskVariance(mockTasks[0]), -61.5);
+    assert.strictEqual(sandbox.resolveRecountTaskVariance(mockTasks[1]), 5);
+    assert.strictEqual(sandbox.resolveRecountTaskVariance(mockTasks[4]), null, 'Blind task must yield null variance');
+
+    // 2. Render session view & check Excess / Shortage + Pending / Recounted filters
+    sandbox.renderMyRecountTasks();
+    assert.strictEqual(getEl('myRecountVarianceFilter').style.display, '', 'Variance filter shown when recount_show_qtys=true');
+    assert.ok(getEl('myRecountTasksContainer').innerHTML.includes('-61.5 kg (Shortage)'), 'Card renders signed variance label');
+
+    getEl('myRecountStatusFilter').value = 'RECOUNTED';
+    sandbox.renderMyRecountTasks();
+    assert.ok(getEl('myRecountTasksContainer').innerHTML.includes('SKU-4') && !getEl('myRecountTasksContainer').innerHTML.includes('SKU-1'), 'RECOUNTED filter shows only recounted item');
+
+    getEl('myRecountStatusFilter').value = 'PENDING';
+    getEl('myRecountVarianceFilter').value = 'EXCESS';
+    sandbox.renderMyRecountTasks();
+    assert.ok(getEl('myRecountTasksContainer').innerHTML.includes('SKU-2') && !getEl('myRecountTasksContainer').innerHTML.includes('SKU-1') && !getEl('myRecountTasksContainer').innerHTML.includes('SKU-4'), 'PENDING + EXCESS filter shows only c2');
+
+    // 3. Open item #1 (c1), skip to #2 (c2) via Next -> verify Variance shown in modal -> go Before to #1 then Next back to #2 -> submit #2 -> MUST go to #3 (c3), and after #3 MUST NOT go back to skipped #1!
+    getEl('myRecountStatusFilter').value = 'ALL';
+    getEl('myRecountVarianceFilter').value = 'ALL';
+    sandbox.renderMyRecountTasks();
+
+    sandbox.openBlindRecountModal('c1');
+    assert.strictEqual(getEl('blindRecountPosLabel').textContent, '1 / 4');
+    assert.strictEqual(getEl('blindRecountPrevBtn').disabled, true);
+    assert.ok(getEl('blindRecountVariance').innerHTML.includes('-61.5 kg (Shortage)'));
+
+    // Skip c1 via Next ->
+    sandbox.navigateBlindRecountTask(1);
+    assert.strictEqual(getEl('blindRecountCaseId').value, 'c2');
+    assert.strictEqual(getEl('blindRecountPosLabel').textContent, '2 / 4');
+    assert.strictEqual(sandbox._skippedRecountCaseIds.has('c1'), true, 'Pressing Next on pending c1 marks it skipped');
+
+    // Check Before arrow navigates back cleanly to skipped c1
+    sandbox.navigateBlindRecountTask(-1);
+    assert.strictEqual(getEl('blindRecountCaseId').value, 'c1');
+    assert.strictEqual(getEl('blindRecountSkippedPill').style.display, '');
+
+    // Jump forward to c2 and submit with Submit & open next task enabled
+    sandbox.navigateBlindRecountTask(1);
+    assert.strictEqual(getEl('blindRecountCaseId').value, 'c2');
+    getEl('blindRecountQtyInput').value = '10';
+    await sandbox.submitBlindRecountForm({ preventDefault: () => {} });
+    assert.strictEqual(getEl('blindRecountCaseId').value, 'c3', 'After submitting c2, must advance to unskipped c3 (not skipped c1)');
+
+    // Submit c3 -> c4 is already recounted, c1 is skipped -> modal must close cleanly & NOT jump back to skipped c1!
+    getEl('blindRecountQtyInput').value = '20';
+    await sandbox.submitBlindRecountForm({ preventDefault: () => {} });
+    assert.strictEqual(getEl('blindRecountModalBackdrop').style.display, 'none', 'Must NOT go back to skipped c1 once forward unskipped items are done');
+    assert.ok(toasts.some(t => t.msg.includes('1 skipped item(s)')), 'Toast informs counter of skipped item without reopening it');
+  });
 });
