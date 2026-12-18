@@ -7176,7 +7176,7 @@
             style="font-family: var(--font-mono);">—</strong></div>
         <div><span style="color: var(--text-dim);">1st Count Qty:</span> <strong id="blindRecountFirstQty"
             style="font-family: var(--font-mono);">—</strong></div>
-        <div><span style="color: var(--text-dim);">Variance:</span> <strong id="blindRecountVariance"
+        <div><span style="color: var(--text-dim);">1st Variance:</span> <strong id="blindRecountVariance"
             style="font-family: var(--font-mono);">—</strong></div>
       </div>
 
@@ -7205,7 +7205,11 @@
         <div class="form-group">
           <label class="form-label">Physical Recount Quantity <span style="color: var(--accent-rose);">*</span></label>
           <input type="number" id="blindRecountQtyInput" class="form-input" min="0" step="any" required
+            oninput="updateBlindRecountLiveVariance()"
             style="font-size: 1.25rem; font-family: var(--font-mono); font-weight: 800; height: 48px;" />
+          <div id="blindRecountLiveVarPreview"
+            style="display: none; margin-top: 0.45rem; padding: 0.55rem 0.75rem; border-radius: var(--radius-sm); font-size: 0.82rem; font-family: var(--font-mono); border: 1px solid rgba(14, 165, 233, 0.28); background: rgba(14, 165, 233, 0.08);">
+          </div>
         </div>
         <div class="form-group">
           <label class="form-label">Floor Observation Note (Optional)</label>
@@ -20733,7 +20737,7 @@
     function updateMyRecountBadges() {
       appDb = loadDatabase();
       const tasks = Array.isArray(appDb.my_recount_tasks) ? appDb.my_recount_tasks : [];
-      const pendingTasks = tasks.filter(t => t.status !== 'CLOSED');
+      const pendingTasks = tasks.filter(t => t.status !== 'CLOSED' && !isRecountTaskSubmittedByMe(t));
       const count = pendingTasks.length;
 
       const tabBadge = document.getElementById('myRecountTasksBadge');
@@ -21897,9 +21901,10 @@
         });
 
         const totalShownTasks = groups.reduce((acc, g) => acc + g.tasks.length, 0);
+        const totalShownPending = groups.reduce((acc, g) => acc + g.tasks.filter(t => !isRecountTaskSubmittedByMe(t)).length, 0);
         if (badge) {
           badge.textContent = groups.length > 0
-            ? `${totalShownTasks} task(s) · ${groups.length} session(s)`
+            ? `${totalShownPending} pending / ${totalShownTasks} total · ${groups.length} session(s)`
             : '0 task(s)';
         }
         if (subtitleEl) {
@@ -22055,7 +22060,8 @@
 
       _recountModalQueue = filtered.map(t => t.id);
 
-      if (badge) badge.textContent = `${filtered.length} task(s) in session`;
+      const filtPendingCnt = filtered.filter(t => !isRecountTaskSubmittedByMe(t)).length;
+      if (badge) badge.textContent = `${filtPendingCnt} pending / ${filtered.length} shown`;
 
       if (filtered.length === 0) {
         container.innerHTML = `<div style="text-align: center; padding: 2.5rem; color: var(--text-dim);">No assigned recount items in this session matching your filter.</div>`;
@@ -22200,9 +22206,63 @@
       document.getElementById('blindRecountQtyInput').value = '';
       document.getElementById('blindRecountNoteInput').value = '';
       document.getElementById('blindRecountConfirmCheck').checked = false;
+      updateBlindRecountLiveVariance();
 
       document.getElementById('blindRecountModalBackdrop').style.display = 'flex';
       setTimeout(() => document.getElementById('blindRecountQtyInput')?.focus(), 80);
+    }
+
+    function updateBlindRecountLiveVariance() {
+      const box = document.getElementById('blindRecountLiveVarPreview');
+      if (!box) return;
+      const task = _activeBlindRecountTask;
+      const showRefQtys = Boolean(task && task.recount_show_qtys && task.book_qty_snapshot !== undefined && task.book_qty_snapshot !== null);
+      if (!showRefQtys) {
+        box.style.display = 'none';
+        box.innerHTML = '';
+        return;
+      }
+      const sysQty = Number(task.book_qty_snapshot);
+      const uom = task.uom || 'PCS';
+      const rawVal = (document.getElementById('blindRecountQtyInput')?.value || '').trim();
+      const recQty = rawVal === '' ? NaN : Number(rawVal);
+
+      box.style.display = 'block';
+      if (!Number.isFinite(recQty) || recQty < 0) {
+        box.style.borderColor = 'rgba(14, 165, 233, 0.28)';
+        box.style.background = 'rgba(14, 165, 233, 0.08)';
+        box.innerHTML = `<span style="color: var(--text-dim);">System Qty: <strong>${escapeHtml(String(sysQty))} ${escapeHtml(uom)}</strong> — enter recount qty to preview live variance.</span>`;
+        return;
+      }
+
+      const liveVar = Number((recQty - sysQty).toFixed(4));
+      const firstQty = (task.first_count_qty_snapshot !== null && task.first_count_qty_snapshot !== undefined && task.first_count_qty_snapshot !== '')
+        ? Number(task.first_count_qty_snapshot)
+        : null;
+      const vsFirstTxt = (firstQty !== null && Number.isFinite(firstQty))
+        ? (() => {
+            const diff1 = Number((recQty - firstQty).toFixed(4));
+            if (diff1 === 0) return ` · Matches 1st Count (${escapeHtml(String(firstQty))} ${escapeHtml(uom)})`;
+            return ` · vs 1st Count (${escapeHtml(String(firstQty))}): <strong>${diff1 > 0 ? '+' : ''}${escapeHtml(String(diff1))} ${escapeHtml(uom)}</strong>`;
+          })()
+        : '';
+
+      if (liveVar === 0) {
+        box.style.borderColor = 'rgba(16, 185, 129, 0.45)';
+        box.style.background = 'rgba(16, 185, 129, 0.12)';
+        box.innerHTML = `<div style="color: #059669; font-weight: 800;">&#10003; Matches System Qty (${escapeHtml(String(sysQty))} ${escapeHtml(uom)}) · Live Variance: 0 ${escapeHtml(uom)}</div>` +
+          (vsFirstTxt ? `<div style="font-size: 0.74rem; color: var(--text-dim); margin-top: 2px;">${vsFirstTxt.replace(/^ · /, '')}</div>` : '');
+      } else if (liveVar > 0) {
+        box.style.borderColor = 'rgba(16, 185, 129, 0.45)';
+        box.style.background = 'rgba(16, 185, 129, 0.10)';
+        box.innerHTML = `<div>System: <strong>${escapeHtml(String(sysQty))}</strong> &rarr; Recount: <strong>${escapeHtml(String(recQty))} ${escapeHtml(uom)}</strong> · Live Variance: <strong style="color: #059669;">+${escapeHtml(String(liveVar))} ${escapeHtml(uom)} (Excess)</strong></div>` +
+          (vsFirstTxt ? `<div style="font-size: 0.74rem; color: var(--text-dim); margin-top: 2px;">${vsFirstTxt.replace(/^ · /, '')}</div>` : '');
+      } else {
+        box.style.borderColor = 'rgba(239, 68, 68, 0.45)';
+        box.style.background = 'rgba(239, 68, 68, 0.10)';
+        box.innerHTML = `<div>System: <strong>${escapeHtml(String(sysQty))}</strong> &rarr; Recount: <strong>${escapeHtml(String(recQty))} ${escapeHtml(uom)}</strong> · Live Variance: <strong style="color: #dc2626;">${escapeHtml(String(liveVar))} ${escapeHtml(uom)} (Shortage)</strong></div>` +
+          (vsFirstTxt ? `<div style="font-size: 0.74rem; color: var(--text-dim); margin-top: 2px;">${vsFirstTxt.replace(/^ · /, '')}</div>` : '');
+      }
     }
 
     function navigateBlindRecountTask(delta) {
@@ -22260,9 +22320,10 @@
 
       enqueuePendingRecountSync(queuePayload);
 
-      // Optimistic local state update (blind safe)
+      // Optimistic local state update (preserve snapshot for rollback if server rejects 4xx)
       appDb = loadDatabase();
       const tIdx = (appDb.my_recount_tasks || []).findIndex(t => t.id === caseId);
+      const prevTaskSnapshot = tIdx !== -1 ? { ...appDb.my_recount_tasks[tIdx] } : null;
       if (tIdx !== -1) {
         appDb.my_recount_tasks[tIdx].my_recount_qty = qty;
         appDb.my_recount_tasks[tIdx].my_recounted_at = queuePayload.counted_at;
@@ -22271,29 +22332,50 @@
         appDb.my_recount_tasks[tIdx].status = 'PENDING_APPROVAL';
         appDb.my_recount_tasks[tIdx].recounted_at = queuePayload.counted_at;
         appDb.my_recount_tasks[tIdx]._pendingSync = true;
-        saveDatabase(appDb, true);
+        saveDatabase(appDb, false);
       }
 
       const syncRes = await postSingleRecountToCloud(queuePayload);
       if (syncRes.ok) {
         removePendingRecountSync(idempotencyKey);
         showToast('Recount recorded successfully as new RECOUNT entry!', 'success');
-        if (tIdx !== -1) {
-          appDb = loadDatabase();
-          const idx2 = (appDb.my_recount_tasks || []).findIndex(t => t.id === caseId);
-          if (idx2 !== -1) {
-            appDb.my_recount_tasks[idx2]._pendingSync = false;
-            saveDatabase(appDb, true);
+        appDb = loadDatabase();
+        const serverCase = syncRes.data && syncRes.data.case ? syncRes.data.case : null;
+        const serverEntry = syncRes.data && syncRes.data.entry ? syncRes.data.entry : null;
+        const idx2 = (appDb.my_recount_tasks || []).findIndex(t => t.id === caseId);
+        if (idx2 !== -1) {
+          const curT = appDb.my_recount_tasks[idx2];
+          appDb.my_recount_tasks[idx2] = {
+            ...curT,
+            ...(serverCase || {}),
+            my_recount_qty: serverEntry ? serverEntry.counted_qty : qty,
+            my_recounted_at: serverEntry ? serverEntry.counted_at : queuePayload.counted_at,
+            recount_qty: serverEntry ? serverEntry.counted_qty : qty,
+            recounted_at: serverEntry ? serverEntry.counted_at : queuePayload.counted_at,
+            recounted_by_user_id: currentUser ? currentUser.id : curT.recounted_by_user_id,
+            _pendingSync: false
+          };
+        }
+        if (serverCase && Array.isArray(appDb.reconciliation_cases)) {
+          const rcIdx = appDb.reconciliation_cases.findIndex(c => c.id === caseId);
+          if (rcIdx !== -1) {
+            appDb.reconciliation_cases[rcIdx] = { ...appDb.reconciliation_cases[rcIdx], ...serverCase };
           }
         }
-        backgroundSyncCloudDb(0).then(() => {
-          try {
-            renderMyRecountTasks();
-            renderReconciliationWorklist();
-          } catch (_) { }
-        }).catch(() => { });
+        saveDatabase(appDb, false);
       } else if (syncRes.status >= 400 && syncRes.status < 500 && syncRes.status !== 401 && syncRes.status !== 429) {
         removePendingRecountSync(idempotencyKey);
+        if (tIdx !== -1 && prevTaskSnapshot) {
+          appDb = loadDatabase();
+          const revertIdx = (appDb.my_recount_tasks || []).findIndex(t => t.id === caseId);
+          if (revertIdx !== -1) {
+            appDb.my_recount_tasks[revertIdx] = prevTaskSnapshot;
+            saveDatabase(appDb, false);
+          }
+        }
+        if (syncRes.status === 409) {
+          backgroundSyncCloudDb(0).then(() => { try { renderMyRecountTasks(); } catch (_) { } }).catch(() => { });
+        }
         showToast(syncRes.error || 'Recount rejected by server.', 'error');
         return;
       } else {
@@ -22689,6 +22771,7 @@
     window.openBlindRecountModal = openBlindRecountModal;
     window.closeBlindRecountModal = closeBlindRecountModal;
     window.navigateBlindRecountTask = navigateBlindRecountTask;
+    window.updateBlindRecountLiveVariance = updateBlindRecountLiveVariance;
     window.resolveRecountTaskVariance = resolveRecountTaskVariance;
     window.resetMyRecountTaskFilters = resetMyRecountTaskFilters;
     window.checkBlindRecountBarcodeMatch = checkBlindRecountBarcodeMatch;

@@ -2245,9 +2245,11 @@ describe('Lina Stock Count · Reconciliation & Blind Recount Suite', () => {
       assert.ok(html.includes(marker), `public/index.html missing expected recount nav/filter marker: ${marker}`);
     }
 
+    const badgeFnStart = html.indexOf('function updateMyRecountBadges()');
+    const badgeFnEnd = html.indexOf('function onReconWorklistSessionSelectChange');
     const startIdx = html.indexOf('function resetMyRecountTaskFilters(clearSkipped = true)');
     const endIdx = html.indexOf('async function openReconDecisionModal(caseId)');
-    assert.ok(startIdx !== -1 && endIdx > startIdx, 'Must locate recount navigation block');
+    assert.ok(badgeFnStart !== -1 && badgeFnEnd > badgeFnStart && startIdx !== -1 && endIdx > startIdx, 'Must locate badge and recount navigation blocks');
 
     const mockTasks = [
       { id: 'c1', session_id: 'ses-rec-nav', session_code: 'SC-NAV', sku: 'SKU-1', item_name: 'Item One (Shortage)', zone_location: 'Z1', uom: 'kg', status: 'ASSIGNED', recount_show_qtys: true, book_qty_snapshot: 91.06, first_count_qty_snapshot: 29.56, my_recount_qty: null, recount_qty: null },
@@ -2290,7 +2292,7 @@ describe('Lina Stock Count · Reconciliation & Blind Recount Suite', () => {
       escapeHtml: (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'),
       loadDatabase: () => mockDb,
       saveDatabase: () => {},
-      updateMyRecountBadges: () => {},
+      getPendingRecountQueue: () => [],
       refreshLucideIcons: () => {},
       renderReconciliationWorklist: () => {},
       getCaseAssignedUserIdsClient: () => ['u-c2'],
@@ -2304,9 +2306,16 @@ describe('Lina Stock Count · Reconciliation & Blind Recount Suite', () => {
       setTimeout: () => {}
     };
 
-    vm.runInNewContext(html.slice(startIdx, endIdx), sandbox);
+    vm.runInNewContext(html.slice(badgeFnStart, badgeFnEnd) + '\n' + html.slice(startIdx, endIdx), sandbox);
+
+    // 0. Pending nav badge must count ONLY un-recounted open tasks (4 pending out of 5 total, since c4 is already recounted!)
+    sandbox.updateMyRecountBadges();
+    assert.strictEqual(getEl('myRecountTasksBadge').textContent, 4, 'Top nav badge must exclude already recounted c4');
+    assert.strictEqual(getEl('mobileRecountTasksBadge').textContent, 4);
+    assert.strictEqual(getEl('bottomRecountBadge').textContent, 4);
 
     // 1. Variance calculation (visible vs blind)
+    assert.ok(html.includes('id="blindRecountLiveVarPreview"'), 'Modal must render live variance preview element');
     assert.strictEqual(sandbox.resolveRecountTaskVariance(mockTasks[0]), -61.5);
     assert.strictEqual(sandbox.resolveRecountTaskVariance(mockTasks[1]), 5);
     assert.strictEqual(sandbox.resolveRecountTaskVariance(mockTasks[4]), null, 'Blind task must yield null variance');
@@ -2335,6 +2344,29 @@ describe('Lina Stock Count · Reconciliation & Blind Recount Suite', () => {
     assert.strictEqual(getEl('blindRecountPrevBtn').disabled, true);
     assert.ok(getEl('blindRecountVariance').innerHTML.includes('-61.5 kg (Shortage)'));
 
+    // Live System Qty vs Recount Qty variance preview updates on input
+    getEl('blindRecountQtyInput').value = '91.06';
+    sandbox.updateBlindRecountLiveVariance();
+    assert.ok(getEl('blindRecountLiveVarPreview').innerHTML.includes('Matches System Qty') && getEl('blindRecountLiveVarPreview').innerHTML.includes('0 kg'));
+
+    getEl('blindRecountQtyInput').value = '100';
+    sandbox.updateBlindRecountLiveVariance();
+    assert.ok(getEl('blindRecountLiveVarPreview').innerHTML.includes('+8.94 kg (Excess)'));
+
+    getEl('blindRecountQtyInput').value = '29.56';
+    sandbox.updateBlindRecountLiveVariance();
+    assert.ok(getEl('blindRecountLiveVarPreview').innerHTML.includes('-61.5 kg (Shortage)'));
+
+    // Blind item must hide live variance preview strictly
+    sandbox.openBlindRecountModal('c5-blind');
+    getEl('blindRecountQtyInput').value = '50';
+    sandbox.updateBlindRecountLiveVariance();
+    assert.strictEqual(getEl('blindRecountLiveVarPreview').style.display, 'none');
+    assert.strictEqual(getEl('blindRecountLiveVarPreview').innerHTML, '');
+    sandbox.closeBlindRecountModal();
+    sandbox.renderMyRecountTasks();
+    sandbox.openBlindRecountModal('c1');
+
     // Skip c1 via Next ->
     sandbox.navigateBlindRecountTask(1);
     assert.strictEqual(getEl('blindRecountCaseId').value, 'c2');
@@ -2358,5 +2390,6 @@ describe('Lina Stock Count · Reconciliation & Blind Recount Suite', () => {
     await sandbox.submitBlindRecountForm({ preventDefault: () => {} });
     assert.strictEqual(getEl('blindRecountModalBackdrop').style.display, 'none', 'Must NOT go back to skipped c1 once forward unskipped items are done');
     assert.ok(toasts.some(t => t.msg.includes('1 skipped item(s)')), 'Toast informs counter of skipped item without reopening it');
+    assert.strictEqual(getEl('myRecountTasksBadge').textContent, 2, 'Nav badge must decrease live to 2 pending after submitting c2 & c3');
   });
 });
