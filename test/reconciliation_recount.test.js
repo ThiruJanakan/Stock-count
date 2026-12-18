@@ -818,8 +818,11 @@ describe('Lina Stock Count · Reconciliation & Blind Recount Suite', () => {
     }
   });
 
-  test('TST-REC-08: Pure domain rules, all 12 reason codes & synced UI contracts', async () => {
-    assert.strictEqual(RECONCILIATION_REASONS.length, 12);
+  test('TST-REC-08: Pure domain rules, all 13 reason codes & synced UI contracts', async () => {
+    assert.strictEqual(RECONCILIATION_REASONS.length, 13);
+    assert.ok(RECONCILIATION_REASONS.some(r => r.code === 'SAMPLE' && r.label === 'Sample'), 'Expected SAMPLE reason option');
+    const valSampleYes = validateCloseDecisionPayload({ variance_fixed: 'YES', reason_code: 'SAMPLE', final_accepted_qty: 10, remarks: '' }, { status: 'RECOUNTED', recount_qty: 10 });
+    assert.strictEqual(valSampleYes.valid, true, 'SAMPLE reason should be accepted by validation');
     const compMatchBook = computeRecountComparison({ book_qty_snapshot: 50, first_count_qty_snapshot: 45, case_type: 'SHORTAGE' }, 50, 0);
     assert.strictEqual(compMatchBook.suggested_fixed, 'YES');
     assert.strictEqual(compMatchBook.suggested_reason, 'COUNTING_ERROR');
@@ -889,7 +892,8 @@ describe('Lina Stock Count · Reconciliation & Blind Recount Suite', () => {
       'LOCATION_MIXUP',
       'SYSTEM_POSTING_ERROR',
       'UNRECORDED_ISSUE',
-      'UNRECORDED_RECEIPT'
+      'UNRECORDED_RECEIPT',
+      'SAMPLE'
     ]) {
       assert.ok(html.includes(marker), `public/index.html missing expected marker: ${marker}`);
     }
