@@ -3996,6 +3996,12 @@
                 <i data-lucide="eye-off" style="width: 14px; height: 14px; color: #f59e0b;" id="bannerBlindIcon"></i>
                 <span id="bannerBlindBtnText">Blind Mode</span>
               </button>
+              <button type="button" class="action-menu-item admin-only" id="bannerRecountQtyVisBtn"
+                onclick="toggleSessionRecountQtyVisibility(activeSession ? activeSession.id : '')"
+                title="Toggle showing System Qty & 1st Count Qty to assigned recounters for this session">
+                <i data-lucide="eye-off" style="width: 14px; height: 14px; color: #7c3aed;"></i>
+                <span id="bannerRecountQtyVisText">Recount Qtys: Blind OFF</span>
+              </button>
               <button type="button" class="action-menu-item admin-only" id="bannerAssignStaffBtn"
                 onclick="openAssignSessionStaffModal(activeSession ? activeSession.id : '')"
                 title="Assign or reassign counting staff for this session">
@@ -4012,6 +4018,12 @@
                 title="Download Full Excel Audit Sheet">
                 <i data-lucide="file-spreadsheet" style="width: 14px; height: 14px; color: #34d399;"></i>
                 <span>Download Excel</span>
+              </button>
+              <button type="button" class="action-menu-item admin-only" id="bannerExportPdfBtn"
+                onclick="exportSessionAuditPdf(activeSession ? activeSession.id : '')"
+                title="Download Session Details &amp; Audit Report (PDF)">
+                <i data-lucide="file-text" style="width: 14px; height: 14px; color: #dc2626;"></i>
+                <span>Download PDF Report</span>
               </button>
               <button type="button" class="action-menu-item" id="bannerPowerBiBtn" onclick="openPowerBiExportModal()"
                 style="display: none;"
@@ -4808,6 +4820,13 @@
               <i data-lucide="file-text" style="width: 14px; height: 14px;"></i>
               <span>Power BI CSV</span>
             </button>
+            <button class="btn btn-secondary btn-sm admin-only" id="btnReconSessionPdf"
+              onclick="exportSessionAuditPdf(getReconScopeSessionId())"
+              style="border-color: rgba(220, 38, 38, 0.35); background: rgba(220, 38, 38, 0.06);"
+              title="Download Session Audit &amp; Recount Report as PDF">
+              <i data-lucide="file-down" style="width: 14px; height: 14px; color: #dc2626;"></i>
+              <span>Session PDF</span>
+            </button>
           </div>
         </div>
 
@@ -5119,6 +5138,7 @@
             <div>
               <span class="badge" id="myRecountActiveSessionCode" style="font-family: var(--font-mono); margin-right: 4px;">—</span>
               <strong id="myRecountActiveSessionTitle" style="font-size: 0.88rem;">Session</strong>
+              <div id="myRecountActiveSessionMeta" style="font-size: 0.74rem; color: var(--text-dim); margin-top: 2px;"></div>
             </div>
           </div>
           <span id="myRecountActiveSessionVisTag" class="vis-tag vis-tag-blind">Blind Recount</span>
@@ -7199,6 +7219,16 @@
           <label class="form-label">Select Zone / Location</label>
           <select id="assignZoneSelect" class="form-select" onchange="checkAssignSameCounterWarning()"></select>
         </div>
+        <div class="form-group" id="assignModeBehaviorWrap" style="display: none;">
+          <label class="form-label">Allocation Behavior</label>
+          <select id="assignModeBehaviorSelect" class="form-select" style="font-size: 0.82rem;">
+            <option value="REPLACE">Change / Replace current assignees with selected staff</option>
+            <option value="ADD">Additionally assign selected staff (keep already assigned recounters)</option>
+          </select>
+        </div>
+        <div id="assignSingleHintNote" style="display: none; font-size: 0.74rem; color: var(--text-dim); margin-bottom: 0.55rem;">
+          Currently assigned staff are pre-checked. Check more to additionally assign, or uncheck/check to change.
+        </div>
         <div class="form-group">
           <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.45rem;">
             <label class="form-label" style="margin: 0;">Assign Recounter(s) To <span style="color: var(--accent-rose);">*</span>
@@ -7263,7 +7293,7 @@
             <span class="badge badge-matched" id="modalSessionStaffCountBadge" style="font-size: 0.68rem;">All Counters</span>
           </label>
           <div style="font-size: 0.74rem; color: var(--text-dim); margin-top: 0.35rem; line-height: 1.4;">
-            When specific counters are selected, this session will appear <strong>only for those assigned Counters</strong> (plus all Executives, Managers &amp; Admin). Counters can be assigned to multiple sessions at the same time.
+            When specific counters are selected, keep existing staff checked and check more to <strong>additionally assign</strong>, or uncheck/check to <strong>change staff</strong>. Assigned sessions appear only for those Counters (plus all Executives, Managers &amp; Admin), and a counter can be assigned to multiple sessions.
           </div>
         </div>
 
@@ -10250,6 +10280,25 @@
         const pbiBannerBtn = document.getElementById('bannerPowerBiBtn');
         if (pbiBannerBtn) {
           pbiBannerBtn.style.display = canUserExportPowerBiReport(currentUser, activeSession) ? '' : 'none';
+        }
+
+        const pdfBannerBtn = document.getElementById('bannerExportPdfBtn');
+        if (pdfBannerBtn) {
+          const canPdf = Boolean(currentUser && currentUser.role !== 'COUNTER' && activeSession);
+          pdfBannerBtn.style.display = canPdf ? '' : 'none';
+        }
+
+        const recQtyBtn = document.getElementById('bannerRecountQtyVisBtn');
+        if (recQtyBtn && currentUser && activeSession) {
+          const canMgrOrExec = currentUser.role === 'ADMIN' || currentUser.role === 'MANAGER' || isExecutive(currentUser);
+          const showRecQtys = Boolean(activeSession.recount_show_qtys);
+          const recVisLocked = !isManagerOrAdmin(currentUser) && mode === 'BLIND_ALL' && !isFrozen;
+          recQtyBtn.style.display = canMgrOrExec ? '' : 'none';
+          recQtyBtn.style.opacity = recVisLocked ? '0.6' : '1';
+          recQtyBtn.innerHTML = `<i data-lucide="${showRecQtys ? 'eye' : 'eye-off'}" style="width: 14px; height: 14px; color: ${showRecQtys ? '#0284c7' : '#7c3aed'}; flex-shrink: 0;"></i><span id="bannerRecountQtyVisText">Recount Qtys: ${showRecQtys ? 'System &amp; 1st ON' : 'Blind OFF'}</span>`;
+          recQtyBtn.title = recVisLocked
+            ? 'Locked by Strict Blind mode until first count is frozen or Admin starts reconciliation'
+            : 'Toggle showing System Qty & 1st Count Qty to assigned recounters for this session';
         }
       }
 
@@ -13403,6 +13452,674 @@
     // ==========================================
     // MULTI-SHEET EXECUTIVE EXCEL AUDIT EXPORT (ADMIN & APPROVED EXECUTIVE)
     // ==========================================
+    // SHARED SESSION AUDIT & RECONCILIATION REPORT DATA COLLECTOR (PDF + EXCEL)
+    // ==========================================
+    function formatReportDateTime(ts, fallback = '—') {
+      if (!ts) return fallback;
+      const d = new Date(ts);
+      if (isNaN(d.getTime())) return String(ts);
+      return d.toLocaleString();
+    }
+
+    function resolveReportUserDisplay(userId, fallbackName, usersList) {
+      if (typeof resolveExactUserDisplayName === 'function') {
+        return resolveExactUserDisplayName(userId, fallbackName, usersList);
+      }
+      const uList = Array.isArray(usersList) ? usersList : [];
+      if (userId) {
+        const hit = uList.find(u => u && String(u.id) === String(userId));
+        if (hit) return String(hit.full_name || hit.username || fallbackName || '');
+      }
+      if (fallbackName) {
+        const low = String(fallbackName).trim().toLowerCase();
+        const hit2 = uList.find(u => u && ((u.username && u.username.toLowerCase() === low) || (u.full_name && u.full_name.toLowerCase() === low)));
+        if (hit2) return String(hit2.full_name || hit2.username || fallbackName);
+        return String(fallbackName).trim();
+      }
+      return '';
+    }
+
+    function buildSessionAuditReportData(sessionId) {
+      appDb = loadDatabase();
+      const targetId = sessionId || (activeSession ? activeSession.id : null);
+      const session = (appDb.sessions || []).find(s => s.id === targetId) || activeSession || null;
+      if (!session) return null;
+
+      const usersList = Array.isArray(appDb.users) ? appDb.users : [];
+      const reasonLabels = typeof RECON_REASON_LABELS !== 'undefined' ? RECON_REASON_LABELS : {};
+      const sessionItems = (appDb.items || []).filter(i => i.session_id === session.id);
+      const sessionLogs = (appDb.logs || []).filter(l => l.session_id === session.id);
+      const sessionCases = (appDb.reconciliation_cases || []).filter(c => c.session_id === session.id);
+      const sessionEntries = (appDb.count_entries || []).filter(e => e.session_id === session.id && !e.is_voided);
+
+      const latestLogByItem = new Map();
+      let earliestTs = null;
+      let latestTs = null;
+      const trackTs = (raw) => {
+        if (!raw) return;
+        const d = new Date(raw);
+        if (isNaN(d.getTime())) return;
+        if (!earliestTs || d < earliestTs) earliestTs = d;
+        if (!latestTs || d > latestTs) latestTs = d;
+      };
+      trackTs(session.created_at);
+
+      sessionLogs.forEach(log => {
+        const op = log.operator_name || log.counted_by || '';
+        const ts = log.recorded_at || log.timestamp || '';
+        trackTs(ts);
+        const key = log.item_id || log.sku;
+        if (!key) return;
+        const prev = latestLogByItem.get(key);
+        if (!prev || (ts && (!prev.ts || new Date(ts) > new Date(prev.ts)))) {
+          latestLogByItem.set(key, { op, ts });
+        }
+      });
+
+      const caseByItemId = new Map();
+      const caseBySkuBatch = new Map();
+      sessionCases.forEach(c => {
+        if (c.session_item_id) caseByItemId.set(c.session_item_id, c);
+        const k = `${String(c.sku || '').trim()}::${String(c.batch_no || '').trim()}`;
+        if (!caseBySkuBatch.has(k)) caseBySkuBatch.set(k, c);
+      });
+
+      const recountsByKey = new Map();
+      const finalsByKey = new Map();
+      sessionEntries.forEach(e => {
+        trackTs(e.counted_at);
+        const keys = [e.reconciliation_case_id, e.session_item_id].filter(Boolean);
+        keys.forEach(k => {
+          if (e.count_type === 'RECOUNT') {
+            if (!recountsByKey.has(k)) recountsByKey.set(k, []);
+            const arr = recountsByKey.get(k);
+            if (!arr.some(x => x.id === e.id)) arr.push(e);
+          } else if (e.count_type === 'FINAL') {
+            if (!finalsByKey.has(k)) finalsByKey.set(k, []);
+            const arr = finalsByKey.get(k);
+            if (!arr.some(x => x.id === e.id)) arr.push(e);
+          }
+        });
+      });
+
+      const countersSet = new Set();
+      const recountersSet = new Set();
+      const assignedRecountersSet = new Set();
+      const reviewersSet = new Set();
+
+      const addCleanName = (setObj, nm) => {
+        const clean = String(nm || '').trim();
+        if (!clean || clean === '—' || clean === '-') return;
+        setObj.add(clean);
+      };
+
+      if (session.reconciliation_started_by) addCleanName(reviewersSet, resolveReportUserDisplay(null, session.reconciliation_started_by, usersList));
+      if (session.reconciliation_completed_by) addCleanName(reviewersSet, resolveReportUserDisplay(null, session.reconciliation_completed_by, usersList));
+      if (session.closed_by) addCleanName(reviewersSet, resolveReportUserDisplay(null, session.closed_by, usersList));
+
+      let hasAnyRecount = false;
+      let recountedItemsCount = 0;
+
+      const itemsData = sessionItems.map(item => {
+        const logInfo = latestLogByItem.get(item.id) || latestLogByItem.get(item.sku);
+        const caseObj = caseByItemId.get(item.id)
+          || caseBySkuBatch.get(`${String(item.sku || '').trim()}::${String(item.batch_no || '').trim()}`)
+          || null;
+
+        const isSysBlindHidden = item.system_qty === undefined || item.system_qty === null;
+        const sys = isSysBlindHidden ? 0 : (parseFloat(item.system_qty) || 0);
+        const currentQty = parseFloat(item.total_counted_qty) || 0;
+        const countedFlag = isItemCounted(item);
+
+        const rawFirstQty = (item.first_counted_qty !== null && item.first_counted_qty !== undefined && item.first_counted_qty !== '')
+          ? Number(item.first_counted_qty)
+          : (caseObj && caseObj.first_count_qty_snapshot !== null && caseObj.first_count_qty_snapshot !== undefined
+            ? Number(caseObj.first_count_qty_snapshot)
+            : (countedFlag ? currentQty : 0));
+
+        const activeRecs = ((caseObj && recountsByKey.get(caseObj.id)) || recountsByKey.get(item.id) || [])
+          .slice()
+          .sort((a, b) => new Date(a.counted_at || 0) - new Date(b.counted_at || 0));
+        const activeFinals = ((caseObj && finalsByKey.get(caseObj.id)) || finalsByKey.get(item.id) || [])
+          .slice()
+          .sort((a, b) => new Date(a.counted_at || 0) - new Date(b.counted_at || 0));
+
+        let itemHasRecount = activeRecs.length > 0
+          || Boolean(caseObj && caseObj.recount_qty !== null && caseObj.recount_qty !== undefined && caseObj.recount_qty !== '');
+        let recountQty = null;
+        let recountDisplay = '';
+        const itemRecounters = [];
+        const recountNotes = [];
+
+        if (activeRecs.length === 1) {
+          recountQty = Number(activeRecs[0].counted_qty);
+          recountDisplay = String(recountQty);
+          const rName = resolveReportUserDisplay(activeRecs[0].counted_by_user_id, activeRecs[0].counted_by_name, usersList);
+          if (rName) itemRecounters.push(rName);
+          if (activeRecs[0].note && String(activeRecs[0].note).trim()) {
+            recountNotes.push(`Recount: ${String(activeRecs[0].note).trim()}`);
+          }
+        } else if (activeRecs.length > 1) {
+          recountQty = Number(activeRecs[activeRecs.length - 1].counted_qty);
+          recountDisplay = activeRecs.map(e => {
+            const rName = resolveReportUserDisplay(e.counted_by_user_id, e.counted_by_name, usersList);
+            if (rName && !itemRecounters.includes(rName)) itemRecounters.push(rName);
+            if (e.note && String(e.note).trim()) {
+              recountNotes.push(`Recount${rName ? ` (${rName})` : ''}: ${String(e.note).trim()}`);
+            }
+            return `${Number(e.counted_qty)}${rName ? ` (${rName})` : ''}`;
+          }).join('; ');
+        } else if (itemHasRecount && caseObj) {
+          recountQty = Number(caseObj.recount_qty);
+          recountDisplay = String(recountQty);
+          const rName = resolveReportUserDisplay(caseObj.recounted_by_user_id, caseObj.recounted_by_name, usersList);
+          if (rName) {
+            rName.split(',').map(x => x.trim()).filter(Boolean).forEach(n => itemRecounters.push(n));
+          }
+        }
+
+        if (itemHasRecount) {
+          hasAnyRecount = true;
+          recountedItemsCount++;
+          itemRecounters.forEach(n => addCleanName(recountersSet, n));
+        }
+
+        if (caseObj) {
+          if (Array.isArray(caseObj.assigned_to_user_ids) && caseObj.assigned_to_user_ids.length > 0) {
+            caseObj.assigned_to_user_ids.forEach(uid => addCleanName(assignedRecountersSet, resolveReportUserDisplay(uid, '', usersList)));
+          } else if (caseObj.assigned_to_user_id || caseObj.assigned_to_name) {
+            String(caseObj.assigned_to_name || '').split(',').map(x => x.trim()).filter(Boolean)
+              .forEach(n => addCleanName(assignedRecountersSet, resolveReportUserDisplay(null, n, usersList)));
+          }
+          if (caseObj.approved_by_user_id || caseObj.approved_by_name) {
+            addCleanName(reviewersSet, resolveReportUserDisplay(caseObj.approved_by_user_id, caseObj.approved_by_name, usersList));
+          }
+          if (caseObj.final_counted_by_user_id || caseObj.final_counted_by_name) {
+            addCleanName(reviewersSet, resolveReportUserDisplay(caseObj.final_counted_by_user_id, caseObj.final_counted_by_name, usersList));
+          }
+        }
+        activeFinals.forEach(e => {
+          addCleanName(reviewersSet, resolveReportUserDisplay(e.counted_by_user_id, e.counted_by_name, usersList));
+          if (e.note && String(e.note).trim()) {
+            recountNotes.push(`Final Check: ${String(e.note).trim()}`);
+          }
+        });
+
+        const firstCounterName = resolveReportUserDisplay(
+          caseObj && caseObj.first_counter_user_id,
+          item.first_counted_by || (caseObj && caseObj.first_counter_name) || item.last_counted_by || (logInfo && logInfo.op) || '',
+          usersList
+        );
+        if (countedFlag && firstCounterName && firstCounterName !== 'Floor Operator' && firstCounterName !== 'Floor Counter') {
+          addCleanName(countersSet, firstCounterName);
+        }
+        trackTs(item.first_counted_at || item.last_counted_at || (logInfo && logInfo.ts));
+
+        const finalAcceptedQty = (caseObj && caseObj.final_accepted_qty !== null && caseObj.final_accepted_qty !== undefined && caseObj.final_accepted_qty !== '')
+          ? Number(caseObj.final_accepted_qty) : null;
+        const finalCountQty = (caseObj && caseObj.final_count_qty !== null && caseObj.final_count_qty !== undefined && caseObj.final_count_qty !== '')
+          ? Number(caseObj.final_count_qty) : null;
+
+        const remarkParts = [];
+        const baseRemark = String(item.remarks || item.notes || '').trim();
+        if (baseRemark) remarkParts.push(baseRemark);
+        recountNotes.forEach(n => {
+          if (n && !remarkParts.includes(n)) remarkParts.push(n);
+        });
+        if (caseObj) {
+          const reasonLabel = caseObj.reason_code ? (reasonLabels[caseObj.reason_code] || caseObj.reason_code) : '';
+          const closeRemark = String(caseObj.remarks || '').trim();
+          if (closeRemark && !remarkParts.includes(closeRemark)) remarkParts.push(closeRemark);
+          if (reasonLabel && !remarkParts.some(p => p.includes(reasonLabel))) {
+            remarkParts.push(`Reason: ${reasonLabel}`);
+          }
+        }
+        const combinedRemarks = remarkParts.join(' | ');
+
+        return {
+          item,
+          caseObj,
+          isSysBlindHidden,
+          sys,
+          firstQty: rawFirstQty,
+          countedFlag,
+          logInfo,
+          firstCounterName: firstCounterName || (countedFlag ? 'Floor Counter' : '—'),
+          hasRecount: itemHasRecount,
+          recountQty,
+          recountDisplay,
+          recountersList: itemRecounters,
+          finalCountQty,
+          finalAcceptedQty,
+          combinedRemarks
+        };
+      });
+
+      if (countersSet.size === 0) {
+        sessionLogs.forEach(l => {
+          const op = resolveReportUserDisplay(null, l.operator_name || l.counted_by, usersList);
+          if (op && op !== 'Floor Counter' && op !== 'Floor Operator') addCleanName(countersSet, op);
+        });
+      }
+
+      const startRaw = session.created_at || (earliestTs ? earliestTs.toISOString() : '');
+      const finishRaw = session.reconciliation_completed_at || session.closed_at || '';
+      const isClosedOrDone = session.status === 'CLOSED' || session.status === 'LOCKED' || session.reconciliation_status === 'COMPLETED';
+      const countedStr = countersSet.size > 0 ? Array.from(countersSet).join(', ') : 'None logged';
+      let recountedStr = 'None (Not Performed)';
+      if (recountersSet.size > 0) {
+        recountedStr = Array.from(recountersSet).join(', ');
+      } else if (assignedRecountersSet.size > 0) {
+        recountedStr = `Assigned (Pending): ${Array.from(assignedRecountersSet).join(', ')}`;
+      }
+      const reviewedStr = reviewersSet.size > 0 ? Array.from(reviewersSet).join(', ') : 'Pending Review';
+      const startedStr = startRaw ? formatReportDateTime(startRaw) : 'N/A';
+      const finishedStr = finishRaw
+        ? formatReportDateTime(finishRaw)
+        : (isClosedOrDone && latestTs ? formatReportDateTime(latestTs.toISOString()) : 'In Progress');
+
+      return {
+        session,
+        usersList,
+        sessionItems,
+        sessionLogs,
+        sessionCases,
+        latestLogByItem,
+        itemsData,
+        hasAnyRecount,
+        recountedItemsCount,
+        meta: {
+          countedBy: countedStr,
+          recountedBy: recountedStr,
+          reviewedBy: reviewedStr,
+          startedAt: startedStr,
+          finishedAt: finishedStr,
+          reconStartedAt: session.reconciliation_started_at ? formatReportDateTime(session.reconciliation_started_at) : ''
+        }
+      };
+    }
+
+    function pdfSafeAscii(str) {
+      return String(str ?? '')
+        .replace(/[\u2014\u2013]/g, '-')
+        .replace(/\u00b7/g, '|')
+        .replace(/[\u2018\u2019]/g, "'")
+        .replace(/[\u201c\u201d]/g, '"')
+        .replace(/[\r\n\t]+/g, ' ')
+        .replace(/[^\x20-\x7E]/g, ' ')
+        .trim();
+    }
+
+    function pdfEscapeLiteral(str) {
+      return pdfSafeAscii(str)
+        .replace(/\\/g, '\\\\')
+        .replace(/\(/g, '\\(')
+        .replace(/\)/g, '\\)');
+    }
+
+    function estimatePdfTextWidth(text, fontSize, isBold = false) {
+      const s = pdfSafeAscii(text);
+      let w = 0;
+      const mult = isBold ? 1.07 : 1.0;
+      for (let i = 0; i < s.length; i++) {
+        const ch = s[i];
+        if ('il1.,:;!|\'" '.includes(ch)) w += 0.30;
+        else if ('mwMW@#%&'.includes(ch)) w += 0.78;
+        else if (ch >= 'A' && ch <= 'Z') w += 0.58;
+        else if (ch >= '0' && ch <= '9') w += 0.52;
+        else w += 0.48;
+      }
+      return w * fontSize * mult;
+    }
+
+    function wrapPdfTextLines(text, maxWidthPt, fontSize, isBold = false) {
+      const clean = pdfSafeAscii(text);
+      if (!clean) return ['-'];
+      if (estimatePdfTextWidth(clean, fontSize, isBold) <= maxWidthPt) return [clean];
+      const words = clean.split(/\s+/);
+      const lines = [];
+      let cur = '';
+      for (const word of words) {
+        const candidate = cur ? `${cur} ${word}` : word;
+        if (estimatePdfTextWidth(candidate, fontSize, isBold) <= maxWidthPt) {
+          cur = candidate;
+        } else {
+          if (cur) lines.push(cur);
+          if (estimatePdfTextWidth(word, fontSize, isBold) <= maxWidthPt) {
+            cur = word;
+          } else {
+            let chunk = '';
+            for (let i = 0; i < word.length; i++) {
+              const c2 = chunk + word[i];
+              if (estimatePdfTextWidth(c2, fontSize, isBold) > maxWidthPt && chunk) {
+                lines.push(chunk);
+                chunk = word[i];
+              } else {
+                chunk = c2;
+              }
+            }
+            cur = chunk;
+          }
+        }
+      }
+      if (cur) lines.push(cur);
+      return lines.length > 0 ? lines : ['-'];
+    }
+
+    function buildSessionPdfReportBytes(reportData) {
+      const ses = reportData.session;
+      const itemsData = reportData.itemsData || [];
+      const hasAnyRecount = Boolean(reportData.hasAnyRecount);
+      const PAGE_W = 841.89; // A4 Landscape
+      const PAGE_H = 595.28;
+      const M_LEFT = 28;
+      const M_RIGHT = 28;
+      const CONTENT_W = PAGE_W - M_LEFT - M_RIGHT; // ~785.89
+      const BOTTOM_Y = 38;
+
+      const columns = hasAnyRecount
+        ? [
+            { label: 'Item Code', width: 82, align: 'left', key: 'sku' },
+            { label: 'Description', width: 164, align: 'left', key: 'desc' },
+            { label: 'Batch', width: 66, align: 'left', key: 'batch' },
+            { label: 'Location', width: 78, align: 'left', key: 'loc' },
+            { label: 'System Qty', width: 60, align: 'right', key: 'sys' },
+            { label: 'First Count', width: 62, align: 'right', key: 'first' },
+            { label: 'Recount', width: 88, align: 'left', key: 'recount' },
+            { label: 'Remarks', width: CONTENT_W - 600, align: 'left', key: 'remarks' }
+          ]
+        : [
+            { label: 'Item Code', width: 92, align: 'left', key: 'sku' },
+            { label: 'Description', width: 196, align: 'left', key: 'desc' },
+            { label: 'Batch', width: 74, align: 'left', key: 'batch' },
+            { label: 'Location', width: 88, align: 'left', key: 'loc' },
+            { label: 'System Qty', width: 66, align: 'right', key: 'sys' },
+            { label: 'First Count', width: 68, align: 'right', key: 'first' },
+            { label: 'Remarks', width: CONTENT_W - 584, align: 'left', key: 'remarks' }
+          ];
+
+      const totalSkus = itemsData.length;
+      let countedSkus = 0, matchedSkus = 0, varSkus = 0, totalSys = 0, totalFirst = 0, totalRecQty = 0;
+      const rowRecords = itemsData.map(r => {
+        const it = r.item;
+        const sysVal = r.isSysBlindHidden ? 'Blind' : String(r.sys);
+        const firstVal = r.countedFlag ? String(r.firstQty) : '-';
+        const recVal = r.hasRecount ? (r.recountDisplay || String(r.recountQty)) : '-';
+        if (!r.isSysBlindHidden) totalSys += r.sys;
+        if (r.countedFlag) {
+          countedSkus++;
+          totalFirst += r.firstQty;
+          if (!r.isSysBlindHidden && r.firstQty === r.sys && !it.is_unlisted) matchedSkus++;
+          else varSkus++;
+        } else {
+          varSkus++;
+        }
+        if (r.hasRecount && r.recountQty !== null && Number.isFinite(r.recountQty)) {
+          totalRecQty += r.recountQty;
+        }
+        return {
+          sku: it.sku || '',
+          desc: it.item_name || '',
+          batch: it.batch_no || '-',
+          loc: it.zone_location || 'General',
+          sys: sysVal,
+          first: firstVal,
+          recount: recVal,
+          remarks: r.combinedRemarks || '-'
+        };
+      });
+
+      const pagesOps = [];
+      let ops = [];
+      let curY = PAGE_H - 24;
+
+      const drawText = (x, y, text, font = 'F1', size = 8.5, rgb = '0.118 0.161 0.231') => {
+        ops.push(`BT /${font} ${size} Tf ${rgb} rg 1 0 0 1 ${x.toFixed(2)} ${y.toFixed(2)} Tm (${pdfEscapeLiteral(text)}) Tj ET`);
+      };
+      const fillRect = (x, y, w, h, rgb) => {
+        ops.push(`q ${rgb} rg ${x.toFixed(2)} ${y.toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re f Q`);
+      };
+      const strokeRect = (x, y, w, h, rgb = '0.796 0.835 0.882', lw = 0.5) => {
+        ops.push(`q ${lw} w ${rgb} RG ${x.toFixed(2)} ${y.toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re S Q`);
+      };
+
+      const drawTableHeader = () => {
+        const hdrH = 20;
+        fillRect(M_LEFT, curY - hdrH, CONTENT_W, hdrH, '0.118 0.161 0.231');
+        let cx = M_LEFT;
+        for (const col of columns) {
+          const pad = 4;
+          const tw = estimatePdfTextWidth(col.label, 8, true);
+          const tx = col.align === 'right' ? (cx + col.width - pad - tw) : (cx + pad);
+          drawText(tx, curY - 13.5, col.label, 'F2', 8, '1 1 1');
+          cx += col.width;
+        }
+        curY -= hdrH;
+      };
+
+      const startPage = (isFirstPage) => {
+        ops = [];
+        curY = PAGE_H - 22;
+        if (isFirstPage) {
+          // Top Navy Title Banner
+          fillRect(M_LEFT, curY - 40, CONTENT_W, 40, '0.059 0.153 0.267');
+          drawText(M_LEFT + 10, curY - 16, 'LINA MANUFACTURING - SESSION STOCK COUNT & RECONCILIATION AUDIT REPORT', 'F2', 11.5, '1 1 1');
+          const statusTxt = ses.status === 'CLOSED' || ses.status === 'LOCKED' ? 'CLOSED & LOCKED' : 'ACTIVE';
+          const reconTxt = ses.reconciliation_status && ses.reconciliation_status !== 'NOT_STARTED' ? ` | Recon: ${ses.reconciliation_status}` : '';
+          const actorTxt = currentUser ? `${currentUser.full_name || currentUser.username} (${currentUser.role})` : 'System';
+          const subLine = `Session: ${ses.session_code || ses.id} - ${ses.title || 'Stock Count'} | Status: ${statusTxt}${reconTxt} | Printed: ${new Date().toLocaleString()} by ${actorTxt}`;
+          drawText(M_LEFT + 10, curY - 31, wrapPdfTextLines(subLine, CONTENT_W - 20, 7.8, false)[0] || subLine, 'F1', 7.8, '0.86 0.92 0.98');
+          curY -= 46;
+
+          // Two-column Session Metadata Card (Counted By, Recounted By, Reviewed By, Started, Finished)
+          const leftFields = [
+            { k: 'Counted By:', v: reportData.meta.countedBy },
+            { k: 'Recounted By:', v: reportData.meta.recountedBy },
+            { k: 'Reviewed By:', v: reportData.meta.reviewedBy }
+          ];
+          const sumTxt = `Total Items: ${totalSkus} | Counted: ${countedSkus} | Matched: ${matchedSkus} | Variances: ${varSkus}`
+            + (hasAnyRecount ? ` | Recounted Items: ${reportData.recountedItemsCount}` : '');
+          const rightFields = [
+            { k: 'Started:', v: reportData.meta.startedAt + (reportData.meta.reconStartedAt ? ` (Recon: ${reportData.meta.reconStartedAt})` : '') },
+            { k: 'Finished:', v: reportData.meta.finishedAt },
+            { k: 'Summary:', v: sumTxt }
+          ];
+          const colHalfW = CONTENT_W / 2 - 14;
+          const labelW = 72;
+          const valW = colHalfW - labelW;
+          const wrappedLeft = leftFields.map(f => ({ k: f.k, lines: wrapPdfTextLines(f.v, valW, 8, false) }));
+          const wrappedRight = rightFields.map(f => ({ k: f.k, lines: wrapPdfTextLines(f.v, valW, 8, false) }));
+          const leftLinesTotal = wrappedLeft.reduce((a, f) => a + Math.max(1, f.lines.length), 0);
+          const rightLinesTotal = wrappedRight.reduce((a, f) => a + Math.max(1, f.lines.length), 0);
+          const boxH = Math.max(leftLinesTotal, rightLinesTotal) * 11.5 + 14;
+
+          fillRect(M_LEFT, curY - boxH, CONTENT_W, boxH, '0.973 0.980 0.988');
+          strokeRect(M_LEFT, curY - boxH, CONTENT_W, boxH, '0.796 0.835 0.882', 0.6);
+
+          let ly = curY - 13;
+          for (const f of wrappedLeft) {
+            drawText(M_LEFT + 8, ly, f.k, 'F2', 8, '0.18 0.25 0.35');
+            f.lines.forEach((ln, idx) => {
+              drawText(M_LEFT + 8 + labelW, ly - idx * 11, ln, 'F1', 8, '0.10 0.14 0.20');
+            });
+            ly -= Math.max(1, f.lines.length) * 11.5;
+          }
+          let ry = curY - 13;
+          const rx = M_LEFT + CONTENT_W / 2 + 6;
+          for (const f of wrappedRight) {
+            drawText(rx, ry, f.k, 'F2', 8, '0.18 0.25 0.35');
+            f.lines.forEach((ln, idx) => {
+              drawText(rx + labelW, ry - idx * 11, ln, 'F1', 8, '0.10 0.14 0.20');
+            });
+            ry -= Math.max(1, f.lines.length) * 11.5;
+          }
+          curY -= (boxH + 8);
+        } else {
+          drawText(M_LEFT, curY - 12, `${ses.session_code || ses.id} - ${ses.title || 'Stock Count'} (Continued)`, 'F2', 9, '0.15 0.22 0.32');
+          curY -= 20;
+        }
+        drawTableHeader();
+      };
+
+      startPage(true);
+
+      rowRecords.forEach((rec, rowIdx) => {
+        const cellLines = columns.map(col => wrapPdfTextLines(rec[col.key], col.width - 8, 7.6, false));
+        const maxLines = Math.max(...cellLines.map(ls => ls.length));
+        const rowH = Math.max(16, maxLines * 9.8 + 5);
+
+        if (curY - rowH < BOTTOM_Y) {
+          pagesOps.push(ops);
+          startPage(false);
+        }
+
+        if (rowIdx % 2 === 1) {
+          fillRect(M_LEFT, curY - rowH, CONTENT_W, rowH, '0.973 0.980 0.988');
+        }
+        strokeRect(M_LEFT, curY - rowH, CONTENT_W, rowH, '0.86 0.89 0.93', 0.35);
+
+        let cx = M_LEFT;
+        columns.forEach((col, ci) => {
+          const lines = cellLines[ci];
+          const font = col.key === 'sku' ? 'F2' : 'F1';
+          lines.forEach((ln, li) => {
+            const tw = estimatePdfTextWidth(ln, 7.6, font === 'F2');
+            const useRight = col.align === 'right' || (col.key === 'recount' && !ln.includes('(') && ln !== '-');
+            const tx = useRight ? Math.max(cx + 4, cx + col.width - 4 - tw) : (cx + 4);
+            const ty = curY - 10.5 - li * 9.8;
+            drawText(tx, ty, ln, font, 7.6, '0.12 0.16 0.23');
+          });
+          cx += col.width;
+        });
+        curY -= rowH;
+      });
+
+      // Totals Row
+      const totH = 19;
+      if (curY - totH < BOTTOM_Y) {
+        pagesOps.push(ops);
+        startPage(false);
+      }
+      fillRect(M_LEFT, curY - totH, CONTENT_W, totH, '0.91 0.94 0.98');
+      strokeRect(M_LEFT, curY - totH, CONTENT_W, totH, '0.72 0.78 0.86', 0.6);
+      let tcx = M_LEFT;
+      columns.forEach(col => {
+        let val = '';
+        if (col.key === 'sku') val = 'TOTAL';
+        else if (col.key === 'desc') val = `${totalSkus} Items (${countedSkus} counted, ${varSkus} var)`;
+        else if (col.key === 'sys') val = rowRecords.some(r => r.sys === 'Blind') ? 'Blind' : String(Number(totalSys.toFixed(2)));
+        else if (col.key === 'first') val = String(Number(totalFirst.toFixed(2)));
+        else if (col.key === 'recount') val = `${reportData.recountedItemsCount} item(s)`;
+        if (val) {
+          const tw = estimatePdfTextWidth(val, 7.8, true);
+          const tx = col.align === 'right' ? Math.max(tcx + 4, tcx + col.width - 4 - tw) : (tcx + 4);
+          drawText(tx, curY - 12.5, val, 'F2', 7.8, '0.06 0.15 0.27');
+        }
+        tcx += col.width;
+      });
+      pagesOps.push(ops);
+
+      // Stamp footers on every page
+      const totalPages = pagesOps.length;
+      const pageStreams = pagesOps.map((pOps, idx) => {
+        const footerOps = [
+          `BT /F1 7.5 Tf 0.45 0.50 0.58 rg 1 0 0 1 ${M_LEFT} 18 Tm (${pdfEscapeLiteral('Lina Manufacturing Central Stock Count - Audit Record')}) Tj ET`,
+          `BT /F1 7.5 Tf 0.45 0.50 0.58 rg 1 0 0 1 ${(PAGE_W - M_RIGHT - 55).toFixed(2)} 18 Tm (${pdfEscapeLiteral(`Page ${idx + 1} of ${totalPages}`)}) Tj ET`
+        ];
+        return [...pOps, ...footerOps].join('\n');
+      });
+
+      // Assemble PDF 1.4 Objects with exact byte offsets
+      const objects = [];
+      const kidsRefs = [];
+      // 1 = Catalog, 2 = Pages, 3 = F1 Helvetica, 4 = F2 Helvetica-Bold
+      objects.push('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+      objects.push(''); // placeholder 2 0 obj
+      objects.push('3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n');
+      objects.push('4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\nendobj\n');
+
+      let nextObjId = 5;
+      for (const streamBody of pageStreams) {
+        const pageId = nextObjId++;
+        const contId = nextObjId++;
+        kidsRefs.push(`${pageId} 0 R`);
+        objects.push(`${pageId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_W} ${PAGE_H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${contId} 0 R >>\nendobj\n`);
+        objects.push(`${contId} 0 obj\n<< /Length ${streamBody.length} >>\nstream\n${streamBody}\nendstream\nendobj\n`);
+      }
+      objects[1] = `2 0 obj\n<< /Type /Pages /Kids [ ${kidsRefs.join(' ')} ] /Count ${kidsRefs.length} >>\nendobj\n`;
+
+      const encoder = new TextEncoder();
+      const chunks = [encoder.encode('%PDF-1.4\n')];
+      let byteOffset = chunks[0].length;
+      const offsets = [0];
+      for (const objStr of objects) {
+        offsets.push(byteOffset);
+        const bytes = encoder.encode(objStr);
+        chunks.push(bytes);
+        byteOffset += bytes.length;
+      }
+
+      const xrefStart = byteOffset;
+      let xrefStr = `xref\n0 ${offsets.length}\n0000000000 65535 f \n`;
+      for (let i = 1; i < offsets.length; i++) {
+        xrefStr += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+      }
+      xrefStr += `trailer\n<< /Size ${offsets.length} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF\n`;
+      chunks.push(encoder.encode(xrefStr));
+
+      const totalLen = chunks.reduce((s, c) => s + c.length, 0);
+      const out = new Uint8Array(totalLen);
+      let pos = 0;
+      for (const c of chunks) {
+        out.set(c, pos);
+        pos += c.length;
+      }
+      return out;
+    }
+
+    async function exportSessionAuditPdf(sessionId) {
+      if (!currentUser || currentUser.role === 'COUNTER') {
+        showToast('Access Denied: Floor Counters are not authorized to download session PDF reports.', 'error');
+        if (typeof playBeep === 'function') playBeep(false);
+        return;
+      }
+      const targetId = (!sessionId || sessionId === 'ALL') ? (activeSession ? activeSession.id : null) : sessionId;
+      if (!targetId) {
+        showToast('Please select a specific session first to download its PDF report.', 'info');
+        return;
+      }
+      const reportData = buildSessionAuditReportData(targetId);
+      if (!reportData) {
+        showToast('Session not found.', 'error');
+        return;
+      }
+      if (reportData.sessionItems.length === 0 && reportData.sessionLogs.length === 0) {
+        showToast(`Session "${reportData.session.session_code}" has no items to export as PDF.`, 'error');
+        return;
+      }
+
+      const pdfBytes = buildSessionPdfReportBytes(reportData);
+      const fileDate = new Date().toISOString().slice(0, 10);
+      const safeCode = String(reportData.session.session_code || targetId).replace(/[^a-zA-Z0-9_-]+/g, '_');
+      const filename = `Lina_Session_Report_${safeCode}_${fileDate}.pdf`;
+
+      try {
+        await saveFileCrossPlatform(pdfBytes, filename, 'application/pdf');
+        logAuditEvent(
+          'PDF_REPORT_DOWNLOADED',
+          `Session audit PDF downloaded for ${reportData.session.session_code} by ${currentUser.username} (Recounted items: ${reportData.recountedItemsCount})`,
+          reportData.session.session_code,
+          'AUDIT'
+        );
+        showToast(`Downloaded PDF report for "${reportData.session.session_code}"!`, 'success');
+        if (typeof playBeep === 'function') playBeep(true);
+      } catch (err) {
+        showToast(`PDF export failed: ${err.message}`, 'error');
+        if (typeof playBeep === 'function') playBeep(false);
+      }
+    }
+
+    // ==========================================
     async function exportSessionAuditExcel(sessionId) {
       if (!currentUser || currentUser.role === 'COUNTER') {
         showToast('Access Denied: Floor Counters are not authorized to download audit reports.', 'error');
@@ -13427,25 +14144,16 @@
         return;
       }
 
-      const sessionItems = (appDb.items || []).filter(i => i.session_id === session.id);
-      const sessionLogs = (appDb.logs || []).filter(l => l.session_id === session.id);
+      const reportData = buildSessionAuditReportData(session.id);
+      const sessionItems = reportData.sessionItems;
+      const sessionLogs = reportData.sessionLogs;
 
       if (sessionItems.length === 0 && sessionLogs.length === 0) {
         showToast(`Session "${session.session_code}" has no data items to export.`, 'error');
         return;
       }
 
-      const latestLogByItem = new Map();
-      sessionLogs.forEach(log => {
-        const op = log.operator_name || log.counted_by || '';
-        const ts = log.recorded_at || log.timestamp || '';
-        const key = log.item_id || log.sku;
-        if (!key) return;
-        const prev = latestLogByItem.get(key);
-        if (!prev || (ts && (!prev.ts || new Date(ts) > new Date(prev.ts)))) {
-          latestLogByItem.set(key, { op, ts });
-        }
-      });
+      const latestLogByItem = reportData.latestLogByItem;
 
       // 1. Audit Metrics & Zone Analytics
       const totalMaster = sessionItems.length;
@@ -13639,9 +14347,12 @@
         ['Unlisted Found', unlistedCount, totalMaster > 0 ? unlistedCount / totalMaster : 0, buildExcelVisualBar(totalMaster > 0 ? unlistedCount / totalMaster : 0, 10)],
         ['Pending Uncounted', uncountedCount, totalMaster > 0 ? uncountedCount / totalMaster : 0, buildExcelVisualBar(totalMaster > 0 ? uncountedCount / totalMaster : 0, 10)]
       ];
+      const excelSubBannerRecon = reportData.hasAnyRecount
+        ? `  |  Recounted: ${reportData.recountedItemsCount}  |  Recounters: ${reportData.meta.recountedBy}  |  Reviewed By: ${reportData.meta.reviewedBy}`
+        : `  |  Counted By: ${reportData.meta.countedBy}`;
       const summaryAoa = [
         [`LINA MANUFACTURING — EXECUTIVE STOCK VERIFICATION & AUDIT REPORT`, '', '', '', '', '', '', ''],
-        [`Session: ${session.session_code}  |  ${session.title || 'Stock Count'}  |  Prepared by: ${currentUser.full_name || currentUser.username} (${currentUser.role})  |  ${exportedStamp}`, '', '', '', '', '', '', ''],
+        [`Session: ${session.session_code}  |  ${session.title || 'Stock Count'}  |  Prepared by: ${currentUser.full_name || currentUser.username} (${currentUser.role})${excelSubBannerRecon}  |  ${exportedStamp}`, '', '', '', '', '', '', ''],
         [],
         ['COMPLETION RATE', '', 'MATCH ACCURACY RATE', '', 'DISCREPANCIES DETECTED', '', 'NET INVENTORY VARIANCE', ''],
         [completionRatio, '', accuracyRatio, '', discrepancyCount, '', netVariance, ''],
@@ -13801,14 +14512,21 @@
         charts: sumCharts
       };
 
-      // Sheet 3: Complete Master Audit
+      // Sheet 3: Complete Master Audit (includes Recount Qty, Recounter, Final Accepted Qty & combined Remarks when any recount exists)
+      const hasReconCols = Boolean(reportData.hasAnyRecount);
+      const masterHeader = hasReconCols
+        ? ['Session Code', 'SKU / Item Code', 'Barcode / QR', 'Item Description', 'Zone / Location', 'UOM', 'Batch / Lot No', 'Expiry Date', 'Book Stock', 'First Counted', 'Recount Qty', 'Recounter', 'Final Accepted Qty', 'Variance Qty', 'Variance %', 'Count Status', 'Last Counted By', 'Entered Timestamp', 'Classification', 'Remarks / Audit Notes']
+        : ['Session Code', 'SKU / Item Code', 'Barcode / QR', 'Item Description', 'Zone / Location', 'UOM', 'Batch / Lot No', 'Expiry Date', 'Book Stock', 'Physical Counted', 'Variance Qty', 'Variance %', 'Count Status', 'Last Counted By', 'Entered Timestamp', 'Classification', 'Remarks / Audit Notes'];
+      const masterColLen = masterHeader.length;
+      const blankMasterPad = Array(masterColLen - 1).fill('');
       const masterAoa = [
-        [`COMPLETE MASTER INVENTORY AUDIT LEDGER — ${session.session_code} (${totalMaster} SKUs)`, '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', ''],
-        [`Matched: ${matchedCount} | Surplus: ${surplusCount} | Shortage: ${shortageCount} | Unlisted: ${unlistedCount} | Pending: ${uncountedCount} | Generated: ${exportedStamp}`, '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', ''],
+        [`COMPLETE MASTER INVENTORY AUDIT LEDGER — ${session.session_code} (${totalMaster} SKUs)`, ...blankMasterPad],
+        [`Matched: ${matchedCount} | Surplus: ${surplusCount} | Shortage: ${shortageCount} | Unlisted: ${unlistedCount} | Pending: ${uncountedCount}${hasReconCols ? ` | Recounted: ${reportData.recountedItemsCount}` : ''} | Generated: ${exportedStamp}`, ...blankMasterPad],
         [],
-        ['Session Code', 'SKU / Item Code', 'Barcode / QR', 'Item Description', 'Zone / Location', 'UOM', 'Batch / Lot No', 'Expiry Date', 'Book Stock', 'Physical Counted', 'Variance Qty', 'Variance %', 'Count Status', 'Last Counted By', 'Entered Timestamp', 'Classification', 'Remarks / Audit Notes']
+        masterHeader
       ];
-      sessionItems.forEach(item => {
+      reportData.itemsData.forEach(r => {
+        const item = r.item;
         const sys = parseFloat(item.system_qty) || 0;
         const count = parseFloat(item.total_counted_qty) || 0;
         const variance = count - sys;
@@ -13821,50 +14539,75 @@
         const lastOp = item.last_counted_by || (logInfo && logInfo.op) || (isCounted ? 'Floor Counter' : '—');
         const lastTsRaw = item.last_counted_at || (logInfo && logInfo.ts) || '';
         const lastTs = lastTsRaw ? new Date(lastTsRaw).toLocaleString() : (isCounted ? 'Logged' : '—');
+        const combinedRem = r.combinedRemarks || item.remarks || item.notes || '';
 
-        masterAoa.push([
-          escapeCsvFormula(session.session_code),
-          escapeCsvFormula(item.sku),
-          escapeCsvFormula(item.barcode || ''),
-          escapeCsvFormula(item.item_name),
-          escapeCsvFormula(item.zone_location || 'General'),
-          escapeCsvFormula(item.uom || 'PCS'),
-          escapeCsvFormula(item.batch_no || 'N/A'),
-          escapeCsvFormula(item.expiry_date || 'N/A'),
-          sys, count, variance, varPct, status,
-          escapeCsvFormula(lastOp),
-          escapeCsvFormula(lastTs),
-          item.is_unlisted ? 'UNLISTED FLOOR' : 'MASTER SHEET',
-          escapeCsvFormula(item.remarks || item.notes || '')
-        ]);
+        if (hasReconCols) {
+          const recVal = r.hasRecount ? (r.recountDisplay || r.recountQty) : '—';
+          const recWho = r.recountersList && r.recountersList.length > 0 ? r.recountersList.join(', ') : '—';
+          const finalAccVal = r.finalAcceptedQty !== null ? r.finalAcceptedQty : (r.hasRecount && r.recountQty !== null ? r.recountQty : r.firstQty);
+          masterAoa.push([
+            escapeCsvFormula(session.session_code),
+            escapeCsvFormula(item.sku),
+            escapeCsvFormula(item.barcode || ''),
+            escapeCsvFormula(item.item_name),
+            escapeCsvFormula(item.zone_location || 'General'),
+            escapeCsvFormula(item.uom || 'PCS'),
+            escapeCsvFormula(item.batch_no || 'N/A'),
+            escapeCsvFormula(item.expiry_date || 'N/A'),
+            sys, r.firstQty, recVal, escapeCsvFormula(recWho), finalAccVal, variance, varPct, status,
+            escapeCsvFormula(lastOp),
+            escapeCsvFormula(lastTs),
+            item.is_unlisted ? 'UNLISTED FLOOR' : 'MASTER SHEET',
+            escapeCsvFormula(combinedRem)
+          ]);
+        } else {
+          masterAoa.push([
+            escapeCsvFormula(session.session_code),
+            escapeCsvFormula(item.sku),
+            escapeCsvFormula(item.barcode || ''),
+            escapeCsvFormula(item.item_name),
+            escapeCsvFormula(item.zone_location || 'General'),
+            escapeCsvFormula(item.uom || 'PCS'),
+            escapeCsvFormula(item.batch_no || 'N/A'),
+            escapeCsvFormula(item.expiry_date || 'N/A'),
+            sys, count, variance, varPct, status,
+            escapeCsvFormula(lastOp),
+            escapeCsvFormula(lastTs),
+            item.is_unlisted ? 'UNLISTED FLOOR' : 'MASTER SHEET',
+            escapeCsvFormula(combinedRem)
+          ]);
+        }
       });
       const mTotalRowIdx = masterAoa.length;
-      masterAoa.push([
-        'TOTAL', '', '', `${totalMaster} SKUs`, '', '', '', '',
-        totalBookQty, totalPhysicalQty, netVariance, netVariancePct,
-        `${matchedCount} Match / ${discrepancyCount} Var`, '', '', '', ''
-      ]);
+      masterAoa.push(hasReconCols
+        ? ['TOTAL', '', '', `${totalMaster} SKUs`, '', '', '', '', totalBookQty, totalPhysicalQty, `${reportData.recountedItemsCount} Recounted`, '', '', netVariance, netVariancePct, `${matchedCount} Match / ${discrepancyCount} Var`, '', '', '', '']
+        : ['TOTAL', '', '', `${totalMaster} SKUs`, '', '', '', '', totalBookQty, totalPhysicalQty, netVariance, netVariancePct, `${matchedCount} Match / ${discrepancyCount} Var`, '', '', '', '']
+      );
       const wsMaster = XLSX.utils.aoa_to_sheet(masterAoa);
-      wsMaster['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 16 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 16 } }];
+      wsMaster['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: masterColLen - 1 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: masterColLen - 1 } }];
+      const masterLastColLetter = XLSX.utils.encode_col(masterColLen - 1);
       styleStandardDataTable(wsMaster, {
-        colWidths: [18, 19, 17, 36, 22, 9, 16, 13, 14, 15, 14, 12, 17, 22, 21, 16, 28],
-        colCount: 17,
+        colWidths: hasReconCols
+          ? [18, 19, 17, 36, 22, 9, 16, 13, 14, 15, 16, 22, 16, 14, 12, 17, 22, 21, 16, 32]
+          : [18, 19, 17, 36, 22, 9, 16, 13, 14, 15, 14, 12, 17, 22, 21, 16, 28],
+        colCount: masterColLen,
         bannerStyle: 'heroTeal',
         tabColor: 'FF0F766E',
         headerRowIdx: 3,
         firstDataRowIdx: 4,
         lastDataRowIdx: mTotalRowIdx - 1,
         totalRowIdx: mTotalRowIdx,
-        numCols: [8, 9],
-        signedCols: [10],
-        pct2Cols: [11],
-        centerCols: [5, 7],
-        pillCols: [12, 15],
-        autofilterRef: `A4:Q${mTotalRowIdx}`,
+        numCols: hasReconCols ? [8, 9, 12] : [8, 9],
+        signedCols: hasReconCols ? [13] : [10],
+        pct2Cols: hasReconCols ? [14] : [11],
+        centerCols: hasReconCols ? [5, 7, 10] : [5, 7],
+        pillCols: hasReconCols ? [15, 18] : [12, 15],
+        autofilterRef: `A4:${masterLastColLetter}${mTotalRowIdx}`,
         freezeRow: 4
       });
 
       // Sheet 4: Discrepancies & Variances
+      const reportByItemId = new Map(reportData.itemsData.map(r => [r.item.id, r]));
       const varianceItems = sessionItems
         .filter(item => {
           const sys = parseFloat(item.system_qty) || 0;
@@ -13878,14 +14621,20 @@
           return vb - va;
         });
 
+      const varHeader = hasReconCols
+        ? ['SKU / Item Code', 'Item Description', 'Zone / Location', 'Batch / Lot No', 'Expiry Date', 'UOM', 'Book Stock', 'First Counted', 'Recount Qty', 'Recounter', 'Final Accepted Qty', 'Variance Qty', 'Abs Variance', 'Variance %', 'Severity', 'Category', 'Last Counted By', 'Counter / Audit Remarks', 'Recommended Action']
+        : ['SKU / Item Code', 'Item Description', 'Zone / Location', 'Batch / Lot No', 'Expiry Date', 'UOM', 'Book Stock', 'Physical Counted', 'Variance Qty', 'Abs Variance', 'Variance %', 'Severity', 'Category', 'Last Counted By', 'Counter / Audit Remarks', 'Recommended Action'];
+      const varColLen = varHeader.length;
+      const blankVarPad = Array(varColLen - 1).fill('');
       const varAoa = [
-        [`DISCREPANCIES & VARIANCE ACTION SHEET — ${session.session_code} (${varianceItems.length} Discrepant Lines)`, '', '', '', '', '', '', '', '', '', '', '', '', '', '', ''],
-        [`Ranked by largest absolute unit discrepancy | Surplus: ${surplusCount} · Shortage: ${shortageCount} · Unlisted: ${unlistedCount} | Generated: ${exportedStamp}`, '', '', '', '', '', '', '', '', '', '', '', '', '', '', ''],
+        [`DISCREPANCIES & VARIANCE ACTION SHEET — ${session.session_code} (${varianceItems.length} Discrepant Lines)`, ...blankVarPad],
+        [`Ranked by largest absolute unit discrepancy | Surplus: ${surplusCount} · Shortage: ${shortageCount} · Unlisted: ${unlistedCount} | Generated: ${exportedStamp}`, ...blankVarPad],
         [],
-        ['SKU / Item Code', 'Item Description', 'Zone / Location', 'Batch / Lot No', 'Expiry Date', 'UOM', 'Book Stock', 'Physical Counted', 'Variance Qty', 'Abs Variance', 'Variance %', 'Severity', 'Category', 'Last Counted By', 'Counter / Audit Remarks', 'Recommended Action']
+        varHeader
       ];
       let varBookSum = 0, varPhysSum = 0, varDiffSum = 0, varAbsSum = 0;
       varianceItems.forEach(item => {
+        const rInfo = reportByItemId.get(item.id);
         const sys = parseFloat(item.system_qty) || 0;
         const count = parseFloat(item.total_counted_qty) || 0;
         const variance = count - sys;
@@ -13901,43 +14650,72 @@
         else if (variance > 0) { cat = 'PHYSICAL SURPLUS'; rem = 'Verify surplus & reconcile receipts'; }
         const logInfo = latestLogByItem.get(item.id) || latestLogByItem.get(item.sku);
         const lastOp = item.last_counted_by || (logInfo && logInfo.op) || (isVer ? 'Floor Counter' : '—');
-        varAoa.push([
-          escapeCsvFormula(item.sku),
-          escapeCsvFormula(item.item_name),
-          escapeCsvFormula(item.zone_location || 'General'),
-          escapeCsvFormula(item.batch_no || 'N/A'),
-          escapeCsvFormula(item.expiry_date || 'N/A'),
-          escapeCsvFormula(item.uom || 'PCS'),
-          sys, count, variance, absVar, pct, severity, cat,
-          escapeCsvFormula(lastOp),
-          escapeCsvFormula(item.remarks || item.notes || ''),
-          rem
-        ]);
+        const combinedRem = (rInfo && rInfo.combinedRemarks) || item.remarks || item.notes || '';
+        if (rInfo && rInfo.caseObj && rInfo.caseObj.status === 'CLOSED') {
+          rem = `Closed (Fixed: ${rInfo.caseObj.variance_fixed || 'Yes'})`;
+        }
+        if (hasReconCols) {
+          const recVal = rInfo && rInfo.hasRecount ? (rInfo.recountDisplay || rInfo.recountQty) : '—';
+          const recWho = rInfo && rInfo.recountersList && rInfo.recountersList.length > 0 ? rInfo.recountersList.join(', ') : '—';
+          const finalAcc = rInfo && rInfo.finalAcceptedQty !== null ? rInfo.finalAcceptedQty : (rInfo && rInfo.hasRecount && rInfo.recountQty !== null ? rInfo.recountQty : (rInfo ? rInfo.firstQty : count));
+          varAoa.push([
+            escapeCsvFormula(item.sku),
+            escapeCsvFormula(item.item_name),
+            escapeCsvFormula(item.zone_location || 'General'),
+            escapeCsvFormula(item.batch_no || 'N/A'),
+            escapeCsvFormula(item.expiry_date || 'N/A'),
+            escapeCsvFormula(item.uom || 'PCS'),
+            sys, rInfo ? rInfo.firstQty : count, recVal, escapeCsvFormula(recWho), finalAcc, variance, absVar, pct, severity, cat,
+            escapeCsvFormula(lastOp),
+            escapeCsvFormula(combinedRem),
+            rem
+          ]);
+        } else {
+          varAoa.push([
+            escapeCsvFormula(item.sku),
+            escapeCsvFormula(item.item_name),
+            escapeCsvFormula(item.zone_location || 'General'),
+            escapeCsvFormula(item.batch_no || 'N/A'),
+            escapeCsvFormula(item.expiry_date || 'N/A'),
+            escapeCsvFormula(item.uom || 'PCS'),
+            sys, count, variance, absVar, pct, severity, cat,
+            escapeCsvFormula(lastOp),
+            escapeCsvFormula(combinedRem),
+            rem
+          ]);
+        }
       });
       if (varianceItems.length === 0) {
-        varAoa.push(['ALL MATCHED', 'No discrepancies found in this session', '', '', '', '', 0, 0, 0, 0, 0, 'LOW', 'MATCHED', '—', '', 'None required']);
+        varAoa.push(hasReconCols
+          ? ['ALL MATCHED', 'No discrepancies found in this session', '', '', '', '', 0, 0, '—', '—', 0, 0, 0, 0, 'LOW', 'MATCHED', '—', '', 'None required']
+          : ['ALL MATCHED', 'No discrepancies found in this session', '', '', '', '', 0, 0, 0, 0, 0, 'LOW', 'MATCHED', '—', '', 'None required']);
       }
       const vTotalRowIdx = varAoa.length;
-      varAoa.push(['TOTAL', `${varianceItems.length} discrepant lines`, '', '', '', '', varBookSum, varPhysSum, varDiffSum, varAbsSum, varBookSum > 0 ? varDiffSum / varBookSum : 0, '', '', '', '', '']);
+      varAoa.push(hasReconCols
+        ? ['TOTAL', `${varianceItems.length} discrepant lines`, '', '', '', '', varBookSum, varPhysSum, `${reportData.recountedItemsCount} Recounted`, '', '', varDiffSum, varAbsSum, varBookSum > 0 ? varDiffSum / varBookSum : 0, '', '', '', '', '']
+        : ['TOTAL', `${varianceItems.length} discrepant lines`, '', '', '', '', varBookSum, varPhysSum, varDiffSum, varAbsSum, varBookSum > 0 ? varDiffSum / varBookSum : 0, '', '', '', '', '']);
       const wsVar = XLSX.utils.aoa_to_sheet(varAoa);
-      wsVar['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 15 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 15 } }];
+      wsVar['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: varColLen - 1 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: varColLen - 1 } }];
+      const varLastColLetter = XLSX.utils.encode_col(varColLen - 1);
       styleStandardDataTable(wsVar, {
-        colWidths: [19, 36, 22, 16, 13, 9, 14, 15, 14, 14, 12, 13, 21, 21, 30, 32],
-        colCount: 16,
+        colWidths: hasReconCols
+          ? [19, 36, 22, 16, 13, 9, 14, 15, 16, 22, 16, 14, 14, 12, 13, 21, 21, 34, 32]
+          : [19, 36, 22, 16, 13, 9, 14, 15, 14, 14, 12, 13, 21, 21, 30, 32],
+        colCount: varColLen,
         bannerStyle: 'heroCrimson',
         tabColor: 'FFDC2626',
         headerRowIdx: 3,
         firstDataRowIdx: 4,
         lastDataRowIdx: vTotalRowIdx - 1,
         totalRowIdx: vTotalRowIdx,
-        numCols: [6, 7, 9],
-        signedCols: [8],
-        pct2Cols: [10],
-        centerCols: [4, 5],
-        pillCols: [11, 12],
-        autofilterRef: `A4:P${vTotalRowIdx}`,
+        numCols: hasReconCols ? [6, 7, 10, 12] : [6, 7, 9],
+        signedCols: hasReconCols ? [11] : [8],
+        pct2Cols: hasReconCols ? [13] : [10],
+        centerCols: hasReconCols ? [4, 5, 8] : [4, 5],
+        pillCols: hasReconCols ? [14, 15] : [11, 12],
+        autofilterRef: `A4:${varLastColLetter}${vTotalRowIdx}`,
         freezeRow: 4,
-        dataBars: varianceItems.length > 0 ? [{ sqref: `J5:J${vTotalRowIdx}`, pct: false, color: 'FFEF4444' }] : []
+        dataBars: varianceItems.length > 0 ? [{ sqref: `${hasReconCols ? 'M' : 'J'}5:${hasReconCols ? 'M' : 'J'}${vTotalRowIdx}`, pct: false, color: 'FFEF4444' }] : []
       });
 
       // Sheet 5: Batch & Expiry Watch
@@ -13950,6 +14728,7 @@
         ['SKU / Item Code', 'Item Description', 'Batch / Lot No', 'Expiry Date', 'Days Left', 'FEFO Risk Bucket', 'Zone / Location', 'Book Stock', 'Physical Counted', 'Variance Qty', 'Remarks']
       ];
       expItemsMapped.forEach(({ item, sys, count, diffDays, bucket }) => {
+        const rInfo = reportByItemId.get(item.id);
         expAoa.push([
           escapeCsvFormula(item.sku),
           escapeCsvFormula(item.item_name),
@@ -13959,7 +14738,7 @@
           bucket,
           escapeCsvFormula(item.zone_location || 'General'),
           sys, count, count - sys,
-          escapeCsvFormula(item.remarks || item.notes || '')
+          escapeCsvFormula((rInfo && rInfo.combinedRemarks) || item.remarks || item.notes || '')
         ]);
       });
       const wsExpiry = XLSX.utils.aoa_to_sheet(expAoa);
@@ -14468,7 +15247,21 @@
           ? String(item.expiry_date).trim() : '—';
         const uomDisp = item.uom ? String(item.uom).trim() : '';
         const locDisp = item.zone_location || 'General';
-        const remarkDisp = item.remarks || item.notes || '';
+        const pbiCaseMap = (typeof appDb !== 'undefined' && appDb && Array.isArray(appDb.reconciliation_cases))
+          ? appDb.reconciliation_cases.find(c => c.session_id === session.id && c.session_item_id === item.id) : null;
+        const pbiEntries = (typeof appDb !== 'undefined' && appDb && Array.isArray(appDb.count_entries))
+          ? appDb.count_entries.filter(e => !e.is_voided && e.session_id === session.id && (e.session_item_id === item.id || (pbiCaseMap && e.reconciliation_case_id === pbiCaseMap.id)) && e.count_type === 'RECOUNT') : [];
+        const pbiNotes = [String(item.remarks || item.notes || '').trim()];
+        pbiEntries.forEach(e => {
+          if (e.note && String(e.note).trim()) pbiNotes.push(`Recount: ${String(e.note).trim()}`);
+        });
+        if (pbiCaseMap && pbiCaseMap.remarks && String(pbiCaseMap.remarks).trim()) {
+          pbiNotes.push(String(pbiCaseMap.remarks).trim());
+        }
+        if (pbiEntries.length > 0 && pbiCaseMap && pbiCaseMap.recount_qty !== null && pbiCaseMap.recount_qty !== undefined) {
+          pbiNotes.push(`Recount Qty: ${pbiCaseMap.recount_qty}`);
+        }
+        const remarkDisp = Array.from(new Set(pbiNotes.filter(Boolean))).join(' | ');
 
         fullRows.push([
           escapeCsvFormula(item.sku || ''),
@@ -17265,6 +18058,10 @@
                   <i data-lucide="${isCurrentActive ? 'check' : 'play'}" style="width: 14px; height: 14px;"></i>
                   <span>${isCurrentActive ? 'Active' : 'Select & Count'}</span>
                 </button>
+                <button type="button" class="btn btn-secondary btn-sm admin-only" onclick="exportSessionAuditPdf('${escapeHtml(s.id)}')" title="Download Session Audit &amp; Recount PDF Report">
+                  <i data-lucide="file-text" style="width: 14px; height: 14px; color: #dc2626;"></i>
+                  <span>PDF</span>
+                </button>
                 <button type="button" class="btn btn-secondary btn-sm admin-only" onclick="toggleSessionRowActionMenu(event, '${escapeHtml(s.id)}')" title="Open session actions menu (Staff, Recon, Visibility, Export, Lock, Delete)">
                   <i data-lucide="more-vertical" style="width: 14px; height: 14px;"></i>
                   <span>Menu</span>
@@ -19865,6 +20662,8 @@
       const qVisWrap = document.getElementById('reconQtyVisControlWrap');
       const qVisChk = document.getElementById('reconShowQtysToggle');
       const qVisPill = document.getElementById('reconShowQtysStatusPill');
+      const pdfSesBtn = document.getElementById('btnReconSessionPdf');
+      const canConfigVisRole = isMgrAdmin || isExecutive(currentUser);
 
       if (targetSes) {
         const rs = targetSes.reconciliation_status || 'NOT_STARTED';
@@ -19875,7 +20674,7 @@
         if (tolInput && document.activeElement !== tolInput) {
           tolInput.value = Number(targetSes.reconciliation_tolerance || 0);
         }
-        if (qVisWrap) qVisWrap.style.display = (isMgrAdmin || isExecutive(currentUser)) ? 'inline-flex' : 'none';
+        if (qVisWrap) qVisWrap.style.display = canConfigVisRole ? 'inline-flex' : 'none';
         if (qVisChk) {
           const showQtys = Boolean(targetSes.recount_show_qtys);
           qVisChk.checked = showQtys;
@@ -19890,6 +20689,12 @@
           qVisPill.textContent = showQtys ? 'System & 1st Qty Visible' : 'Blind Recount';
           qVisPill.className = showQtys ? 'vis-tag vis-tag-open' : 'vis-tag vis-tag-blind';
         }
+        if (pdfSesBtn) {
+          pdfSesBtn.style.display = canConfigVisRole ? '' : 'none';
+          pdfSesBtn.disabled = false;
+          pdfSesBtn.style.opacity = '1';
+          pdfSesBtn.title = `Download PDF Session Details for ${targetSes.session_code || targetSes.id}`;
+        }
         if (startBtn) startBtn.style.display = (isMgrAdmin && rs === 'NOT_STARTED') ? '' : 'none';
         if (regenBtn) regenBtn.style.display = (isMgrAdmin && rs !== 'NOT_STARTED') ? '' : 'none';
         if (compBtn) compBtn.style.display = (isMgrAdmin && rs === 'IN_PROGRESS' && sum.closed === sum.total) ? '' : 'none';
@@ -19899,7 +20704,23 @@
           stPill.textContent = 'ALL SESSIONS';
           stPill.className = 'badge badge-recon-assigned';
         }
-        if (qVisWrap) qVisWrap.style.display = 'none';
+        if (qVisWrap) qVisWrap.style.display = canConfigVisRole ? 'inline-flex' : 'none';
+        if (qVisChk) {
+          qVisChk.checked = false;
+          qVisChk.disabled = true;
+          qVisChk.title = 'Select a specific Worklist Session above to enable or disable System & 1st Qty visibility for recounters';
+        }
+        if (qVisPill) {
+          qVisPill.textContent = 'Select Session';
+          qVisPill.className = 'vis-tag vis-tag-blind';
+        }
+        if (pdfSesBtn) {
+          pdfSesBtn.style.display = canConfigVisRole ? '' : 'none';
+          pdfSesBtn.style.opacity = activeSession ? '1' : '0.6';
+          pdfSesBtn.title = activeSession
+            ? `Download PDF Report for Active Session (${activeSession.session_code})`
+            : 'Select a specific Worklist Session above to download its PDF report';
+        }
         if (startBtn) startBtn.style.display = 'none';
         if (regenBtn) regenBtn.style.display = 'none';
         if (compBtn) compBtn.style.display = 'none';
@@ -20481,7 +21302,14 @@
 
     function selectAllCountersInAssignModal(selectAll) {
       if (!selectAll) {
-        _assignRecountSelectedIds.clear();
+        const modeBehaviorWrap = document.getElementById('assignModeBehaviorWrap');
+      const modeBehaviorSel = document.getElementById('assignModeBehaviorSelect');
+      const singleHintEl = document.getElementById('assignSingleHintNote');
+      if (modeBehaviorWrap) modeBehaviorWrap.style.display = (mode === 'BULK' || mode === 'ZONE') ? '' : 'none';
+      if (modeBehaviorSel) modeBehaviorSel.value = 'REPLACE';
+      if (singleHintEl) singleHintEl.style.display = mode === 'SINGLE' ? '' : 'none';
+
+      _assignRecountSelectedIds.clear();
       } else {
         appDb = loadDatabase();
         const targetCases = getAssignTargetCases();
@@ -20520,6 +21348,13 @@
       } else {
         zoneGroup.style.display = 'none';
       }
+
+      const modeBehaviorWrap = document.getElementById('assignModeBehaviorWrap');
+      const modeBehaviorSel = document.getElementById('assignModeBehaviorSelect');
+      const singleHintEl = document.getElementById('assignSingleHintNote');
+      if (modeBehaviorWrap) modeBehaviorWrap.style.display = (mode === 'BULK' || mode === 'ZONE') ? '' : 'none';
+      if (modeBehaviorSel) modeBehaviorSel.value = 'REPLACE';
+      if (singleHintEl) singleHintEl.style.display = mode === 'SINGLE' ? '' : 'none';
 
       _assignRecountSelectedIds.clear();
       const targetCases = getAssignTargetCases();
@@ -20652,20 +21487,24 @@
             body: JSON.stringify(payload)
           });
         } else if (mode === 'BULK') {
+          const assignBehavior = document.getElementById('assignModeBehaviorSelect')?.value || 'REPLACE';
           res = await reconApiFetch('/api/reconciliation/cases/bulk-assign', {
             method: 'POST',
             body: JSON.stringify({
               ...payload,
+              assign_mode: assignBehavior,
               session_id: scopeId === 'ALL' ? '' : scopeId,
               case_ids: Array.from(selectedReconCaseIds)
             })
           });
         } else {
           const zone = document.getElementById('assignZoneSelect')?.value || '';
+          const assignBehavior = document.getElementById('assignModeBehaviorSelect')?.value || 'REPLACE';
           res = await reconApiFetch('/api/reconciliation/cases/bulk-assign', {
             method: 'POST',
             body: JSON.stringify({
               ...payload,
+              assign_mode: assignBehavior,
               session_id: scopeId === 'ALL' ? '' : scopeId,
               zone
             })
@@ -20842,6 +21681,10 @@
           const queuedCnt = g.tasks.filter(t => t._pendingSync).length;
           const zones = Array.from(new Set(g.tasks.map(t => t.zone_location || 'General')));
           const zoneText = zones.length <= 2 ? zones.join(', ') : `${zones.length} Zones`;
+          const gSesObj = sessionsById.get(g.sessionId);
+          const sesStartTxt = (gSesObj && (gSesObj.reconciliation_started_at || gSesObj.created_at))
+            ? new Date(gSesObj.reconciliation_started_at || gSesObj.created_at).toLocaleDateString()
+            : '';
           const visTagHtml = g.showRefQtys
             ? '<span class="vis-tag vis-tag-open">System &amp; 1st Qty Visible</span>'
             : '<span class="vis-tag vis-tag-blind">Blind Recount</span>';
@@ -20860,13 +21703,13 @@
                 </div>
                 <div style="font-weight: 800; font-size: 0.98rem;">${escapeHtml(g.sessionTitle)}</div>
                 <div style="font-size: 0.78rem; color: var(--text-dim); margin-top: 3px;">
-                  Total Assigned: <strong>${g.tasks.length}</strong> · Zones: <strong>${escapeHtml(zoneText)}</strong>
+                  Progress: <strong>${submittedCnt} / ${g.tasks.length} recounted</strong> · Zones: <strong>${escapeHtml(zoneText)}</strong>${sesStartTxt ? ` · Started: <strong>${escapeHtml(sesStartTxt)}</strong>` : ''}
                 </div>
               </div>
               <div>
                 <button type="button" class="btn btn-primary btn-sm"
                   onclick="event.stopPropagation(); openRecountTaskSession('${escapeHtml(g.sessionId)}')">
-                  <span>Open Session (${g.tasks.length})</span>
+                  <span>View Items (${g.tasks.length})</span>
                   <i data-lucide="chevron-right" style="width: 15px; height: 15px;"></i>
                 </button>
               </div>
@@ -20886,13 +21729,23 @@
       const activeSessionShowQtys = Boolean(
         sessionTasks.some(t => t.recount_show_qtys) || (sesObj && sesObj.recount_show_qtys)
       );
+      const hasMineDetail = (t) => (t.my_recount_qty !== null && t.my_recount_qty !== undefined)
+        || (t.recount_qty !== null && t.recount_qty !== undefined && (!t.recounted_by_user_id || String(t.recounted_by_user_id) === String(currentUser.id)));
+      const sesSubmittedCnt = sessionTasks.filter(hasMineDetail).length;
+      const sesZonesList = Array.from(new Set(sessionTasks.map(t => t.zone_location || 'General')));
+      const sesStartStr = (sesObj && (sesObj.reconciliation_started_at || sesObj.created_at))
+        ? new Date(sesObj.reconciliation_started_at || sesObj.created_at).toLocaleString() : '';
 
       if (navBarEl) navBarEl.style.display = 'flex';
       const navCodeEl = document.getElementById('myRecountActiveSessionCode');
       const navTitleEl = document.getElementById('myRecountActiveSessionTitle');
+      const navMetaEl = document.getElementById('myRecountActiveSessionMeta');
       const navVisEl = document.getElementById('myRecountActiveSessionVisTag');
       if (navCodeEl) navCodeEl.textContent = activeSessionCode;
       if (navTitleEl) navTitleEl.textContent = activeSessionTitle;
+      if (navMetaEl) {
+        navMetaEl.textContent = `${sesSubmittedCnt} / ${sessionTasks.length} recounted · ${sesZonesList.length} zone(s)${sesStartStr ? ` · Started: ${sesStartStr}` : ''}`;
+      }
       if (navVisEl) {
         navVisEl.textContent = activeSessionShowQtys ? 'System & 1st Qty Visible' : 'Blind Recount';
         navVisEl.className = activeSessionShowQtys ? 'vis-tag vis-tag-open' : 'vis-tag vis-tag-blind';
@@ -20932,9 +21785,11 @@
       }
 
       container.innerHTML = filtered.map(t => {
-        const hasRecount = (t.my_recount_qty !== null && t.my_recount_qty !== undefined)
-          || (t.recount_qty !== null && t.recount_qty !== undefined && (!t.recounted_by_user_id || String(t.recounted_by_user_id) === String(currentUser.id)));
+        const hasRecount = hasMineDetail(t);
         const myShownQty = (t.my_recount_qty !== null && t.my_recount_qty !== undefined) ? t.my_recount_qty : t.recount_qty;
+        const myRecTimeRaw = t.my_recounted_at || (hasRecount ? t.recounted_at : '');
+        const myRecTimeStr = myRecTimeRaw ? new Date(myRecTimeRaw).toLocaleString() : '';
+        const sharedIds = getCaseAssignedUserIdsClient(t);
         const canShowRefQtys = Boolean(t.recount_show_qtys) && t.book_qty_snapshot !== undefined;
         const refQtyHtml = canShowRefQtys
           ? `<div class="recon-ref-qty-row">
@@ -20948,18 +21803,20 @@
               <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; margin-bottom: 4px;">
                 <span class="badge" style="font-family: var(--font-mono);">${escapeHtml(t.session_code || t.session_id)}</span>
                 ${getReconStatusBadgeHtml(hasRecount ? t.status : 'ASSIGNED')}
+                ${sharedIds.length > 1 ? `<span class="badge" style="font-size: 0.68rem;">${sharedIds.length} Recounters Assigned</span>` : ''}
                 ${t._pendingSync ? '<span class="badge badge-recon-open">Queued Offline</span>' : ''}
               </div>
               <div style="font-weight: 800; font-size: 0.96rem;">${escapeHtml(t.item_name)}</div>
               <div style="font-size: 0.78rem; color: var(--text-dim); margin-top: 3px; font-family: var(--font-mono);">
                 SKU: <strong>${escapeHtml(t.sku)}</strong> ·
+                Barcode: <strong>${escapeHtml(t.barcode || t.sku || '—')}</strong> ·
                 Batch: <strong>${escapeHtml(t.batch_no || '—')}</strong> ·
-                Zone: <strong>${escapeHtml(t.zone_location || 'General')}</strong> ·
+                Location: <strong>${escapeHtml(t.zone_location || 'General')}</strong> ·
                 UOM: <strong>${escapeHtml(t.uom || 'PCS')}</strong> ·
                 Expiry: <strong>${escapeHtml(t.expiry_date || '—')}</strong>
               </div>
               ${refQtyHtml}
-              ${hasRecount ? `<div style="font-size: 0.75rem; color: #7c3aed; font-weight: 700; margin-top: 4px;">Submitted Recount: ${myShownQty} ${escapeHtml(t.uom || 'PCS')}</div>` : ''}
+              ${hasRecount ? `<div style="font-size: 0.75rem; color: #7c3aed; font-weight: 700; margin-top: 4px;">Your Submitted Recount: ${myShownQty} ${escapeHtml(t.uom || 'PCS')}${myRecTimeStr ? ` (${escapeHtml(myRecTimeStr)})` : ''}</div>` : ''}
             </div>
             <div>
               <button class="btn btn-primary" onclick="openBlindRecountModal('${escapeHtml(t.id)}')">
@@ -21477,6 +22334,9 @@
     window.submitCloseCaseDecision = submitCloseCaseDecision;
     window.submitReopenCase = submitReopenCase;
     window.downloadReconciliationPowerBi = downloadReconciliationPowerBi;
+    window.buildSessionAuditReportData = buildSessionAuditReportData;
+    window.buildSessionPdfReportBytes = buildSessionPdfReportBytes;
+    window.exportSessionAuditPdf = exportSessionAuditPdf;
     window.flushPendingRecountQueue = flushPendingRecountQueue;
     window.getPendingRecountQueue = getPendingRecountQueue;
 
@@ -22139,6 +22999,14 @@
           <button type="button" class="action-menu-item" onclick="exportSessionAuditExcel('${sid}')">
             <i data-lucide="file-spreadsheet" style="width: 14px; height: 14px; color: #34d399;"></i>
             <span>Download Excel Audit</span>
+          </button>
+        `;
+      }
+      if (isManager || isExecUser) {
+        html += `
+          <button type="button" class="action-menu-item" onclick="exportSessionAuditPdf('${sid}')">
+            <i data-lucide="file-text" style="width: 14px; height: 14px; color: #dc2626;"></i>
+            <span>Download PDF Report</span>
           </button>
         `;
       }

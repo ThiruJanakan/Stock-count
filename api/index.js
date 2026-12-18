@@ -727,23 +727,28 @@ module.exports = async function handler(req, res) {
 
     const isLiteMode = parsedUrl && parsedUrl.searchParams.get('lite') === '1';
     const isAdminUser = authUser.role === 'ADMIN';
+    const isLockedStatus = (st) => st === 'CLOSED' || st === 'LOCKED';
 
     let usersRes, sesRes, itemsRes, logsRes, auditRes, remarksRes, casesRes, entriesRes;
+    let preNormalizedSessions = null;
     if (isLiteMode) {
-      // Fast initial dashboard load: fetch users + sessions first, then active session items, logs & remarks
+      // Fast initial dashboard load: fetch users + sessions first, then relevant active session items, logs & remarks
       [usersRes, sesRes] = await Promise.all([
         supabaseRequestAll('stock_users?select=id,username,full_name,role,is_active,created_at&order=id.asc'),
         supabaseRequestAll('count_sessions?select=*&order=created_at.desc,id.asc')
       ]);
-      const allSes = sesRes && sesRes.data ? sesRes.data : [];
-      const activeIds = allSes.filter(s => s.status !== 'CLOSED' && s.status !== 'LOCKED').slice(0, 2).map(s => s.id);
-      const targetIds = activeIds.length > 0 ? activeIds : allSes.slice(0, 1).map(s => s.id);
-      const itemsQuery = targetIds.length > 0
-        ? `stock_items?session_id=in.(${targetIds.map(id => encodeURIComponent(id)).join(',')})&select=*&order=sku.asc,id.asc`
-        : 'stock_items?select=*&order=sku.asc,id.asc';
-      const logsQuery = targetIds.length > 0
-        ? `count_logs?session_id=in.(${targetIds.map(id => encodeURIComponent(id)).join(',')})&select=*&order=timestamp.desc,id.asc&limit=1000`
-        : 'count_logs?select=*&order=timestamp.desc,id.asc&limit=250';
+      preNormalizedSessions = (sesRes && sesRes.data ? sesRes.data : []).map(normalizeSessionRow);
+      // Filter active sessions BEFORE slicing so Counters assigned to >2 sessions or older active sessions load every assigned session on ?lite=1
+      const activePool = preNormalizedSessions.filter(s => {
+        if (isLockedStatus(s.status)) return false;
+        if (authUser.role === 'COUNTER') return isCounterAssignedToSession(authUser, s);
+        return true;
+      });
+      const activeIds = (authUser.role === 'COUNTER' ? activePool : activePool.slice(0, 6)).map(s => s.id);
+      const targetIds = activeIds.length > 0
+        ? activeIds
+        : (authUser.role === 'COUNTER' ? [] : preNormalizedSessions.slice(0, 1).map(s => s.id));
+      const inList = targetIds.map(id => encodeURIComponent(id)).join(',');
       const uidEnc = encodeURIComponent(authUser.id);
       const orFilter = `(assigned_to_user_id.eq.${uidEnc},assigned_to_user_ids.cs.${encodeURIComponent(JSON.stringify([String(authUser.id)]))})`;
       const casesQuery = authUser.role === 'COUNTER'
@@ -753,8 +758,12 @@ module.exports = async function handler(req, res) {
         ? `count_entries?counted_by_user_id=eq.${uidEnc}&count_type=eq.RECOUNT&is_voided=eq.false&select=*&order=counted_at.desc,id.asc`
         : null;
       [itemsRes, logsRes, remarksRes, casesRes, entriesRes] = await Promise.all([
-        supabaseRequestAll(itemsQuery, { maxRows: 5000 }),
-        supabaseRequest(logsQuery, 'GET'),
+        targetIds.length > 0
+          ? supabaseRequestAll(`stock_items?session_id=in.(${inList})&select=*&order=sku.asc,id.asc`, { maxRows: 5000 })
+          : Promise.resolve({ status: 200, data: [] }),
+        targetIds.length > 0
+          ? supabaseRequest(`count_logs?session_id=in.(${inList})&select=*&order=timestamp.desc,id.asc&limit=1000`, 'GET')
+          : Promise.resolve({ status: 200, data: [] }),
         supabaseRequest('audit_trails?action=eq.ITEM_REMARK&select=id,timestamp,username,action,target,details&order=timestamp.desc,id.asc&limit=1000', 'GET'),
         supabaseRequestAll(casesQuery, { maxRows: 5000 }),
         myEntriesQuery ? supabaseRequestAll(myEntriesQuery, { maxRows: 5000 }) : Promise.resolve({ status: 200, data: [] })
@@ -789,9 +798,8 @@ module.exports = async function handler(req, res) {
       first_counted_qty: (it.first_counted_qty !== null && it.first_counted_qty !== undefined && it.first_counted_qty !== '') ? Number(it.first_counted_qty) : null,
       first_count_frozen: Boolean(it.first_count_frozen)
     }));
-    const sessionsList = (sesRes && sesRes.data ? sesRes.data : []).map(normalizeSessionRow);
+    const sessionsList = preNormalizedSessions || (sesRes && sesRes.data ? sesRes.data : []).map(normalizeSessionRow);
     const sessionById = new Map(sessionsList.map(s => [s.id, s]));
-    const isLockedStatus = (st) => st === 'CLOSED' || st === 'LOCKED';
 
     // Hide locked/closed & unassigned sessions + their items/logs from Counter operators
     let visibleSessions = sessionsList;

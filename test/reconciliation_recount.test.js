@@ -1576,4 +1576,462 @@ describe('Lina Stock Count · Reconciliation & Blind Recount Suite', () => {
       assert.ok(html.includes(marker), `public/index.html missing multi-assignee marker: ${marker}`);
     }
   });
+
+  test('TST-REC-12: Bulk ADD assign mode, Session PDF report & Recount-aware Excel export', async () => {
+    const vm = require('node:vm');
+
+    // 1. Verify bulk-assign with assign_mode = 'ADD' keeps existing assignee and adds another counter
+    const sesAddId = 'ses-add-mode-01';
+    const mkAdd = await apiRequest('/api/stock/session', {
+      method: 'POST',
+      token: execAuth.token,
+      body: {
+        session: {
+          id: sesAddId,
+          session_code: 'SC-ADD-01',
+          title: 'Additional Assign Session',
+          count_type: 'BLIND_COUNT',
+          status: 'ACTIVE',
+          assigned_all: true
+        },
+        items: [{
+          id: 'itm-add-01',
+          sku: 'SKU-ADD-01',
+          item_name: 'Add Mode Vial',
+          barcode: 'BC-ADD-01',
+          batch_no: 'BADD1',
+          zone_location: 'ZONE-ADD',
+          system_qty: 30,
+          total_counted_qty: 0,
+          uom: 'VIAL'
+        }]
+      }
+    });
+    assert.strictEqual(mkAdd.status, 201, mkAdd.text);
+
+    await apiRequest('/api/stock/count', {
+      method: 'POST',
+      token: counter1Auth.token,
+      body: { session_id: sesAddId, item_id: 'itm-add-01', sku: 'SKU-ADD-01', counted_qty: 28, location: 'ZONE-ADD', mode: 'REPLACE' }
+    });
+    const startAdd = await apiRequest(`/api/sessions/${sesAddId}/reconciliation/start`, {
+      method: 'POST',
+      token: adminAuth.token,
+      body: {}
+    });
+    assert.strictEqual(startAdd.status, 200);
+    const caseAddId = startAdd.json.cases[0].id;
+
+    // Assign Counter 2 first
+    const initAssign = await apiRequest(`/api/reconciliation/cases/${caseAddId}/assign`, {
+      method: 'POST',
+      token: execAuth.token,
+      body: { assigned_to_user_ids: [counter2Auth.user.id] }
+    });
+    assert.strictEqual(initAssign.status, 200);
+    assert.deepStrictEqual(initAssign.json.case.assigned_to_user_ids, [counter2Auth.user.id]);
+
+    // Create self-contained dedicated extra counter so TST-REC-12 runs standalone or in suite
+    const addUserCreate = await apiRequest('/api/auth/users', {
+      method: 'POST',
+      token: adminAuth.token,
+      body: {
+        action: 'CREATE',
+        username: 'cnt_addtest',
+        full_name: 'Third Counter Test',
+        role: 'COUNTER',
+        password: 'CntAddPass#2026'
+      }
+    });
+    assert.ok(addUserCreate.status === 200 || addUserCreate.status === 201, addUserCreate.text);
+    const c3Auth = await loginAs('cnt_addtest', 'CntAddPass#2026');
+    const c3User = c3Auth.user;
+
+    // Now bulk-assign with assign_mode = 'ADD' adding Counter 3 -> BOTH Counter 2 and Counter 3 must remain assigned!
+    const addBulkRes = await apiRequest('/api/reconciliation/cases/bulk-assign', {
+      method: 'POST',
+      token: execAuth.token,
+      body: {
+        session_id: sesAddId,
+        zone: 'ZONE-ADD',
+        assign_mode: 'ADD',
+        assigned_to_user_ids: [c3User.id]
+      }
+    });
+    assert.strictEqual(addBulkRes.status, 200, `${addBulkRes.text} | case0=${JSON.stringify(startAdd.json.cases[0])}`);
+    assert.deepStrictEqual(addBulkRes.json.cases[0].assigned_to_user_ids, [counter2Auth.user.id, c3User.id]);
+    assert.ok(addBulkRes.json.cases[0].assigned_to_name.includes('Second Counter Test'));
+    assert.ok(addBulkRes.json.cases[0].assigned_to_name.includes('Third Counter Test'));
+
+    // Replace mode overwrites cleanly to only Counter 3
+    const repBulkRes = await apiRequest('/api/reconciliation/cases/bulk-assign', {
+      method: 'POST',
+      token: execAuth.token,
+      body: {
+        session_id: sesAddId,
+        zone: 'ZONE-ADD',
+        assign_mode: 'REPLACE',
+        assigned_to_user_ids: [c3User.id]
+      }
+    });
+    assert.strictEqual(repBulkRes.status, 200);
+    assert.deepStrictEqual(repBulkRes.json.cases[0].assigned_to_user_ids, [c3User.id]);
+
+    // 2. Evaluate Session PDF & Recount-Aware 6-Sheet Excel builder directly from public/index.html
+    const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+    const expStart = html.indexOf('async function saveFileCrossPlatform');
+    const expEnd = html.indexOf('function openPowerBiExportModal');
+    assert.ok(expStart > 0 && expEnd > expStart, 'Export block must exist in public/index.html');
+
+    const savedFiles = [];
+    const mockDb = {
+      users: [
+        { id: 'u1', username: 'Chinthaka', full_name: 'Chinthaka Admin', role: 'ADMIN' },
+        { id: 'u2', username: 'Ayeshika', full_name: 'Ayeshika Exec', role: 'EXECUTIVE' },
+        { id: 'u3', username: 'Navod', full_name: 'Navod Sanjana', role: 'COUNTER' },
+        { id: 'u4', username: 'Kasun_Rec', full_name: 'Kasun Perera', role: 'COUNTER' }
+      ],
+      sessions: [
+        {
+          id: 'ses-pdf-rec',
+          session_code: 'SES-PDF-RECON',
+          title: 'PDF & Excel With Recount Session',
+          status: 'CLOSED',
+          count_type: 'BLIND_COUNT',
+          executive_report_approved: true,
+          first_count_frozen: true,
+          reconciliation_status: 'COMPLETED',
+          reconciliation_started_at: '2026-12-17T08:00:00.000Z',
+          reconciliation_started_by: 'Chinthaka Admin',
+          reconciliation_completed_at: '2026-12-17T10:30:00.000Z',
+          reconciliation_completed_by: 'Ayeshika Exec',
+          created_at: '2026-12-17T06:00:00.000Z',
+          closed_at: '2026-12-17T10:30:00.000Z',
+          closed_by: 'Ayeshika Exec'
+        },
+        {
+          id: 'ses-pdf-norec',
+          session_code: 'SES-PDF-PURE',
+          title: 'PDF Without Recount Session',
+          status: 'CLOSED',
+          count_type: 'BLIND_COUNT',
+          executive_report_approved: true,
+          created_at: '2026-12-17T07:00:00.000Z',
+          closed_at: '2026-12-17T09:00:00.000Z'
+        }
+      ],
+      items: [
+        {
+          id: 'itm-pdf-1',
+          session_id: 'ses-pdf-rec',
+          sku: 'SKU-PDF-01',
+          item_name: 'Amoxicillin 500mg Box',
+          barcode: 'BC-PDF-01',
+          batch_no: 'BPDF1',
+          zone_location: 'Cold Room A',
+          uom: 'BOX',
+          system_qty: 100,
+          first_counted_qty: 95,
+          total_counted_qty: 95,
+          is_verified: true,
+          first_counted_by: 'Navod Sanjana',
+          last_counted_by: 'Navod Sanjana',
+          last_counted_at: '2026-12-17T07:15:00.000Z',
+          remarks: 'Outer seal checked'
+        },
+        {
+          id: 'itm-pdf-2',
+          session_id: 'ses-pdf-norec',
+          sku: 'SKU-NO-REC',
+          item_name: 'Pure Matched Item',
+          batch_no: 'BNR1',
+          zone_location: 'Rack B',
+          uom: 'PCS',
+          system_qty: 50,
+          total_counted_qty: 50,
+          is_verified: true,
+          last_counted_by: 'Navod Sanjana',
+          last_counted_at: '2026-12-17T08:00:00.000Z',
+          remarks: 'All fine'
+        }
+      ],
+      logs: [],
+      reconciliation_cases: [
+        {
+          id: 'rc-pdf-1',
+          session_id: 'ses-pdf-rec',
+          session_item_id: 'itm-pdf-1',
+          sku: 'SKU-PDF-01',
+          first_counter_user_id: 'u3',
+          first_counter_name: 'Navod Sanjana',
+          recount_qty: 100,
+          recounted_by_user_id: 'u4',
+          recounted_by_name: 'Kasun Perera',
+          final_accepted_qty: 100,
+          variance_fixed: 'YES',
+          reason_code: 'COUNTING_ERROR',
+          remarks: 'Found 5 boxes on upper rack',
+          approved_by_user_id: 'u2',
+          approved_by_name: 'Ayeshika Exec',
+          status: 'CLOSED'
+        }
+      ],
+      count_entries: [
+        {
+          id: 'ent-pdf-rec-1',
+          session_id: 'ses-pdf-rec',
+          session_item_id: 'itm-pdf-1',
+          reconciliation_case_id: 'rc-pdf-1',
+          count_type: 'RECOUNT',
+          counted_qty: 100,
+          counted_by_user_id: 'u4',
+          counted_by_name: 'Kasun Perera',
+          counted_at: '2026-12-17T09:10:00.000Z',
+          note: 'Reverified top shelf pallet',
+          is_voided: false
+        }
+      ]
+    };
+
+    const sandbox = {
+      XLSX,
+      Uint8Array, ArrayBuffer, TextEncoder, TextDecoder,
+      Map, Set, Math, Date, Number, String, Array, Object, Intl, console,
+      setTimeout: () => {},
+      navigator: { userAgent: 'node' },
+      window: { AndroidStockStorage: null, matchMedia: () => ({ matches: false }), navigator: {} },
+      document: {
+        getElementById: () => null,
+        createElement: () => ({ href: '', download: '', rel: '', style: {}, click: () => {} }),
+        body: { appendChild: () => {}, removeChild: () => {} }
+      },
+      Blob: class FakeBlob { constructor(parts, opts) { this.bytes = parts[0]; this.type = opts && opts.type; } },
+      URL: {
+        createObjectURL: (blob) => { savedFiles.push({ bytes: blob.bytes, type: blob.type }); return 'blob:ok'; },
+        revokeObjectURL: () => {}
+      },
+      currentUser: { id: 'u2', username: 'Ayeshika', full_name: 'Ayeshika Exec', role: 'EXECUTIVE' },
+      activeSession: mockDb.sessions[0],
+      appDb: mockDb,
+      loadDatabase: () => mockDb,
+      isExecutive: (u) => Boolean(u && (u.role === 'EXECUTIVE' || u.role === 'SUPERVISOR')),
+      isSessionLocked: (s) => Boolean(s && (s.status === 'CLOSED' || s.status === 'LOCKED')),
+      isItemCounted: (item) => Boolean(item && (item.is_verified || item.last_counted_at || item.last_counted_by || Number(item.total_counted_qty) > 0 || item.is_unlisted)),
+      escapeCsvFormula: (v) => String(v ?? ''),
+      getSessionProgressStatsMap: () => new Map([['ses-pdf-rec', { total: 1, counted: 1, progress: 100 }], ['ses-pdf-norec', { total: 1, counted: 1, progress: 100 }]]),
+      showToast: (msg, type) => { if (type === 'error') throw new Error('Toast error: ' + msg); },
+      playBeep: () => {},
+      logAuditEvent: () => {}
+    };
+    vm.runInNewContext(html.slice(expStart, expEnd), sandbox);
+
+    // Executive downloads Session PDF with recounts
+    await sandbox.exportSessionAuditPdf('ses-pdf-rec');
+    assert.strictEqual(savedFiles.length, 1);
+    assert.strictEqual(savedFiles[0].type, 'application/pdf');
+    const pdfRecText = Buffer.from(savedFiles[0].bytes).toString('latin1');
+    assert.ok(pdfRecText.startsWith('%PDF-1.4\n'), 'PDF must start with %PDF-1.4');
+    assert.ok(pdfRecText.trimEnd().endsWith('%%EOF'), 'PDF must end cleanly with %%EOF');
+    assert.ok(pdfRecText.includes('xref') && pdfRecText.includes('startxref'), 'PDF must include valid xref table');
+    // Top metadata: who counted, who did recount, who reviewed, started, finished
+    assert.ok(pdfRecText.includes('Counted By:'), 'PDF header must include Counted By');
+    assert.ok(pdfRecText.includes('Navod Sanjana'), 'PDF must list who counted');
+    assert.ok(pdfRecText.includes('Recounted By:'), 'PDF header must include Recounted By');
+    assert.ok(pdfRecText.includes('Kasun Perera'), 'PDF must list who did recount');
+    assert.ok(pdfRecText.includes('Reviewed By:'), 'PDF header must include Reviewed By');
+    assert.ok(pdfRecText.includes('Ayeshika Exec'), 'PDF must list who reviewed');
+    assert.ok(pdfRecText.includes('Started:') && pdfRecText.includes('Finished:'), 'PDF must include start and finish timestamps');
+    // Detail columns + values including Recount & combined Remarks
+    for (const colLabel of ['Item Code', 'Description', 'Batch', 'Location', 'System Qty', 'First Count', 'Recount', 'Remarks']) {
+      assert.ok(pdfRecText.includes(`(${colLabel})`), `PDF missing column header: ${colLabel}`);
+    }
+    const pdfRecJoined = Array.from(pdfRecText.matchAll(/\(([^()]*)\)\s*Tj/g))
+      .map(m => m[1])
+      .join(' ');
+    assert.ok(pdfRecJoined.includes('SKU-PDF-01') && pdfRecJoined.includes('Amoxicillin 500mg Box') && pdfRecJoined.includes('Cold Room A'));
+    assert.ok(pdfRecJoined.includes('Outer seal checked') && pdfRecJoined.includes('Reverified top shelf pallet') && pdfRecJoined.includes('Found 5 boxes on upper rack'));
+
+    // Session WITHOUT recount cleanly omits the Recount column ("if only done")
+    await sandbox.exportSessionAuditPdf('ses-pdf-norec');
+    assert.strictEqual(savedFiles.length, 2);
+    const pdfNoRecText = Buffer.from(savedFiles[1].bytes).toString('latin1');
+    assert.ok(pdfNoRecText.includes('(First Count)') && pdfNoRecText.includes('(Remarks)'));
+    assert.ok(!pdfNoRecText.includes('(Recount) Tj'), 'PDF without any recounts must not show Recount column');
+
+    // Excel 6-sheet audit report incorporates Recount Qty, Recounter, Final Accepted Qty & combined Remarks when recounts exist
+    await sandbox.exportSessionAuditExcel('ses-pdf-rec');
+    assert.strictEqual(savedFiles.length, 3);
+    const wbRec = XLSX.read(savedFiles[2].bytes, { type: 'array' });
+    assert.deepStrictEqual(wbRec.SheetNames, [
+      'Executive Summary', 'Zone Performance', 'Complete Master Audit',
+      'Discrepancies & Variances', 'Batch & Expiry Watch', 'Operator Scan Logs'
+    ]);
+    const masterSheetAoa = XLSX.utils.sheet_to_json(wbRec.Sheets['Complete Master Audit'], { header: 1 });
+    const masterHeaderRow = masterSheetAoa[3];
+    assert.ok(masterHeaderRow.includes('Recount Qty') && masterHeaderRow.includes('Recounter') && masterHeaderRow.includes('Final Accepted Qty'));
+    const masterItemRow = masterSheetAoa[4];
+    const recColIdx = masterHeaderRow.indexOf('Recount Qty');
+    const recWhoIdx = masterHeaderRow.indexOf('Recounter');
+    const remColIdx = masterHeaderRow.indexOf('Remarks / Audit Notes');
+    assert.strictEqual(masterItemRow[recColIdx], '100');
+    assert.strictEqual(masterItemRow[recWhoIdx], 'Kasun Perera');
+    assert.ok(String(masterItemRow[remColIdx]).includes('Reverified top shelf pallet'));
+    assert.ok(String(masterItemRow[remColIdx]).includes('Found 5 boxes on upper rack'));
+
+    // Counters are denied Session PDF export
+    sandbox.currentUser = { id: 'u3', username: 'Navod', role: 'COUNTER' };
+    await assert.rejects(() => sandbox.exportSessionAuditPdf('ses-pdf-rec'), /Access Denied/);
+
+    // Verify synced UI markers exist in public/index.html
+    for (const marker of [
+      'id="assignModeBehaviorWrap"',
+      'id="btnReconSessionPdf"',
+      'id="bannerExportPdfBtn"',
+      'id="bannerRecountQtyVisBtn"',
+      'id="myRecountActiveSessionMeta"',
+      'exportSessionAuditPdf',
+      'buildSessionPdfReportBytes'
+    ]) {
+      assert.ok(html.includes(marker), `public/index.html missing expected PDF/ADD marker: ${marker}`);
+    }
+  });
+
+  test('TST-REC-13: Vercel api/index.js ?lite=1 loads all active sessions assigned to counter even past top 2', async () => {
+    const https = require('node:https');
+    const { EventEmitter } = require('node:events');
+    const { signSessionToken } = require('../lib/security');
+    const apiModulePath = require.resolve('../api/index.js');
+
+    const prevSkip = process.env.SKIP_SUPABASE;
+    const prevUrl = process.env.SUPABASE_URL;
+    const prevKey = process.env.SUPABASE_SECRET_KEY;
+    const origHttpsRequest = https.request;
+
+    const mockUsers = [
+      { id: 'u-c1', username: 'CounterOne', full_name: 'Counter One', role: 'COUNTER', is_active: true, created_at: '2026-12-01T00:00:00Z' },
+      { id: 'u-c2', username: 'CounterTwo', full_name: 'Counter Two', role: 'COUNTER', is_active: true, created_at: '2026-12-01T00:00:00Z' },
+      { id: 'u-c3', username: 'CounterZero', full_name: 'Counter Zero', role: 'COUNTER', is_active: true, created_at: '2026-12-01T00:00:00Z' }
+    ];
+    const mockSessions = [
+      { id: 'ses-other-1', session_code: 'SES-O1', title: 'Other Counter 1', status: 'ACTIVE', count_type: 'BLIND_ALL', assigned_all: false, assigned_user_ids: ['u-c2'], created_at: '2026-12-10T05:00:00Z' },
+      { id: 'ses-other-2', session_code: 'SES-O2', title: 'Other Counter 2', status: 'ACTIVE', count_type: 'BLIND_ALL', assigned_all: false, assigned_user_ids: ['u-c2'], created_at: '2026-12-10T04:00:00Z' },
+      { id: 'ses-c1-a', session_code: 'SES-C1A', title: 'Counter 1 Ses A', status: 'ACTIVE', count_type: 'BLIND_ALL', assigned_all: false, assigned_user_ids: ['u-c1'], created_at: '2026-12-10T03:00:00Z' },
+      { id: 'ses-c1-b', session_code: 'SES-C1B', title: 'Counter 1+2 Shared', status: 'ACTIVE', count_type: 'BLIND_ALL', assigned_all: false, assigned_user_ids: ['u-c1', 'u-c2'], created_at: '2026-12-10T02:00:00Z' },
+      { id: 'ses-c1-c', session_code: 'SES-C1C', title: 'All Counters Ses C', status: 'ACTIVE', count_type: 'BLIND_ALL', assigned_all: true, assigned_user_ids: [], created_at: '2026-12-10T01:00:00Z' },
+      { id: 'ses-locked-rec', session_code: 'SES-LREC', title: 'Locked Recon Ses', status: 'LOCKED', count_type: 'BLIND_ALL', assigned_all: false, assigned_user_ids: ['u-c2'], recount_show_qtys: true, created_at: '2026-12-09T01:00:00Z' }
+    ];
+    const mockItems = [
+      { id: 'it-o1', session_id: 'ses-other-1', sku: 'SKU-O1', item_name: 'Other Item 1', system_qty: 10, total_counted_qty: 0, variance_qty: -10 },
+      { id: 'it-o2', session_id: 'ses-other-2', sku: 'SKU-O2', item_name: 'Other Item 2', system_qty: 10, total_counted_qty: 0, variance_qty: -10 },
+      { id: 'it-1a', session_id: 'ses-c1-a', sku: 'SKU-1A', item_name: 'Item 1A', system_qty: 20, total_counted_qty: 0, variance_qty: -20 },
+      { id: 'it-1b', session_id: 'ses-c1-b', sku: 'SKU-1B', item_name: 'Item 1B', system_qty: 30, total_counted_qty: 0, variance_qty: -30 },
+      { id: 'it-1c', session_id: 'ses-c1-c', sku: 'SKU-1C', item_name: 'Item 1C', system_qty: 40, total_counted_qty: 0, variance_qty: -40 }
+    ];
+    const mockCases = [
+      { id: 'rc-shared-1', session_id: 'ses-locked-rec', sku: 'SKU-RC1', item_name: 'Co-Assigned Item', case_type: 'SHORTAGE', status: 'ASSIGNED', assigned_to_user_id: 'u-c2', assigned_to_user_ids: ['u-c2', 'u-c1'], book_qty_snapshot: 50, first_count_qty: 40, variance_qty: -10, updated_at: '2026-12-10T06:00:00Z' },
+      { id: 'rc-other-c2', session_id: 'ses-c1-a', sku: 'SKU-RC2', item_name: 'Only C2 Item', case_type: 'SHORTAGE', status: 'ASSIGNED', assigned_to_user_id: 'u-c2', assigned_to_user_ids: ['u-c2'], book_qty_snapshot: 15, first_count_qty: 12, variance_qty: -3, updated_at: '2026-12-10T06:00:00Z' }
+    ];
+
+    const requestedPaths = [];
+    try {
+      process.env.SKIP_SUPABASE = 'false';
+      process.env.SUPABASE_URL = 'https://mock.supabase.local';
+      process.env.SUPABASE_SECRET_KEY = 'mock-secret-key';
+
+      https.request = (opts, cb) => {
+        const reqEmitter = new EventEmitter();
+        reqEmitter.write = () => {};
+        reqEmitter.end = () => {
+          const reqPath = String(opts.path || '');
+          requestedPaths.push(reqPath);
+          let payload = [];
+          if (reqPath.includes('/stock_users')) payload = mockUsers;
+          else if (reqPath.includes('/count_sessions')) payload = mockSessions;
+          else if (reqPath.includes('/stock_items')) {
+            const m = reqPath.match(/session_id=in\.\(([^)]+)\)/);
+            const wanted = m ? decodeURIComponent(m[1]).split(',') : null;
+            payload = wanted ? mockItems.filter(it => wanted.includes(it.session_id)) : mockItems;
+          } else if (reqPath.includes('/reconciliation_cases')) {
+            payload = reqPath.includes('u-c1')
+              ? mockCases.filter(c => c.assigned_to_user_id === 'u-c1' || (Array.isArray(c.assigned_to_user_ids) && c.assigned_to_user_ids.includes('u-c1')))
+              : [];
+          } else if (reqPath.includes('/count_logs') || reqPath.includes('/audit_trails') || reqPath.includes('/count_entries')) {
+            payload = [];
+          }
+          const resEmitter = new EventEmitter();
+          resEmitter.statusCode = 200;
+          process.nextTick(() => {
+            cb(resEmitter);
+            resEmitter.emit('data', JSON.stringify(payload));
+            resEmitter.emit('end');
+          });
+        };
+        return reqEmitter;
+      };
+
+      delete require.cache[apiModulePath];
+      const vercelHandler = require('../api/index.js');
+
+      async function invokeLite(userObj) {
+        const token = signSessionToken(userObj);
+        const fakeReq = new EventEmitter();
+        fakeReq.url = '/api/stock/db?lite=1';
+        fakeReq.method = 'GET';
+        fakeReq.headers = { host: 'localhost', authorization: `Bearer ${token}` };
+        fakeReq.socket = { remoteAddress: '127.0.0.1' };
+        let statusCode = 0;
+        let body = '';
+        await new Promise((resolve) => {
+          const fakeRes = {
+            setHeader: () => {},
+            writeHead: (code) => { statusCode = code; },
+            end: (chunk) => { body = String(chunk || ''); resolve(); }
+          };
+          vercelHandler(fakeReq, fakeRes).catch((err) => { statusCode = 500; body = String(err); resolve(); });
+        });
+        return { statusCode, data: JSON.parse(body) };
+      }
+
+      // 1) CounterOne has 3 assigned active sessions ranked #3, #4, #5 after 2 unassigned newer active sessions
+      const c1Res = await invokeLite(mockUsers[0]);
+      assert.strictEqual(c1Res.statusCode, 200);
+      assert.strictEqual(c1Res.data.partial, true);
+      assert.deepStrictEqual(
+        c1Res.data.sessions.map(s => s.id),
+        ['ses-c1-a', 'ses-c1-b', 'ses-c1-c'],
+        'CounterOne must see all 3 assigned active sessions and exclude unassigned/locked sessions'
+      );
+      assert.deepStrictEqual(
+        c1Res.data.items.map(i => i.sku).sort(),
+        ['SKU-1A', 'SKU-1B', 'SKU-1C'],
+        'CounterOne ?lite=1 must load items for all 3 assigned sessions even past top 2 overall active sessions'
+      );
+      assert.ok(c1Res.data.items.every(i => i.system_qty === undefined && i.variance_qty === undefined), 'Counter blind rule enforced in ?lite=1');
+      assert.strictEqual(c1Res.data.my_recount_tasks.length, 1, 'CounterOne receives co-assigned recount task from locked session');
+      assert.strictEqual(c1Res.data.my_recount_tasks[0].id, 'rc-shared-1');
+      assert.strictEqual(c1Res.data.my_recount_tasks[0].recount_show_qtys, true);
+      assert.strictEqual(c1Res.data.my_recount_tasks[0].book_qty_snapshot, 50, 'Per-session recount_show_qtys reveals snapshots when enabled');
+
+      // 2) CounterZero sees only the All-Counters session initially, then 0 sessions once assigned_all is false
+      const c0Shared = await invokeLite(mockUsers[2]);
+      assert.strictEqual(c0Shared.statusCode, 200);
+      assert.deepStrictEqual(c0Shared.data.sessions.map(s => s.id), ['ses-c1-c']);
+
+      mockSessions[4].assigned_all = false;
+      mockSessions[4].assigned_user_ids = ['u-c1'];
+      const pathsBeforeZero = requestedPaths.length;
+      const c0Res = await invokeLite(mockUsers[2]);
+      assert.strictEqual(c0Res.statusCode, 200);
+      assert.deepStrictEqual(c0Res.data.sessions, []);
+      assert.deepStrictEqual(c0Res.data.items, []);
+      const c0Paths = requestedPaths.slice(pathsBeforeZero);
+      assert.ok(!c0Paths.some(p => p.includes('/stock_items')), 'Counter with 0 assigned active sessions must skip stock_items query in ?lite=1');
+    } finally {
+      https.request = origHttpsRequest;
+      delete require.cache[apiModulePath];
+      if (prevSkip === undefined) delete process.env.SKIP_SUPABASE; else process.env.SKIP_SUPABASE = prevSkip;
+      if (prevUrl === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = prevUrl;
+      if (prevKey === undefined) delete process.env.SUPABASE_SECRET_KEY; else process.env.SUPABASE_SECRET_KEY = prevKey;
+    }
+  });
 });
